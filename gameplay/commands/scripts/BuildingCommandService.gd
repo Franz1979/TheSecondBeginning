@@ -77,7 +77,7 @@ static func assign_resumable(ctx: GameContext, worker: HumanIndividual, building
 	effects.wire_task(GameEffects.WireKind.BUILD_STEPS, task, worker)
 	# Travois (2026-11-10, richiesta utente): materiali per più di un viaggio di carico -> lo prende prima, se ce n'è uno
 	# libero (stessa regola dei trasporti del magazzino). Il comando manuale e la coda dei lavori passano entrambi da qui.
-	if not is_demolition and site_needs_towing(worker, building):
+	if not is_demolition and JobChainService.site_wants_towing(worker, building):
 		ZoneOrderCommandService.start_towed_fetch(ctx, worker, "cantiere #%d" % building.id, effects)
 	if not fetch_plan.is_empty():
 		ZoneOrderCommandService.start_tool_fetch(ctx, worker, fetch_plan, "costruire #%d" % building.id, effects)

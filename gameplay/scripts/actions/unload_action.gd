@@ -538,6 +538,8 @@ func on_complete(individual: Variant, context: Dictionary) -> void:
 				if not ToolInstance.uses_instances(String(resource_name)):
 					individual.remove_carried_resource(String(resource_name), deposited)
 		if any_deposited:
+			# Misura dei giorni di cibo (2026-11-30, FoodDaysAuditService): cibo scaricato dagli ordini del WM.
+			FoodDaysAuditService.note_unload(context, target_building, deposited_by_resource, individual as HumanIndividual)
 			# resource_deposited (2026-09-12) — emesso SOLO se qualcosa è stato depositato (una volta per
 			# on_complete, non per varietà): chi ascolta (GameScene._on_resource_deposited) deve rinfrescare la
 			# mappa anche se il deposito è stato solo PARZIALE (il resto gestito sotto) — la griglia di

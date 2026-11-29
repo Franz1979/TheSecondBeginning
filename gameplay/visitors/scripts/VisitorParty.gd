@@ -22,6 +22,9 @@ var entry_point: Vector2 = Vector2.ZERO
 var exit_point: Vector2 = Vector2.ZERO
 # Destinazione corrente: il centro del villaggio in ARRIVING, l'uscita in LEAVING.
 var target_point: Vector2 = Vector2.ZERO
+# Momento di partenza in giorni di gioco (assoluti + frazione) per chi resta da solo (fase STAYING, i mercanti —
+# MerchantVisitService): fissato al primo giro dopo l'arrivo; -1 = non ancora fissato. Salvato ("depart_day").
+var depart_day: float = -1.0
 
 # Descrizione dei membri, un Dictionary per membro:
 #   "sex": HumanTypes.Sex, "age": int (età FISSA in anni, l'anno di nascita si calcola solo
@@ -74,6 +77,7 @@ func to_save_data() -> Dictionary:
 		"exit_y": exit_point.y,
 		"target_x": target_point.x,
 		"target_y": target_point.y,
+		"depart_day": depart_day,
 		"members": members_data,
 	}
 
@@ -93,6 +97,7 @@ static func from_save_data(data: Dictionary) -> VisitorParty:
 	party.entry_point = Vector2(float(data.get("entry_x", 0.0)), float(data.get("entry_y", 0.0)))
 	party.exit_point = Vector2(float(data.get("exit_x", 0.0)), float(data.get("exit_y", 0.0)))
 	party.target_point = Vector2(float(data.get("target_x", 0.0)), float(data.get("target_y", 0.0)))
+	party.depart_day = float(data.get("depart_day", -1.0))
 	for raw_member in raw_members:
 		if not raw_member is Dictionary:
 			continue

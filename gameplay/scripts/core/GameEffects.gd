@@ -69,6 +69,8 @@ var forgotten_job_board_waits: Array[String] = []
 # Specie domestiche appena addomesticate per la prima volta (2026-10-26, DomesticationPointsService): la scena fa
 # scattare le scoperte ANIMAL_DOMESTICATED.
 var animals_domesticated: Array[String] = []
+# Consigli strategici da mostrare (2026-11-27, StrategicHintService.build_hint), in ordine.
+var strategic_hints: Array[Dictionary] = []
 
 
 func notify(popup_type: NotificationTypes.NotificationPopupType, text: String, requires_ack: bool = false) -> void:
@@ -183,6 +185,10 @@ func animal_domesticated(species: String) -> void:
 	animals_domesticated.append(species)
 
 
+func show_strategic_hint(hint: Dictionary) -> void:
+	strategic_hints.append(hint)
+
+
 # Unisce gli effetti di `other` in questo (le notifiche in coda, dopo le proprie).
 func merge(other: GameEffects) -> void:
 	if other == null:
@@ -209,6 +215,7 @@ func merge(other: GameEffects) -> void:
 	unload_tasks_to_wire.append_array(other.unload_tasks_to_wire)
 	forgotten_job_board_waits.append_array(other.forgotten_job_board_waits)
 	animals_domesticated.append_array(other.animals_domesticated)
+	strategic_hints.append_array(other.strategic_hints)
 
 
 func is_empty() -> bool:
@@ -217,4 +224,4 @@ func is_empty() -> bool:
 		and vegetation_cells.is_empty() and rubble_lots.is_empty() and removed_building_ids.is_empty() and storage_tasks_to_wire.is_empty() \
 		and individual_moves.is_empty() and individuals_added.is_empty() and unload_tasks_to_wire.is_empty() \
 		and tasks_to_wire.is_empty() and command_icons.is_empty() and individual_icons.is_empty() and buildings_completed.is_empty() \
-		and forgotten_job_board_waits.is_empty() and animals_domesticated.is_empty()
+		and forgotten_job_board_waits.is_empty() and animals_domesticated.is_empty() and strategic_hints.is_empty()

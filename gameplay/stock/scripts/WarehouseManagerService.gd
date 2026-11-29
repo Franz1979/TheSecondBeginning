@@ -154,6 +154,7 @@ static func _mark_new_order(game_data: GameData, now: float, order: Dictionary) 
 	if order.has(StockRequestService.ORDER_KEY):
 		order[StockRequestService.CREATED_AT_KEY] = now
 		mark_inventory_pending(game_data, order)
+		FoodDaysAuditService.note_order(order, "nato")
 
 
 # Margine di un'unità contro l'oscillazione: il valore se STOCK_ANTI_OSCILLATION, altrimenti 0.
@@ -194,6 +195,7 @@ static func request_stock(ctx: GameContext, now: float, effects: GameEffects) ->
 		if not names.has(resource_name):
 			names.append(resource_name)
 	var changed := false
+	var season := int(SeasonCalculator.get_season_for_day(game_data.current_day))
 	for resource_name in names:
 		var source_kind := StockRequestService.source_kind_for(String(resource_name))
 		# Caccia: una domanda sola per carne, pelle, tendini e ossa (_request_hunt); produzione ed essiccatoio a parte.
@@ -232,7 +234,9 @@ static func request_stock(ctx: GameContext, now: float, effects: GameEffects) ->
 				if DebugLogging.ENABLED and DebugLogging.SHOW_JOB_BOARD_LOGS:
 					print("[JOB BOARD] Magazzino: ordine #%d per %s tolto (livello %d coperto)." % [int(order["id"]), resource_name, level])
 		var counts := StockRequestService.compute_new_order_counts(
-			level, quantity, total_coverage, orders.size(), unit_yield, StockRequestService.get_series_max(source_kind)
+			level, quantity, total_coverage, orders.size(), unit_yield,
+			StockRequestService.get_stock_series_max(source_kind, game_data.stock_order_repeats_max),
+			StockRequestService.get_stock_max_orders(source_kind, game_data.stock_order_repeats_max)
 		)
 		var extra := {StockRequestService.ORDER_KEY: String(resource_name)}
 		if source_kind == StockRequestService.SOURCE_GATHER:
@@ -241,6 +245,14 @@ static func request_stock(ctx: GameContext, now: float, effects: GameEffects) ->
 			extra["resource_name"] = String(resource_name)
 		elif source_kind == StockRequestService.SOURCE_QUARRY:
 			extra["source"] = ExtractionSourceService.source_for_resource(String(resource_name))
+		# Fuori stagione (2026-11-28, richiesta utente: uova fuori primavera, fieno fuori estate...): nessun ordine nuovo e
+		# i non presi si tolgono (i presi finiscono il loro giro); alla stagione giusta il livello li richiede da solo.
+		if TerrainScatteredResourceService.is_out_of_season(String(resource_name), season):
+			for order in orders:
+				if not bool(order.get("taken", false)):
+					DrawerOrderService.remove(game_data, int(order["id"]))
+					changed = true
+			continue
 		# Cibo raccolto (2026-10-11): se adesso non si trova in nessuna zona, nessun ordine né avviso (lo coprono i giorni di
 		# autonomia, _request_food_days); gli ordini non presi rimasti fermi si tolgono.
 		if is_food(String(resource_name)) and order_blocked_reason(ctx, source_kind, extra) != "":
@@ -249,6 +261,19 @@ static func request_stock(ctx: GameContext, now: float, effects: GameEffects) ->
 					DrawerOrderService.remove(game_data, int(order["id"]))
 					changed = true
 			continue
+		# Raccolta senza nessun magazzino che la accetti (2026-11-27): resta un solo ordine non preso, il più vecchio, con la
+		# X del motivo; gli altri non presi si tolgono (i presi finiscono il loro viaggio). Appena c'è posto riparte da solo.
+		if source_kind == StockRequestService.SOURCE_GATHER and not WarehouseSelectionService.any_accepts(ctx.world, String(resource_name)):
+			var kept_untaken := false
+			for order in orders.duplicate():
+				if bool(order.get("taken", false)):
+					continue
+				if not kept_untaken:
+					kept_untaken = true
+					continue
+				DrawerOrderService.remove(game_data, int(order["id"]))
+				orders.erase(order)
+				changed = true
 		counts = _limit_if_blocked(ctx, counts, orders.size(), source_kind, extra)
 		for count in counts:
 			_create_zone_order(ctx, now, source_kind, count, -1, extra.duplicate())
@@ -1776,6 +1801,12 @@ static func find_building(world: World, building_id: int) -> Building:
 
 # --- Giorni di autonomia del cibo ---
 
+# Tetto agli ordini "Raccogli tutto il cibo" (2026-11-30, richiesta utente — log [WM CIBO]: un viaggio dura giorni, più
+# cibo = più persone che raccolgono insieme): false = nessun tetto (StockRequestService.MAX_FOOD_DAYS_ORDERS non vale);
+# gli ordini non presi diventati di troppo si tolgono come sempre.
+const FOOD_DAYS_ORDER_CAP_ENABLED: bool = false
+const FOOD_DAYS_NO_CAP: int = 1000
+
 # Giorni di autonomia del cibo (2026-10-11). Obiettivo = giorni × consumo giornaliero del villaggio; mancano = obiettivo −
 # calorie in deposito − calorie in arrivo (ordini del magazzino aperti per il cibo: singoli cibi, carne da cuocere, "tutto
 # il cibo"). Se mancano, in quest'ordine:
@@ -1805,8 +1836,10 @@ static func _request_food_days(ctx: GameContext, now: float, stock: Dictionary) 
 				changed = true
 		return changed
 	var target := food_days_target_calories(ctx, days)
-	var covered := VillageStockService.get_food_calories(stock) + _food_orders_arriving(ctx, claims, kcal_per_trip) \
-		+ _food_processing_calories(ctx, stock)
+	var stock_kcal := VillageStockService.get_food_calories(stock)
+	var arriving_kcal := _food_orders_arriving(ctx, claims, kcal_per_trip)
+	var processing_kcal := _food_processing_calories(ctx, stock)
+	var covered := stock_kcal + arriving_kcal + processing_kcal
 	# Di troppo: i non presi, dal più nuovo, finché senza di loro i giorni restano coperti.
 	var candidates: Array = days_orders + meat_orders
 	for index in range(candidates.size() - 1, -1, -1):
@@ -1825,6 +1858,10 @@ static func _request_food_days(ctx: GameContext, now: float, stock: Dictionary) 
 			days_orders.erase(order)
 			changed = true
 	var missing := target - covered
+	# Misura (2026-11-30, FoodDaysAuditService): i conti di questo inventario, righe [WM CIBO].
+	FoodDaysAuditService.log_inventory(now, target, stock_kcal, arriving_kcal, processing_kcal, missing, kcal_per_trip,
+		village_daily_calorie_need(ctx))
+	FoodDaysAuditService.log_open_orders(ctx, now)
 	if missing <= 0.0:
 		return changed
 	# a. Carne (o altro ingrediente) da cuocere: ricette di cibo fattibili adesso, la più calorica per prima. Solo la carne
@@ -1867,11 +1904,20 @@ static func _request_food_days(ctx: GameContext, now: float, stock: Dictionary) 
 			_create_zone_order(ctx, now, DrawerOrderService.TYPE_GATHER, 1, -1, extra.duplicate())
 			changed = true
 		return changed
-	var trips_needed := ceili(missing / kcal_per_trip)
+	# Viaggi già in lista e non presi da nessuno (2026-11-30): non portano niente finché qualcuno non li prende, ma lanciarne
+	# altri non servirebbe: si tolgono dal conto dei nuovi.
+	var waiting_trips := 0
+	for order in days_orders:
+		if not bool(order.get("taken", false)):
+			waiting_trips += maxi(int(order.get("count", 1)), 0)
+	var trips_needed := maxi(ceili(missing / kcal_per_trip) - waiting_trips, 0)
+	var max_orders := StockRequestService.MAX_FOOD_DAYS_ORDERS if FOOD_DAYS_ORDER_CAP_ENABLED else FOOD_DAYS_NO_CAP
 	var counts := StockRequestService.compute_new_order_counts(
-		trips_needed, 0, 0, days_orders.size(), 1, HaulZoneService.WORK_AREA_MAX_TRIPS, StockRequestService.MAX_FOOD_DAYS_ORDERS
+		trips_needed, 0, 0, days_orders.size(), 1,
+		StockRequestService.get_stock_series_max(StockRequestService.SOURCE_GATHER, ctx.game_data.stock_order_repeats_max), max_orders
 	)
 	counts = _limit_if_blocked(ctx, counts, days_orders.size(), DrawerOrderService.TYPE_GATHER, extra)
+	FoodDaysAuditService.log_orders(trips_needed, counts, days_orders.size(), max_orders)
 	for count in counts:
 		_create_zone_order(ctx, now, DrawerOrderService.TYPE_GATHER, count, -1, extra.duplicate())
 		changed = true
@@ -1980,6 +2026,9 @@ static func _food_orders_arriving(ctx: GameContext, claims: Dictionary, kcal_per
 
 
 # Calorie che un ordine del magazzino porterà ancora (0 se non è un ordine di cibo del magazzino).
+# Raccolte (2026-11-30, richiesta utente — log [WM CIBO]: un viaggio di raccolta dura giorni, i viaggi da fare arrivano
+# dopo settimane): solo il cibo già nello zaino di chi porta l'ordine, non i viaggi ancora da fare; ordine non preso = 0.
+# Gli ordini "Produci" (carne da cuocere) restano contati per intero.
 static func _food_order_calories(ctx: GameContext, order: Dictionary, claims: Dictionary, kcal_per_trip: float) -> float:
 	if not order.has(StockRequestService.ORDER_KEY):
 		return 0.0
@@ -1994,13 +2043,29 @@ static func _food_order_calories(ctx: GameContext, order: Dictionary, claims: Di
 		return 0.0
 	var claim: Dictionary = claims.get(int(order["id"]), {})
 	var taken := bool(order.get("taken", false)) and not claim.is_empty()
-	var remaining := maxi(int(order.get("count", 1)) - (int(claim.get("done", 0)) if taken else 0), 0)
-	if key == StockRequestService.FOOD_DAYS_ORDER_KEY:
-		return float(remaining) * kcal_per_trip
-	if not is_food(key):
+	if not taken:
 		return 0.0
-	var food_rules := CaloricCalculator.get_caloric_source_rules(key)
-	return float(remaining * StockRequestService.get_gather_units_per_trip(key, average_carry_capacity(ctx))) * food_rules.calories_per_unit
+	var all_food := key == StockRequestService.FOOD_DAYS_ORDER_KEY
+	if not all_food and not is_food(key):
+		return 0.0
+	var total := 0.0
+	for member in claim.get("members", []):
+		total += _carried_food_calories(member as HumanIndividual, "" if all_food else key)
+	return total
+
+
+# Calorie del cibo nello zaino di `member` (solo `only_resource` se non vuoto): il carico, non le provviste.
+static func _carried_food_calories(member: HumanIndividual, only_resource: String) -> float:
+	if member == null:
+		return 0.0
+	var total := 0.0
+	for resource_name in member.carried_resources.keys():
+		if only_resource != "" and String(resource_name) != only_resource:
+			continue
+		var rules := CaloricCalculator.get_caloric_source_rules(String(resource_name))
+		if rules != null and rules.category == SecondaryResourceTypes.Category.FOOD:
+			total += float(member.get_carried_quantity(String(resource_name))) * rules.calories_per_unit
+	return total
 
 
 # Ricette di cibo con lavoro (non ad avanzamento automatico), dalla più calorica.
@@ -2074,6 +2139,8 @@ static func _unit_yield(resource_name: String, source_kind: String, carry_capaci
 			return StockRequestService.get_cut_yield_per_plant(resource_name)
 		StockRequestService.SOURCE_QUARRY:
 			return StockRequestService.get_quarry_yield_per_extraction(resource_name)
+		StockRequestService.SOURCE_MOW:
+			return ExtractionSourceService.units_per_extraction(ExtractionSourceService.SOURCE_HAY)
 	return 0
 
 

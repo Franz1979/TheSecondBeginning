@@ -133,6 +133,24 @@ const STONE_FORD_TYPE := "stone_ford"
 const STONE_FORD_STONES: Array[Vector3] = [
 	Vector3(0.3, -3.7, 1.15), Vector3(-0.4, -1.3, 1.3), Vector3(0.4, 1.2, 1.3), Vector3(-0.3, 3.6, 1.15),
 ]
+# Mezza lunghezza della fila di base, in microcelle (pietre di testa a ±3.7 su CELL_SIZE 10): serve a calcolare l'allungamento
+# dalla fila del guado sul gradino (StreamMicrocellService.ford_span_half_length).
+const STONE_FORD_HALF_LENGTH := 0.37
+# Oltre questo allungamento la fila prende una pietra in più tra ogni coppia, sennò i salti diventano troppo larghi.
+const STONE_FORD_FILL_STRETCH := 1.6
+
+
+# Pietre del guado (2026-11-28): quelle di base con le distanze lungo Y moltiplicate per `stretch`, più quelle di mezzo se
+# la fila è lunga (a zig-zag opposto alle vicine, un po' più piccole).
+static func stone_ford_stones(stretch: float) -> Array[Vector3]:
+	var result: Array[Vector3] = []
+	for i in range(STONE_FORD_STONES.size()):
+		var stone := STONE_FORD_STONES[i]
+		result.append(Vector3(stone.x, stone.y * stretch, stone.z))
+		if stretch >= STONE_FORD_FILL_STRETCH and i < STONE_FORD_STONES.size() - 1:
+			var next := STONE_FORD_STONES[i + 1]
+			result.append(Vector3(-(stone.x + next.x) * 0.5 + (0.3 if i % 2 == 0 else -0.3), (stone.y + next.y) * 0.5 * stretch, 1.1))
+	return result
 
 # Ceppo dell'insegnamento (teaching_stump, 2026-10-16, richiesta utente): aula all'aperto vista dall'alto — il ceppo in
 # alto come cattedra (corteccia, sezione chiara con gli anelli) e davanti due file curve di pietre piatte come banchi
@@ -261,7 +279,7 @@ static func burial_slab_center_microcell(direction: GameTypes.Direction = GameTy
 
 static func draw(
 	canvas: CanvasItem, building_type: String, canvas_center: Vector2, invalid: bool = false, scale: float = 1.0,
-	direction: GameTypes.Direction = GameTypes.Direction.SOUTH, angle_override: float = NAN
+	direction: GameTypes.Direction = GameTypes.Direction.SOUTH, angle_override: float = NAN, ford_stretch: float = 1.0
 ) -> void:
 	# Tutto si disegna attorno all'origine dentro la trasformazione della direzione, ripristinata alla fine.
 	# `angle_override` (guado di pietre): angolo libero al posto delle quattro direzioni.
@@ -703,8 +721,11 @@ static func draw(
 					tint.call(STACKED_STONES_PILE_COLORS[i % STACKED_STONES_PILE_COLORS.size()])
 				)
 		"stone_ford":
-			for i in range(STONE_FORD_STONES.size()):
-				var ford_stone: Vector3 = STONE_FORD_STONES[i]
+			# Guado sul gradino diagonale (2026-11-28): `ford_stretch` allunga la fila (le distanze, non le pietre) e, se
+			# lunga, aggiunge le pietre di mezzo (stone_ford_stones).
+			var ford_stones := stone_ford_stones(ford_stretch)
+			for i in range(ford_stones.size()):
+				var ford_stone: Vector3 = ford_stones[i]
 				canvas.draw_colored_polygon(
 					_blob_polygon(p.call(ford_stone.x, ford_stone.y + 0.25), w.call(ford_stone.z), 900 + i, 8, 0.85, 1.1),
 					tint.call(SLAB_EDGE)

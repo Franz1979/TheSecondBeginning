@@ -103,6 +103,35 @@ static func _produce_job(ctx: GameContext, provider: Dictionary, order: Dictiona
 	}
 
 
+# Motivo del blocco di un ordine "transport" senza destinazione o sorgente adesso, per tipo d'ordine (2026-11-28,
+# richiesta utente: mangiatoie, lettiere, letame, prodotti e capanni del campo cadevano su "Nessun essiccatoio").
+# L'essiccatoio resta l'ultimo caso: è l'ordine "transport" senza chiavi proprie.
+static func _transport_blocked_key(order: Dictionary) -> String:
+	if order.has(WaterShelterStockService.WATER_TARGET_KEY):
+		return "pending_stock_water_blocked"
+	if DrawerOrderService.is_player_transport_order(order):
+		return "drawer_order_player_transport_blocked"
+	if order.has(WarehouseManagerService.STOCK_WASTE_KEY):
+		return "pending_stock_waste_blocked"
+	if order.has(ToolkitStockService.TOOLKIT_TARGET_KEY):
+		return "pending_stock_toolkit_blocked"
+	if order.has(FuelStockService.FUEL_TARGET_KEY):
+		return "pending_stock_fuel_blocked"
+	if order.has(FeederStockService.FEEDER_TARGET_KEY):
+		return "pending_stock_feeder_blocked"
+	if order.has(BeddingStockService.BEDDING_TARGET_KEY):
+		return "pending_stock_bedding_blocked"
+	if order.has(ManureStockService.MANURE_SOURCE_KEY):
+		return "pending_stock_manure_blocked"
+	if order.has(LiveProductStockService.LIVE_PRODUCT_SOURCE_KEY):
+		return "pending_stock_live_product_blocked"
+	if order.has(FieldSeedStockService.SEED_TARGET_KEY):
+		return "pending_stock_field_seed_blocked"
+	if order.has(FieldSeedStockService.SEED_REMOVE_KEY):
+		return "pending_stock_field_seed_remove_blocked"
+	return "pending_stock_dry_blocked"
+
+
 # Riga di un ordine "transport" del magazzino: "Porta N <risorsa> all'essiccatoio" o "… combustibile a <edificio>", sulla
 # destinazione scelta adesso; non prendibile se nessuna destinazione con posto o nessuna sorgente.
 static func _transport_job(ctx: GameContext, provider: Dictionary, order: Dictionary) -> Dictionary:
@@ -209,9 +238,7 @@ static func _transport_job(ctx: GameContext, provider: Dictionary, order: Dictio
 		"microcell": Vector2i(target.micro_x, target.micro_y) if target != null else Vector2i(-1, -1), "reach_target": target,
 		"entry_kind": "drawer_order", "id": order_id, "sort": float(order_id) + DrawerOrderService.PRODUCE_JOB_SORT_OFFSET,
 		"assigned": false, "hidden": false, "warehouse": order.has(StockRequestService.ORDER_KEY),
-		"blocked_reason": "" if not pick.is_empty() else GameContext.tr_text(
-			"pending_stock_water_blocked" if is_water else ("drawer_order_player_transport_blocked" if is_player else ("pending_stock_waste_blocked" if is_waste else ("pending_stock_toolkit_blocked" if is_toolkit else ("pending_stock_fuel_blocked" if is_fuel else "pending_stock_dry_blocked"))))
-		),
+		"blocked_reason": "" if not pick.is_empty() else GameContext.tr_text(_transport_blocked_key(order)),
 		"target": target, "provider": provider, "order": order,
 	}
 
@@ -260,6 +287,9 @@ static func _zone_job(ctx: GameContext, provider: Dictionary, order: Dictionary,
 	var row_args := {"count": total, "done": done, "total": total}
 	if is_quarry and DrawerOrderService.order_source(order) == ExtractionSourceService.SOURCE_CLAY:
 		row_key = "drawer_order_clay_row"
+	if order_type == DrawerOrderService.TYPE_MOW:
+		row_key = "drawer_order_mow_row"
+		icon_key = "mow"
 	if order_type == DrawerOrderService.TYPE_GATHER:
 		row_key = "drawer_order_gather_row"
 		row_args["target"] = gather_target_text(order)
@@ -351,10 +381,28 @@ static func zone_blocked_reason(ctx: GameContext, order_type: String, zone_id: i
 		return tool_reason
 	# Raccolta di una risorsa da contenitore (2026-11-13, semi nei vasi): X rossa finché nessun magazzino ha posto nei
 	# contenitori montati (la stessa regola di HaulZoneService.work_area_accepts), col motivo.
+	# Falcia fuori estate (2026-11-29): la X con le stagioni del fieno, come la raccolta di una risorsa fuori stagione.
+	if order_type == DrawerOrderService.TYPE_MOW and ctx.game_data != null and TerrainScatteredResourceService.is_out_of_season(
+			ExtractionSourceService.HAY_RESOURCE_NAME, int(SeasonCalculator.get_season_for_day(ctx.game_data.current_day))):
+		return out_of_season_reason(ExtractionSourceService.HAY_RESOURCE_NAME)
+	# Falcia senza un magazzino che accetti il fieno (solo il pagliaio): la X col motivo; il gestore scorte ne tiene uno solo.
+	if order_type == DrawerOrderService.TYPE_MOW and ctx.world != null \
+			and not WarehouseSelectionService.any_accepts(ctx.world, ExtractionSourceService.HAY_RESOURCE_NAME):
+		return GameContext.tr_text("drawer_mow_no_haystack")
 	if order_type == DrawerOrderService.TYPE_GATHER:
 		var gather_name := String(order.get("resource_name", ""))
+		# Fuori stagione (2026-11-28, richiesta utente): l'ordine a mano resta, con la X e le stagioni in cui la risorsa c'è
+		# (prima diceva "Nessuna zona valida"). Il WM fuori stagione non ne crea.
+		if gather_name != "" and ctx.game_data != null and TerrainScatteredResourceService.is_out_of_season(
+				gather_name, int(SeasonCalculator.get_season_for_day(ctx.game_data.current_day))):
+			return out_of_season_reason(gather_name)
 		if gather_name != "" and StorageContainerService.is_container_resource(gather_name) 				and not StorageContainerService.village_has_room(gather_name):
 			return StorageContainerService.no_room_reason(gather_name)
+		# Raccolta per nome senza nessun magazzino che la accetti (2026-11-27): X rossa invece di raccogliere e lasciare il
+		# carico in un mucchio a terra (bloccato anche lui, PileJobProvider), stesso motivo dei mucchi.
+		if gather_name != "" and int(order.get("criterion_kind", -1)) == PickUpAction.CriterionKind.NAME \
+				and not WarehouseSelectionService.any_accepts(ctx.world, gather_name):
+			return GameContext.tr_text("task_assignment_pile_no_storage")
 	# Taglio/estrazione di un ordine non preso (2026-10-23): valido se l'ordine ha (o trova) il suo bersaglio
 	# (DrawerOrderTargetService), invece del giro su tutte le zone.
 	if DrawerOrderTargetService.uses_order_target(order_type) and order.has("id") and not bool(order.get("taken", false)):
@@ -369,6 +417,18 @@ static func zone_blocked_reason(ctx: GameContext, order_type: String, zone_id: i
 		if DrawerOrderService.area_has_targets(ctx, order_type, candidate, null, reserved, order):
 			return ""
 	return GameContext.tr_text("drawer_cut_no_valid_zone")
+
+
+const SEASON_NAME_KEYS: Array[String] = ["season_winter", "season_spring", "season_summer", "season_autumn"]
+
+
+# "Fuori stagione: c'è in Primavera, Estate" (TerrainScatteredResourceService.seasons_in_season).
+static func out_of_season_reason(resource_name: String) -> String:
+	var names: PackedStringArray = []
+	for season in TerrainScatteredResourceService.seasons_in_season(resource_name):
+		if season < SEASON_NAME_KEYS.size():
+			names.append(GameContext.tr_text(SEASON_NAME_KEYS[season]))
+	return GameContext.tr_text("task_assignment_out_of_season").format({"seasons": ", ".join(names)})
 
 
 # Zona e bersaglio per `worker` ({"area", "plant"} per il taglio, {"area", "rock"} per l'estrazione, {"area"} per raccolta e
@@ -386,7 +446,7 @@ static func pick_zone_target(ctx: GameContext, worker: HumanIndividual, job: Dic
 			return {}
 	elif order_type == DrawerOrderService.TYPE_HUNT:
 		area = HuntZoneService.choose_work_area(ctx.game_data, worker, ctx.live_cells)
-	elif order_type == DrawerOrderService.TYPE_QUARRY:
+	elif DrawerOrderService.is_extraction_type(order_type):
 		area = QuarryZoneService.choose_work_area(ctx.game_data, ctx.world, worker, reserved, DrawerOrderService.order_source(order))
 	elif order_type == DrawerOrderService.TYPE_GATHER:
 		area = HaulZoneService.choose_work_area(
@@ -405,7 +465,7 @@ static func pick_zone_target(ctx: GameContext, worker: HumanIndividual, job: Dic
 		if not DrawerOrderService.area_has_targets(ctx, order_type, area, worker, reserved, order):
 			return {}
 		return {"area": area}
-	if order_type == DrawerOrderService.TYPE_QUARRY:
+	if DrawerOrderService.is_extraction_type(order_type):
 		if not ctx.live_cells.has(area.macro_coords):
 			return {}
 		var macro_state := ctx.world.get_cell_state_at(area.macro_coords.x, area.macro_coords.y)
@@ -520,14 +580,14 @@ static func zone_rejection(ctx: GameContext, worker: HumanIndividual, job: Dicti
 		if not bank_reachable:
 			return "riva non raggiungibile"
 		task = TaskBuilderService.build_fish_task(worker, fish_macro, spot["position"])
-	elif order_type == DrawerOrderService.TYPE_QUARRY:
+	elif DrawerOrderService.is_extraction_type(order_type):
 		var rock: Dictionary = pick["rock"]
 		task = TaskBuilderService.build_quarry_task(worker, rock["macro_coords"], rock["position"], area.id, {}, DrawerOrderService.order_source(order))
 	else:
 		task = TaskBuilderService.build_cut_task(worker, pick["plant"], area.id)
 	if task == null:
 		return "definizione mancante"
-	if order_type == DrawerOrderService.TYPE_QUARRY or order_type == DrawerOrderService.TYPE_CUT:
+	if DrawerOrderService.is_extraction_type(order_type) or order_type == DrawerOrderService.TYPE_CUT:
 		var carry_rejection := _extraction_carry_rejection(ctx, worker, order_type, order, pick, categories)
 		if carry_rejection != "":
 			return carry_rejection
@@ -542,12 +602,8 @@ static func _extraction_carry_rejection(
 	ctx: GameContext, worker: HumanIndividual, order_type: String, order: Dictionary, pick: Dictionary, categories: Array
 ) -> String:
 	var product := ""
-	if order_type == DrawerOrderService.TYPE_QUARRY:
-		if DrawerOrderService.order_source(order) == ExtractionSourceService.SOURCE_CLAY:
-			product = ClayDepositService.RESOURCE_NAME
-		else:
-			var rock_rules := ResourceCalculator.get_density_rules(GameTypes.WorldObjectType.ROCK)
-			product = rock_rules.extraction_yield_resource_name if rock_rules != null else ""
+	if DrawerOrderService.is_extraction_type(order_type):
+		product = ExtractionSourceService.get_resource_name(DrawerOrderService.order_source(order))
 	else:
 		var plant: Dictionary = pick.get("plant", {})
 		var cell: LiveMacroCell = ctx.live_cells.get(plant.get("macro_coords", Vector2i(-1, -1)))

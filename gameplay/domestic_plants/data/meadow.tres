@@ -1,0 +1,21 @@
+[gd_resource type="Resource" script_class="DomesticPlantRules" format=3]
+
+[ext_resource type="Script" path="res://gameplay/domestic_plants/scripts/DomesticPlantRules.gd" id="1_meadow"]
+
+; Prato da fieno (2026-11-29, richiesta utente): coltura perenne del campo, non si semina. Sceglibile con l'idea
+; Allevamento (fieno sbloccato). Matura a inizio estate, 300 di fieno per lotto (il selvatico 100 a microcella), si miete
+; col falcetto con la Mietitura del campo; niente addomesticazione (nessuna risorsa selvatica, nessun punto).
+[resource]
+script = ExtResource("1_meadow")
+species_name = "meadow"
+display_name = "domestic_plant_meadow"
+wild_display_name = "domestic_plant_meadow"
+domestication_points_required = 0
+harvest_resource_name = ""
+domestic_resource_name = "hay"
+sowing_season = -1
+harvest_season = 2
+sown_units_per_lot = 0
+crop_color = Color(0.42, 0.66, 0.26, 1)
+perennial = true
+perennial_yield_per_lot = 300

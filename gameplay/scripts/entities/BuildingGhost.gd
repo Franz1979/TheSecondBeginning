@@ -215,6 +215,20 @@ func set_stream_crossing_angle(angle: float) -> void:
 	queue_redraw()
 
 
+# Guado sul gradino diagonale (2026-11-28, GameScene._sync_ford_span_ghost): la fila sulle due microcelle in microcelle della
+# cella (letta anche dal 3D) e il suo centro in coordinate della sagoma; vuota = guado su un tratto solo.
+var _ford_span := PackedVector2Array()
+var _ford_span_offset := Vector2.ZERO
+
+
+func set_ford_span(span: PackedVector2Array, offset: Vector2) -> void:
+	if span == _ford_span and offset.is_equal_approx(_ford_span_offset):
+		return
+	_ford_span = span
+	_ford_span_offset = offset
+	queue_redraw()
+
+
 # Palizzata e cancello (2026-10-25, richiesta utente — servivano due R per ribaltarli): salta le direzioni che sul pezzo
 # corrente si disegnano uguali a quella attuale (sui pezzi dritti ne restano due, sugli angoli tutte e quattro).
 func rotate_clockwise() -> void:
@@ -336,6 +350,13 @@ func _draw_shape() -> void:
 		LinearShapes.draw(self, building_type_name, _linear_offset, _linear_mask, not is_buildable, COLOR.a, 1.0, _linear_clip, true, outward, true)
 		return
 	if building_type_name == PlaceholderBuildingShapes.STONE_FORD_TYPE:
+		if _ford_span.size() == 2:
+			PlaceholderBuildingShapes.draw(
+				self, building_type_name, _ford_span_offset, not is_buildable, 1.0, GameTypes.Direction.SOUTH,
+				StreamMicrocellService.ford_span_angle(_ford_span),
+				StreamMicrocellService.ford_span_half_length(_ford_span) / PlaceholderBuildingShapes.STONE_FORD_HALF_LENGTH
+			)
+			return
 		PlaceholderBuildingShapes.draw(self, building_type_name, Vector2.ZERO, not is_buildable, 1.0, GameTypes.Direction.SOUTH, _stream_crossing_angle)
 		return
 	if PlaceholderBuildingShapes.TYPES.has(building_type_name):

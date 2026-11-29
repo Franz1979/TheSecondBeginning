@@ -48,10 +48,14 @@ static func cells(anchor: Vector2i, rect_size: Vector2i) -> Array[Vector2i]:
 
 # Appezzamenti (2026-11-15): un campo allargato occupa anche le sue microcelle in più (FieldShape.field_cells); il
 # rettangolo (size_of, ancora, centro) resta il 3×3 di base.
+# Guado sul gradino diagonale (2026-11-28): anche la microcella compagna (Building.ford_partner).
 static func cells_of(building: Building) -> Array[Vector2i]:
 	if not building.field_extra_cells.is_empty():
 		return FieldShape.field_cells(building)
-	return cells(Vector2i(building.micro_x, building.micro_y), size_of(building))
+	var result := cells(Vector2i(building.micro_x, building.micro_y), size_of(building))
+	if building.ford_partner != Building.NO_FORD_PARTNER:
+		result.append(building.ford_partner)
+	return result
 
 
 # Cella di lavoro del costruttore numero `worker_index` su `worker_count` (2026-10-17, più costruttori): le celle del
@@ -81,6 +85,8 @@ static func covers(building: Building, macro: Vector2i, micro: Vector2i) -> bool
 		return false
 	if not building.field_extra_cells.is_empty():
 		return cells_of(building).has(micro)
+	if building.ford_partner != Building.NO_FORD_PARTNER and micro == building.ford_partner:
+		return true
 	var rect_size := size_of(building)
 	return micro.x >= building.micro_x and micro.y >= building.micro_y \
 		and micro.x < building.micro_x + rect_size.x and micro.y < building.micro_y + rect_size.y

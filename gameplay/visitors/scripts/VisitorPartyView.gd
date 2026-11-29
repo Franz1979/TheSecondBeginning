@@ -8,6 +8,11 @@ extends Node2D
 # gruppo, all'origine della cella: ogni figura è disegnata con la propria trasformazione.
 
 const CELL_SIZE: int = HumanIndividualView.CELL_SIZE
+# Abiti dei mercanti (2026-11-29, richiesta utente: tinte smorte da epoca, una per mercante): ocra rossa sbiadita e ocra
+# gialla spenta, a turno per mercante; copricapo marrone bruciato per tutti. Lontane dagli abiti del villaggio
+# (HumanIndividualView.CLOTHING_COLOR_BY_TRAIT, RUST compreso, e i colori fissi del vestiario). Il 3D li legge da qui.
+const MERCHANT_CLOTHES_COLORS: Array[Color] = [Color(0.60, 0.40, 0.36, 1.0), Color(0.70, 0.58, 0.32, 1.0)]
+const MERCHANT_CAP_COLOR := Color(0.24, 0.15, 0.09, 1.0)
 
 var party: VisitorParty = null
 var game_data: GameData = null
@@ -21,6 +26,8 @@ var _member_scales: Array[float] = []
 # (HumanIndividualView.RECYCLED_CLOTHES_COLOR); calotta trasparente = nessun copricapo.
 var _member_body_colors: Array[Color] = []
 var _member_cap_colors: Array[Color] = []
+# Mercanti già vestiti in setup (per la tinta a turno, MERCHANT_CLOTHES_COLORS).
+var _merchants_dressed: int = 0
 
 
 func setup(p_party: VisitorParty, p_game_data: GameData, p_human_rules: HumanRules) -> void:
@@ -30,6 +37,7 @@ func setup(p_party: VisitorParty, p_game_data: GameData, p_human_rules: HumanRul
 	_member_scales.clear()
 	_member_body_colors.clear()
 	_member_cap_colors.clear()
+	_merchants_dressed = 0
 	for member in party.members:
 		_member_scales.append(_resolve_member_scale(member))
 		_resolve_member_apparel_colors(member)
@@ -56,7 +64,14 @@ func _resolve_member_apparel_colors(member: Dictionary) -> void:
 			member.get("sex", HumanTypes.Sex.MALE), float(member.get("age", 0))
 		))
 	var trait_color := int(member.get("clothing_color", HumanTypes.ClothingColor.TAN))
-	if not adult:
+	# Mercanti (2026-11-29, richiesta utente): veste di una delle tinte dei mercanti, a turno, e copricapo scuro.
+	if member.get("role", VisitorTypes.MemberRole.ADULT) == VisitorTypes.MemberRole.MERCHANT:
+		_member_body_colors.append(MERCHANT_CLOTHES_COLORS[_merchants_dressed % MERCHANT_CLOTHES_COLORS.size()])
+		_merchants_dressed += 1
+		_member_cap_colors.append(MERCHANT_CAP_COLOR)
+		return
+	# Schiavi dei mercanti (2026-11-29): abiti di recupero come i bambini, senza copricapo.
+	if not adult or member.get("role", VisitorTypes.MemberRole.ADULT) == VisitorTypes.MemberRole.SLAVE:
 		_member_body_colors.append(HumanIndividualView.RECYCLED_CLOTHES_COLOR)
 		_member_cap_colors.append(Color(0, 0, 0, 0))
 		return
@@ -90,9 +105,19 @@ func _draw() -> void:
 	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 
 
+# Fagotto in spalla degli schiavi (2026-11-29): ovale dietro le spalle (−X locale), coi colori del fagotto del travois.
+const PACK_CENTER_BACK: float = 0.75
+const PACK_RADIUS_FORWARD: float = 0.6
+const PACK_RADIUS_SIDE: float = 0.85
+const PACK_OUTLINE: float = 0.15
+
+
 # Stesse forme di HumanIndividualView._draw (gambe, busto, capelli lunghi per le donne, spalle, testa, viso,
-# naso), senza gravidanza né selezione.
+# naso), senza gravidanza né selezione. Mercanti col travois carico sotto a tutto, schiavi col fagotto sopra il busto.
 func _draw_member(member: Dictionary, phase: float, index: int) -> void:
+	var role: int = member.get("role", VisitorTypes.MemberRole.ADULT)
+	if role == VisitorTypes.MemberRole.MERCHANT:
+		HumanIndividualView.draw_towed_travois_on(self)
 	var skin := HumanIndividualView.SKIN_COLOR
 	var hair_color: Color = HumanIndividualView.HAIR_COLOR_BY_TRAIT.get(
 		member.get("hair_color", HumanTypes.HairColor.BROWN), HumanIndividualView.HAIR_COLOR_BY_TRAIT[HumanTypes.HairColor.BROWN]
@@ -115,6 +140,9 @@ func _draw_member(member: Dictionary, phase: float, index: int) -> void:
 	var arm_amp_b := HumanIndividualView.ARM_SWING_BACKWARD_AMPLITUDE
 	draw_circle(Vector2(_swing(-phase, arm_amp_f, arm_amp_b), -HumanIndividualView.SHOULDER_SIDE_OFFSET), HumanIndividualView.SHOULDER_RADIUS, clothing_color)
 	draw_circle(Vector2(_swing(phase, arm_amp_f, arm_amp_b), HumanIndividualView.SHOULDER_SIDE_OFFSET), HumanIndividualView.SHOULDER_RADIUS, clothing_color)
+	if role == VisitorTypes.MemberRole.SLAVE:
+		_draw_ellipse(Vector2(-PACK_CENTER_BACK, 0.0), PACK_RADIUS_FORWARD + PACK_OUTLINE, PACK_RADIUS_SIDE + PACK_OUTLINE, TravoisIcon.BUNDLE_DARK_COLOR)
+		_draw_ellipse(Vector2(-PACK_CENTER_BACK, 0.0), PACK_RADIUS_FORWARD, PACK_RADIUS_SIDE, TravoisIcon.BUNDLE_COLOR)
 	draw_circle(Vector2.ZERO, HumanIndividualView.HEAD_RADIUS, hair_color)
 	# Copricapo (2026-10-11): stessa calotta di HumanIndividualView._draw_head_cap.
 	if index < _member_cap_colors.size() and _member_cap_colors[index].a > 0.0:

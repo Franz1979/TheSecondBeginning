@@ -25,3 +25,4 @@ religious_radius = 7
 is_unique = true
 accepts_thoughts = true
 upgrades_to = "council_circle"
+non_flammable = true

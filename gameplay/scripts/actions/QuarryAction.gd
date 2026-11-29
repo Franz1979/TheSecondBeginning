@@ -12,7 +12,9 @@ extends Action
 # più basso, sassi di scarto sulla roccia), la pietra in un mucchio a terra accanto alla roccia e la consegna al
 # magazzino accodata allo stesso pipottino "fino a mucchio vuoto" (Action.drop_yield_and_queue_haul). Se la roccia si
 # esaurisce durante il lavoro la task si chiude. L'argilla (2026-11-04, ExtractionSourceService) fa lo stesso identico
-# lavoro: cambiano solo la resa e il segnale di fine.
+# lavoro: cambiano solo la resa e il segnale di fine. Il fieno (2026-11-29, Falcia): stesso lavoro di un giorno su una
+# microcella d'erba, ma col falcetto (REAPING) e la skill di Agricoltura ("reap"), ExtractionSourceService.tool_category
+# e skill_key; nessun segnale di fine (sulla mappa il fieno non si disegna).
 
 const BASE_DURATION_DAYS: float = 1.0
 const STAMINA_DRAIN_PER_DAY: float = 300.0
@@ -37,9 +39,9 @@ func _init(
 	macro_coords = p_macro_coords
 	rock_position = p_rock_position
 	source = p_source
-	required_tool_categories = [TaskTypes.ToolCategory.DIGGING]
+	required_tool_categories = [ExtractionSourceService.tool_category(source)]
 	disallowed_age_bands = [HumanTypes.AgeBand.INFANT, HumanTypes.AgeBand.CHILD]
-	skill_effect_key = "quarry"
+	skill_effect_key = ExtractionSourceService.skill_key(source)
 
 
 func _progress_key() -> String:
@@ -74,13 +76,13 @@ func get_stamina_delta(individual: Variant, context: Dictionary, delta: float) -
 		return 0.0
 	if not is_target_valid():
 		_aborted = true
-		context[HumanIndividualActionService.CONTEXT_PENDING_TASK_ABORT] = "roccia esaurita"
+		context[HumanIndividualActionService.CONTEXT_PENDING_TASK_ABORT] = "fieno già falciato o fuori stagione" if source == ExtractionSourceService.SOURCE_HAY else "roccia esaurita"
 		return 0.0
 	if _get_work_done() >= BASE_DURATION_DAYS:
 		return 0.0
 	if not ensure_required_tools(individual):
 		return 0.0
-	var rate := get_tool_efficiency(individual, TaskTypes.ToolCategory.DIGGING) * SkillEffectService.get_factor_for_action(self, individual, context)
+	var rate := get_tool_efficiency(individual, ExtractionSourceService.tool_category(source)) * SkillEffectService.get_factor_for_action(self, individual, context)
 	_get_macro_state().cut_work_progress[_progress_key()] = _get_work_done() + delta * rate
 	return -STAMINA_DRAIN_PER_DAY * delta
 
@@ -108,7 +110,7 @@ func on_complete(individual: Variant, context: Dictionary) -> void:
 		report_broken_tools(individual, broken)
 	var yield_data := ExtractionSourceService.extract(source, macro_state, rock_position)
 	macro_state.cut_work_progress.erase(_progress_key())
-	drop_yield_and_queue_haul(context, game_data, macro_coords, Vector2(rock_position) + Vector2(0.5, 0.5), yield_data, "task_quarry_name")
+	drop_yield_and_queue_haul(context, game_data, macro_coords, Vector2(rock_position) + Vector2(0.5, 0.5), yield_data, ExtractionSourceService.task_name(source))
 	# Serie in zona (2026-10-05): un'estrazione in più, ultima roccia; passa al mucchio e da lì alla consegna, alla cui
 	# chiusura nasce l'estrazione successiva. Senza mucchio (nessuna consegna) la serie si chiude qui.
 	var series := QuarryZoneService.get_series(context)
@@ -127,7 +129,7 @@ func on_complete(individual: Variant, context: Dictionary) -> void:
 		])
 	if source == ExtractionSourceService.SOURCE_CLAY:
 		clay_extracted.emit(macro_coords, rock_position)
-	else:
+	elif source == ExtractionSourceService.SOURCE_ROCK:
 		rock_quarried.emit(macro_coords, rock_position)
 
 

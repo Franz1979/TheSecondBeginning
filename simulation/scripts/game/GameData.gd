@@ -239,6 +239,11 @@ var wild_fauna_moved: bool = false
 # potato" equivale correttamente a "come se fosse stato potato al giorno 0 di questa partita",
 # nessun caso speciale da gestire nel confronto (current_absolute_day - questo campo >= intervallo).
 var fog_of_war_last_prune_absolute_day: int = 0
+# Consigli strategici (2026-11-27, StrategicHintService): giorno assoluto dell'ultimo pensiero depositato (-1 = conteggio
+# non ancora partito: partita nuova o salvataggio vecchio, parte dal primo giro giornaliero), id -> giorno dell'ultimo
+# avviso. Salvati ("last_thought_day", "strategic_hint_last_shown").
+var last_thought_day: int = -1
+var strategic_hint_last_shown: Dictionary = {}
 
 # Individui animali delle celle vive al momento del salvataggio (individui animali step 2) — solo
 # per rendere identico "salva e ricarica": GameScene li scrive appena prima di salvare
@@ -372,6 +377,9 @@ var ground_piles: Array[GroundPile] = []
 # evento {"id": String, "absolute_day": int, "params": Dictionary}, solo tipi JSON-nativi. Salvati da
 # GameSaveService ("scheduled_random_events"), applicati e rimossi da GameTimeService il giorno previsto.
 var scheduled_random_events: Array[Dictionary] = []
+# Incendio negli edifici in attesa (2026-11-28, BuildingFireEvent): il giorno estratto è arrivato ma nessun edificio era
+# acceso; BuildingFireService riprova ogni ora di gioco finché uno si accende. Salvato.
+var building_fire_pending: bool = false
 
 # Stato dei lavori senza nessuno assegnato (2026-10-07, assegnazione compiti passo A — JobBoardService): chiave del lavoro,
 # la stessa della scheda "In sospeso" (es. "build:12") -> "listed" (attivo, disponibile per chiunque) o "locked"
@@ -495,6 +503,10 @@ var job_board_single_builder: bool = false
 # inventario (il cassetto Scorte mostra quella, non i valori in tempo reale): risorsa -> quantità, [occupato, capienza]
 # dei depositi. Salvati da GameSaveService.
 var inventory_interval_hours: int = 24
+# Regola "Ripetizioni per ordine" (2026-11-29, richiesta utente): tetto delle ripetizioni di fila (viaggi, piante, pietre,
+# falciature) degli ordini di raccolta, taglio, estrazione e falciatura del magazzino, compresi i giorni di cibo; da 1 a
+# StockRequestService.ORDER_REPEATS_MAX. Caccia e pesca no (seguono la carne e il pesce richiesti).
+var stock_order_repeats_max: int = 5
 var last_inventory_end: float = -1.0
 var last_inventory_by: String = ""
 var stock_snapshot: Dictionary = {}

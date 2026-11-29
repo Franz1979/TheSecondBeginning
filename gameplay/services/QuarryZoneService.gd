@@ -8,6 +8,10 @@ extends RefCounted
 # funzioni statiche. L'estrazione vera passa dalle stesse funzioni del clic destro (GameScene._assign_quarry_task).
 
 const QUARRY_JOB := "quarry"
+# Falciatura del fieno (2026-11-29, richiesta utente — Falcia): lavoro di zona "mow", stesse serie e stessa QuarryAction
+# con la fonte ExtractionSourceService.SOURCE_HAY. Bersagli = i lotti di fieno (GRASS_PATCH, uno per microcella d'erba)
+# con fieno adesso; nessun filtro nella zona.
+const MOW_JOB := "mow"
 # Zona della task (etichetta "Estrazione (Zona 1)"), scritta nel context da GameScene._assign_quarry_task.
 const CONTEXT_WORK_AREA_ID := "quarry_work_area_id"
 # Stesso punteggio della raccolta (HaulZoneService): disponibile / (distanza + offset) × fattore per ogni altro pipottino
@@ -89,6 +93,8 @@ static func get_series_source(series: Dictionary) -> String:
 
 # Motivo tradotto quando nella zona manca il bersaglio della fonte.
 static func no_target_text(source: String) -> String:
+	if source == ExtractionSourceService.SOURCE_HAY:
+		return GameContext.tr_text("work_area_mow_no_target")
 	return GameContext.tr_text("work_area_clay_no_target" if source == ExtractionSourceService.SOURCE_CLAY else "work_area_quarry_no_rock")
 
 
@@ -122,6 +128,12 @@ static func get_delivery_series_from_context(context: Dictionary) -> Dictionary:
 
 # Messaggio di serie interrotta (chiave tr() di HumanIndividualActionService.series_stopped_message).
 const SERIES_STOPPED_KEY := "quarry_series_stopped"
+const MOW_SERIES_STOPPED_KEY := "mow_series_stopped"
+
+
+# Chiave del messaggio per la fonte della serie ("falciatura interrotta" per il fieno).
+static func series_stopped_key(series: Dictionary) -> String:
+	return MOW_SERIES_STOPPED_KEY if get_series_source(series) == ExtractionSourceService.SOURCE_HAY else SERIES_STOPPED_KEY
 
 
 static func is_series_complete(series: Dictionary) -> bool:
@@ -139,6 +151,19 @@ static func list_quarry_work_areas(game_data: GameData) -> Array[WorkArea]:
 		return areas
 	for area in game_data.work_areas:
 		if area.enabled_jobs.has(QUARRY_JOB):
+			areas.append(area)
+	return areas
+
+
+# Zone del lavoro della fonte (2026-11-29): "mow" per il fieno, "quarry" per pietra e argilla. Vuoto senza l'idea.
+static func list_work_areas_for_source(game_data: GameData, source: String) -> Array[WorkArea]:
+	if source != ExtractionSourceService.SOURCE_HAY:
+		return list_quarry_work_areas(game_data)
+	var areas: Array[WorkArea] = []
+	if game_data == null or not WorkAreaTypes.is_job_unlocked(MOW_JOB):
+		return areas
+	for area in game_data.work_areas:
+		if area.enabled_jobs.has(MOW_JOB):
 			areas.append(area)
 	return areas
 
@@ -164,6 +189,9 @@ static func collect_reserved_rocks(individuals: Array) -> Dictionary:
 
 # true se il filtro della zona (WorkArea.filters["quarry"], {"all": bool, "sources": [String]}, 2026-11-04) ammette la fonte.
 static func area_accepts_source(area: WorkArea, source: String) -> bool:
+	# Fieno: basta il lavoro "mow" nella zona, nessun filtro.
+	if source == ExtractionSourceService.SOURCE_HAY:
+		return area.enabled_jobs.has(MOW_JOB)
 	var filters: Variant = area.filters.get(QUARRY_JOB, null)
 	if not (filters is Dictionary):
 		filters = WorkAreaTypes.get_default_filters(QUARRY_JOB)
@@ -181,9 +209,20 @@ static func list_available_rocks(
 	if area == null or macro_state == null or not area_accepts_source(area, source):
 		return rocks
 	var is_clay := source == ExtractionSourceService.SOURCE_CLAY
-	if not (macro_state.clay_positions_generated if is_clay else macro_state.stone_positions_generated):
+	var positions: Array = []
+	if source == ExtractionSourceService.SOURCE_HAY:
+		# Lotti di fieno (LotCapacityService.refresh_grass_patch_lot_capacity, uno per microcella d'erba) dentro la zona:
+		# si scorrono le microcelle della zona (al massimo 10x10), non tutti i lotti della macrocella.
+		var hay_lots: Dictionary = macro_state.lot_capacity_cache.get(ExtractionSourceService.HAY_RESOURCE_NAME, {})
+		for y in range(area.rect.position.y, area.rect.end.y):
+			for x in range(area.rect.position.x, area.rect.end.x):
+				if hay_lots.has(Vector2i(x, y)):
+					positions.append(Vector2i(x, y))
+	elif not (macro_state.clay_positions_generated if is_clay else macro_state.stone_positions_generated):
 		return rocks
-	for position in macro_state.clay_positions if is_clay else macro_state.stone_positions:
+	else:
+		positions = macro_state.clay_positions if is_clay else macro_state.stone_positions
+	for position in positions:
 		var rock: Vector2i = position
 		if not area.rect.has_point(rock):
 			continue
@@ -266,7 +305,7 @@ static func choose_work_area_from(
 ) -> WorkArea:
 	var best: WorkArea = null
 	var best_score := -1.0
-	for area in list_quarry_work_areas(game_data):
+	for area in list_work_areas_for_source(game_data, source):
 		var macro_state := world.get_cell_state_at(area.macro_coords.x, area.macro_coords.y)
 		var available := list_available_rocks(area, macro_state, individual, reserved, false, source).size()
 		if available <= 0:

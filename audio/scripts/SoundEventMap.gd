@@ -36,6 +36,7 @@ const EVENTS: Dictionary = {
 	&"hunt_call": &"finger_whistle",
 	# Spinta verso le fosse (2026-11-14, PitDriveAction): grido di chi spaventa la mandria.
 	&"pit_drive_shout": &"hunt_shout",
+	&"fire_alarm": &"fire_alarm",
 	# Arrivo di un gruppo di animali selvatici in visita (2026-10-28, lupi L1): evento "wild_animal_arrived:<specie>".
 	&"wild_animal_arrived:wolf": &"wolf_howl",
 	# Inizio della carica di un gruppo in visita (2026-10-30, lupi L4): evento "wild_animal_charged:<specie>".
@@ -51,6 +52,20 @@ const EVENTS: Dictionary = {
 	# "kept_animals_call:<specie domestica>"; specie senza riga = nessun suono.
 	&"kept_animals_call:chicken": &"chicken",
 	&"kept_animals_call:domestic_rabbit": &"rabbit",
+	# Animali grossi (2026-11-28): stesso verso nel recinto, nella stalla e da liberi (inquadrati o cliccati).
+	&"kept_animals_call:goat": &"goat",
+	&"domestic_animal_call:goat": &"goat",
+	&"kept_animals_call:sheep": &"sheep",
+	&"domestic_animal_call:sheep": &"sheep",
+	&"kept_animals_call:pig": &"pig",
+	&"domestic_animal_call:pig": &"pig",
+	&"kept_animals_call:donkey": &"donkey",
+	&"domestic_animal_call:donkey": &"donkey",
+	&"kept_animals_call:horse": &"horse",
+	&"domestic_animal_call:horse": &"horse",
+	# Il bue nel gioco è "cattle"; il suono si chiama "cow" come i file.
+	&"kept_animals_call:cattle": &"cow",
+	&"domestic_animal_call:cattle": &"cow",
 	# Branco scacciato da un gruppo di persone (2026-10-30, lupi L6.1): grido di guerra di chi lo scaccia.
 	&"wild_animal_driven_off": &"war_cry",
 	# Suono predefinito dei riti completati (2026-10-04, richiesta utente — prima church_bell, che resta nel banco per

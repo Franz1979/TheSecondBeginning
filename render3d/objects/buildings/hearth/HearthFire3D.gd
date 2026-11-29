@@ -273,20 +273,27 @@ func _add_sparks() -> void:
 
 
 func _add_smoke(amount: int, opacity: float, velocity: float) -> void:
+	var particles := smoke_particles(amount, opacity, velocity, SIZE)
+	particles.position = Vector3(0.0, (0.45 if _state == HearthSnapshot3D.BURNING else 0.1) * SIZE, 0.0)
+	add_child(particles)
+
+
+# Sbuffi di fumo (2026-11-25, messi a parte per riusarli: fumo dal tetto delle case riscaldate, BuildingModels3D).
+# size: misura del fumo come SIZE del focolare (velocità, sfere e spinta crescono con lei). Da posizionare.
+static func smoke_particles(amount: int, opacity: float, velocity: float, size: float) -> CPUParticles3D:
 	var particles := CPUParticles3D.new()
 	particles.name = "Smoke"
 	particles.amount = amount
 	particles.lifetime = 3.5
 	particles.emission_shape = CPUParticles3D.EMISSION_SHAPE_SPHERE
-	particles.emission_sphere_radius = 0.06 * SIZE
+	particles.emission_sphere_radius = 0.06 * size
 	particles.direction = Vector3.UP
 	particles.spread = 12.0
-	particles.initial_velocity_min = velocity * 0.7 * SIZE
-	particles.initial_velocity_max = velocity * SIZE
-	particles.gravity = Vector3(0.08, 0.05, 0.0) * SIZE
+	particles.initial_velocity_min = velocity * 0.7 * size
+	particles.initial_velocity_max = velocity * size
+	particles.gravity = Vector3(0.08, 0.05, 0.0) * size
 	particles.damping_min = 0.1
 	particles.damping_max = 0.2
-	particles.position = Vector3(0.0, (0.45 if _state == HearthSnapshot3D.BURNING else 0.1) * SIZE, 0.0)
 	var scale_curve := Curve.new()
 	scale_curve.add_point(Vector2(0.0, 0.3))
 	scale_curve.add_point(Vector2(1.0, 1.0))
@@ -294,8 +301,8 @@ func _add_smoke(amount: int, opacity: float, velocity: float) -> void:
 	particles.scale_amount_min = 1.0
 	particles.scale_amount_max = 1.4
 	var mesh := SphereMesh.new()
-	mesh.radius = 0.12 * SIZE
-	mesh.height = 0.24 * SIZE
+	mesh.radius = 0.12 * size
+	mesh.height = 0.24 * size
 	mesh.radial_segments = 6
 	mesh.rings = 3
 	var material := StandardMaterial3D.new()
@@ -312,7 +319,7 @@ func _add_smoke(amount: int, opacity: float, velocity: float) -> void:
 	particles.color_ramp = ramp
 	particles.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	particles.layers = OBJECT_LAYER
-	add_child(particles)
+	return particles
 
 
 func _add_light(energy: float, light_range: float, shadows: bool) -> void:

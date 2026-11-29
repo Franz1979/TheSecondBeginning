@@ -49,6 +49,9 @@ extends Resource
 # Richiede un edificio completo con BuildingRules.is_village_center (2026-09-27 — es. arrivo di visitatori, che
 # camminano fino al centro del villaggio).
 @export var requires_village_center: bool = false
+# Tipo di edificio che deve esistere completo nel villaggio (2026-11-29, richiesta utente — il mercante fa mercato allo
+# Spiazzo delle feste: "feast_ground"). "" = nessuno. Trovato con VisitorService.find_complete_building.
+@export var required_building_type: String = ""
 
 # Quanto la cultura del villaggio rende più probabile l'evento (2026-10-13, richiesta utente — VillageAttractivenessService):
 # 0 = per niente (default), 1 = in pieno. Il villaggio è quello del centro (VisitorService.find_village_center).

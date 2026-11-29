@@ -11,6 +11,8 @@ extends RefCounted
 #                      retta verso il centro del villaggio (find_village_center); a ARRIVAL_RADIUS si ferma.
 #   AWAITING_DECISION  fermo: attende l'esito (oggi: comandi di debug).
 #   LEAVING            dopo il rifiuto cammina verso il bordo più vicino e, arrivato, sparisce.
+#   STAYING            (2026-11-29, i mercanti) al posto di AWAITING_DECISION: fermo alla destinazione (lo Spiazzo delle
+#                      feste) senza decisione; MerchantVisitService lo rimette in cammino (dismiss) a fine permanenza.
 # Nessun contatto con i servizi del villaggio: niente stamina, cibo, terreno, statistiche o selezione.
 
 # Velocità in microcelle per giorno di gioco: la stessa di HumanIndividual.move_speed (default), così il
@@ -22,6 +24,15 @@ const ARRIVAL_RADIUS: float = 3.0
 const FORMATION_SIDE_SPACING: float = 0.5
 const FORMATION_ROW_SPACING: float = 0.55
 const FORMATION_ROW_SIZE: int = 2
+# Carovana dei mercanti (2026-11-29, _caravan_offset): i mercanti in testa affiancati più larghi (i travois), gli schiavi
+# dietro a file di FORMATION_ROW_SIZE, la prima a CARAVAN_TRAVOIS_GAP dai mercanti (lo spazio dei travois).
+const CARAVAN_SIDE_SPACING: float = 0.8
+const CARAVAN_TRAVOIS_GAP: float = 0.9
+# Sosta dei mercanti (2026-11-29, prova dell'utente: con ARRIVAL_RADIUS dall'angolo restavano fuori dallo spiazzo): la meta
+# è il centro del rettangolo dell'edificio (BuildingFootprint.center_micro, il fuoco dello Spiazzo 2x2) e la testa della
+# carovana si ferma a questa distanza: 0,75 (richiesta utente, prima 1,3 sul bordo) = i mercanti dentro lo spiazzo tra i
+# tronchi (a ~0,56) e il bordo (a 1), travois sul bordo, schiavi appena fuori. Lo spiazzo è calpestabile.
+const MERCHANT_ARRIVAL_RADIUS: float = 0.75
 # Distanza dal bordo del punto d'ingresso/uscita (centro della microcella di bordo).
 const BORDER_INSET: float = 0.5
 # Regole per tipo di gruppo (VisitorPartyRules): {PARTY_RULES_DIR}{tipo}_party.tres.
@@ -73,6 +84,22 @@ static func find_village_center(world: World) -> Building:
 		if center != null:
 			return center
 	return null
+
+
+# Edificio completo e non demolito di tipo `type_name` (2026-11-29, mercante — lo Spiazzo delle feste): quello nella
+# macrocella di `near` se c'è (di solito il centro del villaggio), altrimenti il primo trovato. null se non esiste.
+static func find_complete_building(world: World, type_name: String, near: Building = null) -> Building:
+	if world == null or type_name == "":
+		return null
+	var found: Building = null
+	for building in world.buildings:
+		if building.building_type_name != type_name or not building.is_complete or building.is_demolished:
+			continue
+		if near == null or (building.macro_x == near.macro_x and building.macro_y == near.macro_y):
+			return building
+		if found == null:
+			found = building
+	return found
 
 
 # Punto di destinazione del centro del villaggio: il centro della sua microcella.
@@ -154,16 +181,18 @@ static func _scan_border(from_point: Vector2, accept: Callable, random_start: bo
 
 
 # Nuovo gruppo di tipo `party_type` con i membri `members` (vedi VisitorParty.members; es. build_family_members),
-# che entra dal bordo della macrocella di `center_building` più vicino al centro del villaggio e ci cammina.
+# che entra dal bordo della macrocella di `center_building` più vicino all'edificio e ci cammina. `center_building` è la
+# destinazione: il centro del villaggio per i migranti, lo Spiazzo delle feste per i mercanti (2026-11-29).
 # Aggiunto a game_data.visitor_parties. null (nessuna aggiunta) se non c'è un punto d'ingresso valido o i membri
-# sono vuoti. Il posto di ciascuno nella formazione è assegnato qui.
+# sono vuoti. Il posto di ciascuno nella formazione è assegnato qui (carovana per i mercanti, _caravan_offset).
 static func spawn_party(
 	game_data: GameData, world: World, center_building: Building, party_type: VisitorTypes.PartyType, members: Array[Dictionary]
 ) -> VisitorParty:
 	if members.is_empty():
 		return null
 	var macro_coords := Vector2i(center_building.macro_x, center_building.macro_y)
-	var center_point := get_building_point(center_building)
+	var center_point := BuildingFootprint.center_micro(center_building) if party_type == VisitorTypes.PartyType.MERCHANTS \
+		else get_building_point(center_building)
 	# Ingresso raggiungibile dal centro del villaggio (2026-09-27, pathfinding step 5).
 	var entry: Variant = find_border_point(world, macro_coords, center_point, Vector2i(center_building.micro_x, center_building.micro_y))
 	if entry == null:
@@ -181,9 +210,46 @@ static func spawn_party(
 	party.facing_direction = heading.normalized() if heading.length() > 0.0 else Vector2.RIGHT
 	party.members = members
 	for i in range(party.members.size()):
-		party.members[i]["offset"] = _formation_offset(i, party.members.size())
+		if party_type == VisitorTypes.PartyType.MERCHANTS:
+			party.members[i]["offset"] = _caravan_offset(party.members, i)
+		else:
+			party.members[i]["offset"] = _formation_offset(i, party.members.size())
 	game_data.visitor_parties.append(party)
 	return party
+
+
+# Carovana (2026-11-29): i mercanti (ruolo MERCHANT) con l'età di ciascuno in `merchant_ages`, poi gli schiavi (SLAVE),
+# ciascuno {"age": int, "sex": HumanTypes.Sex}. Tratti d'aspetto a caso, nessuna parentela. Il posto nella carovana lo
+# assegna spawn_party.
+static func build_caravan_members(merchant_ages: Array[int], slaves: Array[Dictionary]) -> Array[Dictionary]:
+	var members: Array[Dictionary] = []
+	for age in merchant_ages:
+		var merchant := _build_adult_member(HumanTypes.Sex.MALE, age, -1)
+		merchant["role"] = VisitorTypes.MemberRole.MERCHANT
+		members.append(merchant)
+	for slave in slaves:
+		var member := _build_adult_member(slave.get("sex", HumanTypes.Sex.MALE), int(slave.get("age", 20)), -1)
+		member["role"] = VisitorTypes.MemberRole.SLAVE
+		members.append(member)
+	return members
+
+
+# Posto nella carovana (stesso riferimento di _formation_offset: x in avanti, y di lato): i mercanti affiancati nella
+# fila di testa (forward 0), gli schiavi dietro a file di FORMATION_ROW_SIZE dalla distanza dei travois in poi.
+static func _caravan_offset(members: Array[Dictionary], index: int) -> Vector2:
+	var merchant_count := 0
+	for member in members:
+		if member.get("role", VisitorTypes.MemberRole.ADULT) == VisitorTypes.MemberRole.MERCHANT:
+			merchant_count += 1
+	if index < merchant_count:
+		return Vector2(0.0, (float(index) - float(merchant_count - 1) / 2.0) * CARAVAN_SIDE_SPACING)
+	var slave_index := index - merchant_count
+	var slave_count := members.size() - merchant_count
+	var row: int = slave_index / FORMATION_ROW_SIZE
+	var col: int = slave_index % FORMATION_ROW_SIZE
+	var row_count: int = mini(FORMATION_ROW_SIZE, slave_count - row * FORMATION_ROW_SIZE)
+	var side := (float(col) - float(row_count - 1) / 2.0) * FORMATION_SIDE_SPACING
+	return Vector2(-CARAVAN_TRAVOIS_GAP - float(row) * FORMATION_ROW_SPACING, side)
 
 
 # Famiglia: padre (indice 0), madre (indice 1), poi i figli nell'ordine di `children`, ciascuno
@@ -255,8 +321,34 @@ static func get_member_position(party: VisitorParty, index: int) -> Vector2:
 	return party.position + offset.rotated(party.facing_direction.angle())
 
 
+# Carovana di mercanti ferma allo Spiazzo (fase STAYING) con un mercante (ruolo MERCHANT, non gli schiavi) entro
+# MERCHANT_CLICK_RADIUS da `point` (microcelle locali a `macro_coords`), il più vicino; null se nessuno (2026-11-29,
+# clic che apre il mercato).
+const MERCHANT_CLICK_RADIUS: float = 0.5
+
+
+static func find_merchant_party_at(game_data: GameData, macro_coords: Vector2i, point: Vector2) -> VisitorParty:
+	if game_data == null:
+		return null
+	var best: VisitorParty = null
+	var best_distance := MERCHANT_CLICK_RADIUS
+	for party in game_data.visitor_parties:
+		if party.party_type != VisitorTypes.PartyType.MERCHANTS or party.phase != VisitorTypes.Phase.STAYING:
+			continue
+		if party.macro_coords != macro_coords:
+			continue
+		for i in range(party.members.size()):
+			if party.members[i].get("role", VisitorTypes.MemberRole.ADULT) != VisitorTypes.MemberRole.MERCHANT:
+				continue
+			var distance := get_member_position(party, i).distance_to(point)
+			if distance <= best_distance:
+				best_distance = distance
+				best = party
+	return best
+
+
 static func is_moving(party: VisitorParty) -> bool:
-	return party.phase != VisitorTypes.Phase.AWAITING_DECISION
+	return party.phase != VisitorTypes.Phase.AWAITING_DECISION and party.phase != VisitorTypes.Phase.STAYING
 
 
 # Avanza il gruppo di `game_delta` (frazione di giorno di gioco; 0 in pausa). true = il gruppo è uscito dalla
@@ -267,10 +359,12 @@ static func is_moving(party: VisitorParty) -> bool:
 # non viva, griglia assente, destinazione irraggiungibile) si va in linea retta come prima. I membri restano disposti
 # attorno al punto centrale (get_member_position), senza evitare gli ostacoli.
 static func advance(party: VisitorParty, game_delta: float) -> bool:
-	if game_delta <= 0.0 or party.phase == VisitorTypes.Phase.AWAITING_DECISION:
+	if game_delta <= 0.0 or not is_moving(party):
 		return false
 	_ensure_path(party)
-	var stop_distance := ARRIVAL_RADIUS if party.phase == VisitorTypes.Phase.ARRIVING else 0.0
+	var stop_distance := 0.0
+	if party.phase == VisitorTypes.Phase.ARRIVING:
+		stop_distance = MERCHANT_ARRIVAL_RADIUS if party.party_type == VisitorTypes.PartyType.MERCHANTS else ARRIVAL_RADIUS
 	if party.position.distance_to(party.target_point) - stop_distance <= 0.0:
 		return _on_target_reached(party)
 	# Punti intermedi: si passa al successivo entro PathfindingService.WAYPOINT_REACH_DISTANCE (2026-09-27, lisciatura);
@@ -332,6 +426,11 @@ static func _ensure_path(party: VisitorParty) -> void:
 
 static func _on_target_reached(party: VisitorParty) -> bool:
 	if party.phase == VisitorTypes.Phase.ARRIVING:
+		# Mercanti (2026-11-29): nessuna decisione del giocatore, restano lì finché MerchantVisitService li fa ripartire.
+		if party.party_type == VisitorTypes.PartyType.MERCHANTS:
+			party.phase = VisitorTypes.Phase.STAYING
+			DebugLogging.print_merchant("[MERCHANT] Carovana #%d arrivata allo Spiazzo delle feste (macrocella %s)." % [party.id, str(party.macro_coords)])
+			return false
 		party.phase = VisitorTypes.Phase.AWAITING_DECISION
 		if DebugLogging.ENABLED:
 			print("[VISITORS] Gruppo #%d arrivato al centro del villaggio: in attesa di decisione." % party.id)
@@ -341,10 +440,11 @@ static func _on_target_reached(party: VisitorParty) -> bool:
 	return true
 
 
-# Rifiuto: il gruppo si gira verso il bordo più vicino e se ne va. Solo in AWAITING_DECISION; false se non
-# applicabile. Senza un bordo valido (non dovrebbe accadere: il gruppo è entrato da lì) riusa l'ingresso.
+# Rifiuto: il gruppo si gira verso il bordo più vicino e se ne va. Solo in AWAITING_DECISION o (2026-11-29, fine della
+# permanenza dei mercanti) STAYING; false se non applicabile. Senza un bordo valido (non dovrebbe accadere: il gruppo è
+# entrato da lì) riusa l'ingresso.
 static func dismiss(party: VisitorParty, world: World) -> bool:
-	if party.phase != VisitorTypes.Phase.AWAITING_DECISION:
+	if party.phase != VisitorTypes.Phase.AWAITING_DECISION and party.phase != VisitorTypes.Phase.STAYING:
 		return false
 	# Uscita raggiungibile da dove il gruppo si trova (2026-09-27, pathfinding step 5).
 	var exit: Variant = find_border_point(world, party.macro_coords, party.position, Vector2i(party.position.floor()))

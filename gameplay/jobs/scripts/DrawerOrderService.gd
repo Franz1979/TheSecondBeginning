@@ -48,6 +48,10 @@ const TRANSPORT_TARGET_KEY := "transport_target_id"
 # Pesca nelle zone (2026-10-31, richiesta utente — pesca dal cassetto, passo 4): pesci da portare a casa ("count"), con la
 # destinazione del pescato ("butcher_destination"); serie FishZoneService.CONTEXT_SERIES.
 const TYPE_FISH := "fish"
+# Falcia (2026-11-29, richiesta utente — fieno selvatico): "count" = microcelle d'erba da falciare nelle zone col lavoro
+# "mow". Si esegue come un'estrazione (QuarryAction con la fonte ExtractionSourceService.SOURCE_HAY: stessa serie, stesso
+# mucchio e stessa consegna); qui e nei fornitori va dove va TYPE_QUARRY (is_extraction_type), con order_source = fieno.
+const TYPE_MOW := "mow"
 
 # Attrezzi che servono per gli ordini di zona e per i comandi corrispondenti della barra (CommandBar.ACTIONS legge questi):
 # caccia = coltello per la macellazione e arma da caccia (dal 2026-10-11 il coltello non è più un'arma), taglio = accetta,
@@ -57,6 +61,7 @@ const CUT_TOOL_CATEGORIES: Array = [TaskTypes.ToolCategory.CHOPPING]
 const QUARRY_TOOL_CATEGORIES: Array = [TaskTypes.ToolCategory.DIGGING]
 # Pesca = lenza (2026-10-31): per ora solo il comando della barra, l'ordine del cassetto arriverà dopo.
 const FISH_TOOL_CATEGORIES: Array = [TaskTypes.ToolCategory.FISHING]
+const MOW_TOOL_CATEGORIES: Array = [TaskTypes.ToolCategory.REAPING]
 
 # Id dell'ordine del cassetto nella serie (salvato con lei) o nella zona della raccolta.
 const SERIES_KEY := "drawer_order_id"
@@ -65,13 +70,18 @@ const CARGO_KEY := "drawer_order_cargo"
 # Ordini "Produci" del cassetto dopo tutti gli altri lavori nell'ordine delle righe.
 const PRODUCE_JOB_SORT_OFFSET: float = 4000000.0
 # Righe dei tagli, delle estrazioni, delle raccolte e delle cacce dopo quelle di "Produci".
-const ZONE_JOB_SORT_OFFSET := {TYPE_CUT: 4500000.0, TYPE_QUARRY: 4700000.0, TYPE_GATHER: 4300000.0, TYPE_HUNT: 4900000.0, TYPE_FISH: 4950000.0}
+const ZONE_JOB_SORT_OFFSET := {TYPE_CUT: 4500000.0, TYPE_QUARRY: 4700000.0, TYPE_GATHER: 4300000.0, TYPE_HUNT: 4900000.0, TYPE_FISH: 4950000.0, TYPE_MOW: 4750000.0}
 
 
 # Taglio, estrazione, raccolta e caccia: ordini su una zona di lavoro.
 static func is_zone_order_type(order_type: String) -> bool:
 	return order_type == TYPE_CUT or order_type == TYPE_QUARRY or order_type == TYPE_GATHER or order_type == TYPE_HUNT \
-		or order_type == TYPE_FISH
+		or order_type == TYPE_FISH or order_type == TYPE_MOW
+
+
+# Estrazione e falciatura: lo stesso lavoro (QuarryAction), bersaglio = una microcella della zona (order_source).
+static func is_extraction_type(order_type: String) -> bool:
+	return order_type == TYPE_QUARRY or order_type == TYPE_MOW
 
 
 static func tool_categories(order_type: String) -> Array:
@@ -84,6 +94,8 @@ static func tool_categories(order_type: String) -> Array:
 			return QUARRY_TOOL_CATEGORIES
 		TYPE_FISH:
 			return FISH_TOOL_CATEGORIES
+		TYPE_MOW:
+			return MOW_TOOL_CATEGORIES
 	return []
 
 
@@ -101,6 +113,7 @@ static func remove(game_data: GameData, order_id: int) -> void:
 		return
 	for index in range(game_data.drawer_orders.size()):
 		if int(game_data.drawer_orders[index]["id"]) == order_id:
+			FoodDaysAuditService.note_order(game_data.drawer_orders[index], "tolto (finito, di troppo o annullato)")
 			game_data.drawer_orders.remove_at(index)
 			return
 
@@ -280,6 +293,7 @@ static func settle_zone_orders(ctx: GameContext) -> void:
 		if claims.has(order_id):
 			order["done_seen"] = maxi(int(order.get("done_seen", 0)), int(claims[order_id]["done"]))
 			continue
+		FoodDaysAuditService.note_order(order, "nessuno lo porta più (lavoro interrotto o abbandonato), torna in coda")
 		return_order(ctx, order, true)
 
 
@@ -308,6 +322,8 @@ static func zone_areas(game_data: GameData, order_type: String) -> Array[WorkAre
 		return FishZoneService.list_fish_work_areas(game_data)
 	if order_type == TYPE_QUARRY:
 		return QuarryZoneService.list_quarry_work_areas(game_data)
+	if order_type == TYPE_MOW:
+		return QuarryZoneService.list_work_areas_for_source(game_data, ExtractionSourceService.SOURCE_HAY)
 	if order_type == TYPE_GATHER:
 		var areas: Array[WorkArea] = []
 		if game_data != null:
@@ -320,7 +336,7 @@ static func zone_areas(game_data: GameData, order_type: String) -> Array[WorkAre
 
 # Bersagli già prenotati da altri lavori (rocce o piante); vuoto per raccolta e caccia.
 static func zone_reserved(individuals: Array[HumanIndividual], order_type: String) -> Dictionary:
-	if order_type == TYPE_QUARRY:
+	if is_extraction_type(order_type):
 		return QuarryZoneService.collect_reserved_rocks(individuals)
 	if order_type == TYPE_FISH:
 		return FishZoneService.collect_reserved_spots(individuals)
@@ -352,16 +368,20 @@ static func area_has_targets(
 		)
 		var gather_state := ctx.world.get_cell_state_at(area.macro_coords.x, area.macro_coords.y)
 		return HaulZoneService.has_available_in_area(area, gather_state, names, individual)
-	if order_type == TYPE_QUARRY:
+	if is_extraction_type(order_type):
 		if not ctx.live_cells.has(area.macro_coords):
 			return false
 		var macro_state := ctx.world.get_cell_state_at(area.macro_coords.x, area.macro_coords.y)
-		return not QuarryZoneService.list_available_rocks(area, macro_state, individual, reserved, true, order_source(order)).is_empty()
+		# Falcia: fieno anche se `order` non ha il tipo (scelta della zona nello strato).
+		var source := ExtractionSourceService.SOURCE_HAY if order_type == TYPE_MOW else order_source(order)
+		return not QuarryZoneService.list_available_rocks(area, macro_state, individual, reserved, true, source).is_empty()
 	return not CutZoneService.list_available_plants(area, ctx.live_cells, individual, reserved, order_cut_yield(order), true).is_empty()
 
 
 # Cosa estrae un ordine di estrazione (2026-11-04): senza il campo, la pietra (ordini vecchi e del magazzino).
 static func order_source(order: Dictionary) -> String:
+	if String(order.get("type", "")) == TYPE_MOW:
+		return ExtractionSourceService.SOURCE_HAY
 	return String(order.get("source", ExtractionSourceService.SOURCE_ROCK))
 
 

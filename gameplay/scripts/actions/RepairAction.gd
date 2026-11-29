@@ -29,9 +29,12 @@ func _init(p_target_building: Building = null) -> void:
 
 
 # Edificio riparabile in questo momento: esiste, completo (un miglioramento in corso non lo è), non "da demolire".
+# Non mentre brucia (2026-11-28, incendio negli edifici — BuildingFireService): così la riparazione automatica non lo chiede,
+# le richieste aperte si chiudono (BuildingMaintenanceService.settle_repair_requests) e chi lo stava riparando smette
+# (is_target_valid); a fuoco spento torna riparabile come sempre.
 static func is_building_repairable(building: Building) -> bool:
 	return building != null and building.rules != null and not building.is_demolished and building.is_complete \
-		and not building.is_marked_for_demolition and building.rules.max_durability > 0
+		and not building.is_marked_for_demolition and building.rules.max_durability > 0 and building.fire_level <= 0.0
 
 
 # Lavoro (non scontato dalla skill) che serve ora per riportare `building` all'Integrità piena.
@@ -224,6 +227,8 @@ func get_stamina_delta(individual: Variant, context: Dictionary, delta: float) -
 	restored = minf(restored, room)
 	restored = minf(restored, float(target_building.rules.max_durability) - target_building.current_durability)
 	target_building.current_durability += restored
+	# Annerito (2026-11-28, incendio passo 5): si rimette prima la parte bruciata, l'annerito cala con lei.
+	target_building.fire_scorch = maxf(target_building.fire_scorch - restored, 0.0)
 	plan[PLAN_REPAIRED] = repaired + restored
 	return -stamina_spent
 

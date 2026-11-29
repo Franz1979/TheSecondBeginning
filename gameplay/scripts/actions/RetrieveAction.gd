@@ -338,6 +338,9 @@ func _complete_named_retrieve(individual: Variant) -> void:
 	# withdraw preleva prima da stored_resources, poi dal buffer di uscita (2026-09-23), dove il prodotto
 	# è sempre fresco (0.0): media pesata sulle due parti.
 	var from_stored: int = min(withdrawn, stored_quantity)
+	# Lotti (2026-11-28, StoredLotService): dal magazzino escono prima i più vecchi, col loro deperimento.
+	if from_stored > 0 and StoredLotService.uses_lots(resource_name):
+		stored_decay_fraction = StoredLotService.take_oldest(StoredLotService.get_lots(stored_entry), from_stored)
 	var decay_fraction: float = float(from_stored) * stored_decay_fraction / float(withdrawn)
 	individual.add_carried_resource(resource_name, withdrawn, decay_fraction)
 	resource_retrieved.emit(resource_name, target_building, withdrawn)

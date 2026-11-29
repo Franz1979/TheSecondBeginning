@@ -11,6 +11,8 @@ signal active_changed(active: bool)
 
 const GROUP := &"view_3d"
 const HOVER_ENABLED := false
+# Partita che parte già in 3D (2026-11-27, richiesta utente); il pulsante resta per tornare al 2D. false = parte in 2D.
+const START_IN_3D := true
 
 var active: bool = false
 
@@ -52,6 +54,9 @@ func _ready() -> void:
 	add_to_group(GROUP)
 	set_process(false)
 	Perf3D.reset_keys() # TEMPORANEO misura FPS: ogni partita parte con tutto acceso
+	# Differito: il _ready della scena di gioco (genitore) viene dopo il nostro, e il 3D legge la partita già caricata.
+	if START_IN_3D:
+		activate.call_deferred()
 
 
 func toggle() -> void:
@@ -143,6 +148,15 @@ func deactivate() -> void:
 	active_changed.emit(false)
 
 
+# "Centra" col 3D acceso (2026-11-24): posizione della camera 2D (pixel della vista) perché `world_position` compaia al
+# centro della mappa visibile nel 3D. Vedi Camera3DController.centering_target.
+func centering_target(world_position: Vector2, screen_offset: Vector2) -> Vector2:
+	if _camera == null:
+		return world_position
+	var cell := float(MicroCellRenderer.CELL_SIZE)
+	return _camera.centering_target(world_position / cell, screen_offset) * cell
+
+
 func _process(_delta: float) -> void:
 	Perf3D.begin() # TEMPORANEO misura FPS
 	if _lighting != null and _lighting.sun != null: # TEMPORANEO misura FPS: tasti F9/F10/F11 di Perf3D
@@ -186,7 +200,10 @@ func _process(_delta: float) -> void:
 		_lighting.follow_camera_distance(_camera.distance())
 	Perf3D.mark(&"3d_luce")
 	# Anteprima del piazzamento: il gioco la tiene sotto il puntatore allineato; qui solo disegnata.
-	_placement_ghost.update(_reader.placement_ghost())
+	# Col ruscello della sua cella (2026-11-26): il guado si mostra dove lo disegnerà BuildingModels3D.ford_fit.
+	var ghost_snapshot := _reader.placement_ghost()
+	var ghost_cell: Cell3D = _cells.get(ghost_snapshot.coords)
+	_placement_ghost.update(ghost_snapshot, ghost_cell.stream_mask() if ghost_cell != null else null)
 	Perf3D.mark(&"3d_fantasma")
 	_reader.people(_people_snapshot)
 	Perf3D.mark(&"lettura_persone")
@@ -356,6 +373,7 @@ func _sync_cells() -> void:
 		Perf3D.mark(&"firma_season")
 		if cell.needs_refresh(&"season", [season]):
 			cell.refresh_season(season, [season])
+			BlobShadows3D.set_season(season)
 			Perf3D.mark_count(&"rifai_season")
 		# Giacimento d'argilla: terreno rifatto quando una microcella si esaurisce (torna prato).
 		var clay_deposit_signature := _reader.clay_deposit_signature(coords)
@@ -402,6 +420,12 @@ func _sync_cells() -> void:
 		if cell.needs_refresh(&"ground_plants", ground_plants_signature):
 			cell.refresh_ground_plants(_reader.ground_patch_snapshot(coords), ground_plants_signature)
 			Perf3D.mark_count(&"rifai_ground_plants")
+		# Piantine coltivate di campi e orti (2026-11-28): rifatte quando cambia lo stato di un lotto.
+		var crop_signature := _reader.crop_signature(coords)
+		Perf3D.mark(&"firma_crops")
+		if cell.needs_refresh(&"crops", crop_signature):
+			cell.refresh_crops(_reader.crop_snapshot(coords), crop_signature)
+			Perf3D.mark_count(&"rifai_crops")
 		# Alberi: rifatti quando cambia l'elenco del 2D (nascite, tagli, nebbia) o l'anno.
 		var tree_signature := _reader.tree_signature(coords)
 		Perf3D.mark(&"firma_tree")
@@ -432,12 +456,22 @@ func _sync_cells() -> void:
 		if cell.needs_refresh(&"hearths", hearth_signature):
 			cell.refresh_hearths(_reader.hearth_snapshot(coords), hearth_signature, _materials)
 			Perf3D.mark_count(&"rifai_hearths")
+		# Edifici in fiamme (2026-11-28): rifatti quando un fuoco si accende, cambia fase o si spegne. Impronta senza fuochi
+		# = elenco vuoto fisso, nessun lavoro.
+		var fire_signature := _reader.building_fire_signature(coords)
+		if cell.needs_refresh(&"building_fires", fire_signature):
+			cell.refresh_building_fires(_reader.building_fire_snapshot(coords), fire_signature)
 		# Siti di deposito (per ora solo lo spiazzo di terra battuta): rifatti quando cambia l'elenco degli edifici.
 		var buildings_signature := _reader.buildings_signature(coords)
 		Perf3D.mark(&"firma_buildings")
 		if cell.needs_refresh(&"deposit_sites", buildings_signature):
 			cell.refresh_deposit_sites(_reader.building_places(coords, "deposit_site"), buildings_signature, _materials)
 			Perf3D.mark_count(&"rifai_deposit_sites")
+		# Trappole montate (2026-11-27): rifatte quando il 2D le ridisegna (GameData.placed_traps_revision).
+		var traps_signature := _reader.traps_signature(coords)
+		if cell.needs_refresh(&"traps", traps_signature):
+			cell.refresh_traps(_reader.traps_snapshot(coords), traps_signature, _materials)
+			Perf3D.mark_count(&"rifai_traps")
 		# Mucchietti delle scorte (un segnaposto per posto occupato del magazzino): rifatti quando cambia un posto.
 		var piles := _reader.storage_piles(coords)
 		Perf3D.mark(&"firma_piles")
@@ -452,6 +486,11 @@ func _sync_cells() -> void:
 		if cell.needs_refresh(&"dirt_ground", dirt_signature):
 			cell.refresh_dirt_ground(_reader.dirt_ground_tiles(coords), dirt_signature)
 			Perf3D.mark_count(&"rifai_dirt_ground")
+		# Erba calpestata dei pascoli delle mandrie (2026-11-28): come HerdSignLayer nel 2D.
+		var trampled_signature := _reader.trampled_grass_signature(coords)
+		if cell.needs_refresh(&"trampled_grass", trampled_signature):
+			cell.refresh_trampled_grass(_reader.trampled_grass_image(coords), trampled_signature)
+			Perf3D.mark_count(&"rifai_trampled_grass")
 		# Cerchi di sassi: come i depositi.
 		if cell.needs_refresh(&"pebble_circles", buildings_signature):
 			cell.refresh_pebble_circles(_reader.building_places(coords, "pebble_circle"), buildings_signature, _materials)
@@ -464,6 +503,33 @@ func _sync_cells() -> void:
 		if cell.needs_refresh(&"work_areas", areas_signature):
 			cell.refresh_work_areas(areas, areas_signature)
 			Perf3D.mark_count(&"rifai_work_areas")
+		# Cerchi di influenza (layer 🎭 👑 🌙 🪰, bottone "Mostra influenza" e anteprima): come nel 2D.
+		var influence := _reader.influence(coords)
+		Perf3D.mark(&"firma_influence")
+		var influence_signature := influence.signature()
+		Perf3D.mark(&"firma_influence")
+		if cell.needs_refresh(&"influence", influence_signature):
+			cell.refresh_influence(influence, influence_signature)
+			Perf3D.mark_count(&"rifai_influence")
+		# Percorribilità (layer 🚧): microcelle bloccate in rosso, rifatte solo quando cambia la griglia del pathfinding.
+		var walkability_signature := _reader.walkability_signature(coords)
+		if cell.needs_refresh(&"walkability", walkability_signature):
+			var runs: Array[Rect2i] = []
+			if not walkability_signature.is_empty():
+				runs = _reader.walkability_runs(coords)
+			cell.refresh_walkability(runs, walkability_signature)
+			Perf3D.mark_count(&"rifai_walkability")
+		# Trappole 🪤 e Copertura acqua 💧: i rettangoli dell'overlay 2D, rifatti solo quando cambia la sua impronta.
+		var rects_overlay := _reader.map_layer_rects_overlay(coords)
+		var rects_signature: Array = rects_overlay.call("layer_signature") if rects_overlay != null else []
+		if cell.needs_refresh(&"map_layer_rects", rects_signature):
+			var rects: Array[Rect2i] = []
+			var rect_colors := PackedColorArray()
+			if rects_overlay != null:
+				rects = rects_overlay.call("layer_rects")
+				rect_colors = rects_overlay.call("layer_colors")
+			cell.refresh_map_layer_rects(rects, rect_colors, rects_signature)
+			Perf3D.mark_count(&"rifai_map_layer_rects")
 		# Selezione (dal 2D) e edificio sotto il mouse: alone a terra, riquadro, contorno sui modelli.
 		var hovered_id: int = int(_hovered_building.get("id", -1)) if _hovered_building.get("coords") == coords else -1
 		var selection := _reader.selection(coords, hovered_id)

@@ -23,6 +23,11 @@ var cap_colors := PackedColorArray()
 var females := PackedByteArray()
 var pregnant := PackedByteArray()
 var selected := PackedByteArray()
+# Travois trainato (2026-11-28): 0 = niente, 1 = travois vuoto, 2 = travois con carico (zaino non vuoto o un corpo in
+# spalla: si vede il fagotto).
+var towing := PackedByteArray()
+# Fagotto in spalla (2026-11-29, gli schiavi dei mercanti): 1 = sì.
+var packs := PackedByteArray()
 
 # Morti a terra (2026-11-21, DeadBodyView del 2D): stessi pupazzi, distesi a faccia in giù. Array paralleli a parte.
 # Centro del corpo (busto) come `positions`/`grounds`; `dead_heads` = direzione dalla vita alla testa (x = est, y = sud).
@@ -49,6 +54,8 @@ func clear() -> void:
 	females.clear()
 	pregnant.clear()
 	selected.clear()
+	towing.clear()
+	packs.clear()
 	dead_positions.clear()
 	dead_grounds.clear()
 	dead_heads.clear()

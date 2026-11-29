@@ -39,6 +39,12 @@ const JOBS := {
 		"name_key": "work_area_job_fish", "required_idea_id": ADVANCED_REQUIRED_IDEA_ID, "unlock_name_key": "unlock_job_fish",
 		"default_filters": {"all": true},
 	},
+	# Falciatura del fieno (2026-11-29, richiesta utente — Falcia): con Allevamento, come il fieno e il pagliaio
+	# (QuarryZoneService.MOW_JOB, ordine DrawerOrderService.TYPE_MOW). Nessun filtro: si falcia solo il fieno.
+	"mow": {
+		"name_key": "work_area_job_mow", "required_idea_id": "animal_husbandry", "unlock_name_key": "unlock_job_mow",
+		"default_filters": {"all": true},
+	},
 }
 
 

@@ -30,6 +30,29 @@ var linear_masks := PackedInt32Array()
 # Cantiere con i detriti dei ceppi ancora da portare via ("site_debris" del 2D): sopra ci vanno le macerie
 # (BuildingModels3D.RUBBLE_TYPE), come nel 2D; false per tutti gli altri.
 var site_debris: Array[bool] = []
+# Casa riscaldata oggi ("heated" del 2D, finita): fumo dal tetto (BuildingModels3D.HEATED_SMOKE_TOP); false per gli altri.
+var heated: Array[bool] = []
+# Travois appoggiati al porta travois finito ("travois_count" del 2D, 0-8): uno per posto
+# (BuildingModels3D._add_rack_travois); 0 per gli altri edifici.
+var travois_counts := PackedInt32Array()
+# Cancello aperto ("gate_open" del 2D, vero per tutti gli altri): chiuso = BuildingModels3D.GATE_CLOSED.
+var gate_open: Array[bool] = []
+# Tettoia dell'acqua finita: l'acqua di ogni giara sotto il tetto ("jar_waters" del 2D, > 0 = piena); [] per gli altri.
+var jar_waters: Array = []
+# Tettoia delle gabbie finita (2026-11-27): la specie selvatica d'origine di ogni animale tenuto dentro (rabbit, ...), uno
+# per animale vero (GameData.domestic_animals con questo building_id); [] per gli altri.
+var kept_animals: Array = []
+
+# Campo (2026-11-28): le sue celle NON ruotate ("field_cells" del 2D, FieldShape.base_cells_of, appezzamenti compresi);
+# [] per gli altri edifici.
+var field_cells: Array = []
+# Annerito (2026-11-28, incendio passo 5): "scorch" del 2D, 0..1 (BuildingFireService.scorch_ratio); 0 per gli altri.
+var scorch := PackedFloat32Array()
+# Guado sul gradino diagonale (2026-11-28): "ford_span" del 2D, [inizio, fine] della fila sulle due microcelle
+# (StreamMicrocellService.ford_span); PackedVector2Array vuoto per gli altri edifici e per il guado su un tratto solo.
+var ford_spans: Array[PackedVector2Array] = []
+# Raccordi tra sentiero e guado della cella (GameStateReader.ford_links): coppie [inizio, fine], ciottoli lungo la parte asciutta.
+var ford_links := PackedVector2Array()
 
 
 func size() -> int:

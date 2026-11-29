@@ -16,5 +16,7 @@ static func build(snapshot: HearthSnapshot3D, base_global: Vector2, vertex_mater
 		var with_stones := i >= snapshot.with_stones.size() or snapshot.with_stones[i] != 0
 		hearth.setup(snapshot.states[i], snapshot.seeds[i], vertex_material, with_stones)
 		hearth.position = Vector3(center.x, GroundHeight3D.land_height(base_global.x + center.x, base_global.y + center.y), center.y)
+		if i < snapshot.scales.size() and snapshot.scales[i] != 1.0:
+			hearth.scale = Vector3.ONE * snapshot.scales[i]
 		node.add_child(hearth)
 	return node

@@ -31,7 +31,7 @@ static var _retry_after: Dictionary = {}  # id ordine -> Time.get_ticks_msec() o
 
 static func uses_order_target(order_type: String) -> bool:
 	return order_type == DrawerOrderService.TYPE_CUT or order_type == DrawerOrderService.TYPE_QUARRY 		or order_type == DrawerOrderService.TYPE_GATHER or order_type == DrawerOrderService.TYPE_HUNT \
-		or order_type == DrawerOrderService.TYPE_FISH
+		or order_type == DrawerOrderService.TYPE_FISH or order_type == DrawerOrderService.TYPE_MOW
 
 
 static func has_target(order: Dictionary) -> bool:
@@ -88,7 +88,8 @@ static func get_pick(ctx: GameContext, order: Dictionary) -> Dictionary:
 		return {"area": area}
 	var macro := _target_macro(order)
 	var cell := Vector2i(int(order.get("target_x", 0)), int(order.get("target_y", 0)))
-	if String(order.get("type", "")) == DrawerOrderService.TYPE_QUARRY:
+	# Falcia (2026-11-29): come l'estrazione, la microcella d'erba al posto della roccia.
+	if DrawerOrderService.is_extraction_type(String(order.get("type", ""))):
 		return {"area": area, "rock": {"macro_coords": macro, "position": cell}}
 	if String(order.get("type", "")) == DrawerOrderService.TYPE_FISH:
 		return {"area": area, "spot": {"macro_coords": macro, "position": cell}}
@@ -134,7 +135,7 @@ static func _target_macro(order: Dictionary) -> Vector2i:
 static func _target_key(order: Dictionary, order_type: String) -> String:
 	var macro := _target_macro(order)
 	var cell := Vector2i(int(order.get("target_x", 0)), int(order.get("target_y", 0)))
-	if order_type == DrawerOrderService.TYPE_QUARRY:
+	if DrawerOrderService.is_extraction_type(order_type):
 		return QuarryZoneService.rock_reservation_key(macro, cell)
 	if order_type == DrawerOrderService.TYPE_FISH:
 		return FishZoneService.spot_reservation_key(macro, cell)
@@ -173,7 +174,7 @@ static func _is_target_valid(ctx: GameContext, order: Dictionary, order_type: St
 	var macro_state: MacroCellState = ctx.world.get_cell_state_at(macro.x, macro.y)
 	if macro_state == null:
 		return false
-	if order_type == DrawerOrderService.TYPE_QUARRY:
+	if DrawerOrderService.is_extraction_type(order_type):
 		var source := DrawerOrderService.order_source(order)
 		if source == ExtractionSourceService.SOURCE_CLAY and QuarryZoneService.is_under_building(macro, cell):
 			return false
@@ -234,7 +235,7 @@ static func _choose_target(ctx: GameContext, order: Dictionary, order_type: Stri
 			)
 		elif order_type == DrawerOrderService.TYPE_FISH:
 			area = FishZoneService.choose_work_area_from(ctx.game_data, origin["macro"], origin["position"], null, reserved)
-		elif order_type == DrawerOrderService.TYPE_QUARRY:
+		elif DrawerOrderService.is_extraction_type(order_type):
 			area = QuarryZoneService.choose_work_area_from(ctx.game_data, ctx.world, origin["macro"], origin["position"], null, reserved, DrawerOrderService.order_source(order))
 		else:
 			area = CutZoneService.choose_work_area_from(
@@ -261,7 +262,7 @@ static func _choose_target(ctx: GameContext, order: Dictionary, order_type: Stri
 			return false
 		_store(order, area, area.macro_coords, spot, 0, 0)
 		return true
-	if order_type == DrawerOrderService.TYPE_QUARRY:
+	if DrawerOrderService.is_extraction_type(order_type):
 		var macro_state: MacroCellState = ctx.world.get_cell_state_at(area.macro_coords.x, area.macro_coords.y)
 		var rock: Variant = QuarryZoneService.choose_rock_from(area, macro_state, origin["macro"], origin["position"], null, reserved, DrawerOrderService.order_source(order))
 		if rock == null:

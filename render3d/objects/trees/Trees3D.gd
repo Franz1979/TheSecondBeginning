@@ -36,6 +36,22 @@ static var _shadow_proxies: Dictionary = {} # Mesh del modello -> sagoma (null: 
 # I gruppi che fanno ombra (sagome, modelli con la loro ombra, morti e ceppi) stanno in SHADOW_GROUP: set_shadows li
 # cambia tutti al volo, senza ricostruirli; quelli nuovi nascono già col valore del livello attuale.
 const SHADOW_GROUP := &"tree_shadows_3d"
+# Macchie a terra al posto delle ombre spente (2026-11-28, richiesta utente: in Bassa il bosco sembrava piatto): una per
+# albero vivo, come quelle di persone e animali (BlobShadows3D), allungate dal sole e lunghe secondo la stagione dello
+# snapshot (la cella rifà gli alberi quando cambia). Ferme: si fanno solo con lo strato degli alberi. Visibili solo quando
+# le ombre vere degli alberi sono spente (BLOB_GROUP, set_shadows). Più chiare di quelle delle figure (nei boschi si
+# sovrappongono); larghe quanto la chioma.
+const BLOB_GROUP := &"tree_blobs_3d"
+const BLOB_DARKNESS := 0.45
+# Bordo sfumato solo nell'ultimo terzo e punta scura al 70% (2026-11-28, richiesta utente: con 0,32/0,2 e le sfumature
+# delle figure in Bassa quasi non si vedevano).
+const BLOB_EDGE_START := 0.67
+const BLOB_TIP_FADE := 0.7
+const BLOB_WIDTH := 1.8 # in raggi della chioma
+const BLOB_LIFT := 0.03
+# Latifoglie spoglie d'inverno (richiesta utente 2026-11-28): solo tronco e rami, macchia stretta e più chiara; i pini no.
+const BARE_BLOB_DARKNESS := 0.35
+const BARE_BLOB_WIDTH := 0.35 # parte della larghezza della chioma
 
 const TRUNK_HEIGHT_SCALE := 2.4
 const TRUNK_RADIUS_SCALE := 0.45
@@ -131,11 +147,16 @@ static func build(snapshot: TreeSnapshot3D, base_global: Vector2, material: Mate
 		pine_transforms.append([])
 		pine_colors.append([])
 
+	var blob_factor := BlobShadows3D.length_factor(snapshot.season)
+	var blob_transforms: Array[Transform3D] = []
+	var bare_blob_transforms: Array[Transform3D] = []
+	var bare := snapshot.season == GameTypes.Season.WINTER
 	for i in range(snapshot.size()):
 		var ground := snapshot.grounds[i]
 		var tree_seed := snapshot.seeds[i]
 		var y := GroundHeight3D.land_height(base_global.x + ground.x, base_global.y + ground.y) - SINK
 		var foot := Vector3(ground.x, y, ground.y)
+		var blob_ground := Vector3(ground.x, y + SINK, ground.y)
 		var yaw := float(posmod(tree_seed, 3600)) / 3600.0 * TAU
 		var tone := float(posmod(tree_seed / 7, 1000)) / 1000.0
 		var trunk_height := snapshot.trunk_heights[i] * TRUNK_HEIGHT_SCALE
@@ -145,8 +166,13 @@ static func build(snapshot: TreeSnapshot3D, base_global: Vector2, material: Mate
 			var variant := posmod(tree_seed / 13, pine_meshes.size())
 			pine_transforms[variant].append(Transform3D(Basis(Vector3.UP, yaw).scaled(Vector3.ONE * size), foot))
 			pine_colors[variant].append(PINE_TONE_A.lerp(PINE_TONE_B, tone))
+			blob_transforms.append(BlobShadows3D.shadow_transform(blob_ground, height,
+				snapshot.canopy_radii[i] * CONIFER_CROWN_SCALE * BLOB_WIDTH, BLOB_LIFT, 0.0, blob_factor))
 			continue
 		var crown_radius := snapshot.canopy_radii[i] * CROWN_SCALE
+		(bare_blob_transforms if bare else blob_transforms).append(BlobShadows3D.shadow_transform(blob_ground,
+			trunk_height + crown_radius * BROADLEAF_CROWN_TOP, crown_radius * BLOB_WIDTH * (BARE_BLOB_WIDTH if bare else 1.0),
+			BLOB_LIFT, 0.0, blob_factor))
 		if snapshot.fruit_bearing[i] == 0:
 			var common_size := (trunk_height + crown_radius * BROADLEAF_CROWN_TOP) / COMMON_TREE_REFERENCE_HEIGHT
 			var common_variant := posmod(tree_seed / 13, common_meshes.size())
@@ -183,7 +209,21 @@ static func build(snapshot: TreeSnapshot3D, base_global: Vector2, material: Mate
 	_add_tree_group(node, "Oaks", oak_meshes, oak_transforms, oak_colors)
 	_add_tree_group(node, "FruitTrees", fruit_meshes, fruit_transforms, fruit_colors)
 	_add_stumps_and_dead(node, snapshot, base_global)
+	_add_blobs(node, "TreeBlobs", blob_transforms, BLOB_DARKNESS)
+	_add_blobs(node, "BareTreeBlobs", bare_blob_transforms, BARE_BLOB_DARKNESS)
 	return node
+
+
+static func _add_blobs(node: Node3D, node_name: String, transforms: Array[Transform3D], darkness: float) -> void:
+	if transforms.is_empty():
+		return
+	var instance := BlobShadows3D.make_instance(node_name, darkness, BLOB_EDGE_START, BLOB_TIP_FADE)
+	instance.multimesh.instance_count = transforms.size()
+	for i in range(transforms.size()):
+		instance.multimesh.set_instance_transform(i, transforms[i])
+	instance.add_to_group(BLOB_GROUP)
+	instance.visible = not UserOptions.quality_3d_tree_shadows()
+	node.add_child(instance)
 
 
 # Un gruppo di alberi da modello; con SHADOW_PROXY i modelli che hanno una sagoma si disegnano senza ombra e la sagoma,
@@ -209,6 +249,8 @@ static func _add_tree_group(node: Node3D, group_name: String, meshes: Array, tra
 static func set_shadows(tree: SceneTree, enabled: bool) -> void:
 	for group_node in tree.get_nodes_in_group(SHADOW_GROUP):
 		_apply_shadows(group_node, enabled)
+	for blobs in tree.get_nodes_in_group(BLOB_GROUP):
+		(blobs as Node3D).visible = not enabled
 
 
 # Mette un gruppo appena costruito tra quelli che fanno ombra, già col valore del livello attuale.

@@ -57,3 +57,12 @@ extends Resource
 # Colore della spiga (o del fiore) delle piante mature disegnate sul terreno (MicroCellRenderer, piantine): la forma è la
 # stessa per tutte le specie, cambia solo questo.
 @export var crop_color: Color = Color(0.86, 0.7, 0.32, 1.0)
+
+# Coltura perenne (2026-11-29, richiesta utente - prato da fieno): non si semina mai. Scelta nel campo, i lotti sono subito
+# "germogliati" (l'erba c'è); ogni stagione di raccolto (harvest_season) un lotto diventa maturo con
+# perennial_yield_per_lot unità di domestic_resource_name, si miete con la Mietitura di sempre e torna germogliato,
+# mai vuoto. Non mietuto entro la stagione: il raccolto è perso, l'erba resta (nessun punto tolto). Sceglibile solo nel
+# campo, quando domestic_resource_name è sbloccata (il fieno: Allevamento); niente punti né carta di addomesticazione.
+@export_group("Perenne")
+@export var perennial: bool = false
+@export var perennial_yield_per_lot: int = 0

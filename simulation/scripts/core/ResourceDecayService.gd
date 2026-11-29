@@ -97,8 +97,17 @@ static func advance_building_decay(building: Building) -> Array:
 		if DebugLogging.ENABLED and DebugLogging.SHOW_RESOURCE_DECAY_LOGS:
 			log_decay_line("edificio #%d %s" % [building.id, building.building_type_name], String(resource_name),
 				int(entry.get("quantity", 0)), decay_before, decay_fraction, daily_step)
-		# Lotto dei nuovi e istanze usate ciascuna per sé (2026-10-11, vestiario: ToolInstance.advance_entry_decay).
-		var lost_quantity: int = ToolInstance.advance_entry_decay(entry, daily_step)
+		var lost_quantity: int = 0
+		if StoredLotService.uses_lots(String(resource_name)):
+			# Lotti (2026-11-28, StoredLotService): ogni consegna marcisce per conto suo, sparisce solo il lotto arrivato a 1.
+			var lots: Array = StoredLotService.get_lots(entry)
+			lost_quantity = StoredLotService.advance(lots, daily_step)
+			entry["quantity"] = StoredLotService.total(lots)
+			entry[StoredLotService.LOTS_KEY] = lots
+			entry["decay_fraction"] = StoredLotService.oldest_decay(lots)
+		else:
+			# Lotto dei nuovi e istanze usate ciascuna per sé (2026-10-11, vestiario: ToolInstance.advance_entry_decay).
+			lost_quantity = ToolInstance.advance_entry_decay(entry, daily_step)
 		if lost_quantity > 0:
 			lost.append({"resource_name": String(resource_name), "quantity": lost_quantity})
 		if int(entry.get("quantity", 0)) <= 0:

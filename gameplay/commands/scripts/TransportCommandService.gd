@@ -210,9 +210,9 @@ static func assign_drawer_transport_job(ctx: GameContext, worker: HumanIndividua
 	CommandFeedback.forget_job_board_waits(ctx.game_data, job_keys, effects)
 	# Travois (2026-10-23): più di un viaggio di carico -> lo prende prima, se ce n'è uno libero. Riempimento delle giare
 	# (2026-11-07): sempre, se non lo traina già.
-	if order.has(WaterShelterStockService.WATER_TARGET_KEY):
-		if not worker.is_towing():
-			ZoneOrderCommandService.start_towed_fetch(ctx, worker, "riempimento giare #%d" % order_id, effects)
-	elif ToolFetchService.needs_towing_for(worker, String(pick["resource"]), int(pick["quantity"])):
-		ZoneOrderCommandService.start_towed_fetch(ctx, worker, "trasporto #%d" % order_id, effects)
+	# Regola unica (2026-11-30, JobChainService): la stessa che usa la catena dello stesso lavoro.
+	if JobChainService.transport_order_wants_towing(worker, order, String(pick["resource"]), int(pick["quantity"])) \
+			and not worker.is_towing():
+		var label := ("riempimento giare #%d" if order.has(WaterShelterStockService.WATER_TARGET_KEY) else "trasporto #%d") % order_id
+		ZoneOrderCommandService.start_towed_fetch(ctx, worker, label, effects)
 	effects.refresh_panel(GameEffects.PanelKind.SELECTED_INDIVIDUAL)

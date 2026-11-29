@@ -2,14 +2,28 @@
 
 [ext_resource type="Script" uid="uid://cu4cyua5y4n1m" path="res://simulation/scripts/core/SecondaryResourceRules.gd" id="1_hay"]
 
-; Fieno (2026-11-13, segnaposto del punto 4): nascerà al punto 6 come sottoprodotto della raccolta dei cereali (paglia/
-; fieno), per gli animali chiusi. Spento finché non esiste (required_idea_id segnaposto); calorie per gli animali da
-; decidere allora. Non è il vecchio "forage" del motore mondiale (pascolo aggregato), che resta com'è.
+; Fieno (2026-11-13, segnaposto del punto 4): erba falciata e seccata, per gli animali chiusi. Non è il vecchio "forage"
+; del motore mondiale (pascolo aggregato), che resta com'è.
+; Numeri decisi il 2026-11-28 (proposta A): una microcella di prato naturale (10x10 m, un taglio l'anno) rende 100 unità
+; (circa 25 kg veri, stesso peso e ingombro della paglia di un lotto), 5 calorie per gli animali ciascuna = 500 per
+; microcella (un bue ne mangia 160 al giorno), spazio 1 come la paglia (un carico di travois per microcella).
+; Fieno selvatico (2026-11-28, passo 1): lotto su OGNI microcella d'erba (GRASS_PATCH, probabilità 1), 100 a lotto, solo
+; d'estate (disponibilità 0 nelle altre stagioni: il raccolto si azzera a inizio stagione, quindi un taglio l'anno). Si
+; prende solo col falcetto (harvest_tool_categories = REAPING) e col suo lavoro, mai con la raccolta normale; si tiene solo
+; nel pagliaio. Sbloccato da Allevamento, come il pagliaio. Il prato del campo (Agricoltura paleolitica) renderà 300.
 [resource]
 script = ExtResource("1_hay")
 secondary_resource_name = "hay"
 category = 1
 calories_per_unit = 0.0
-required_idea_id = "placeholder_unavailable"
-animal_calories_per_unit = 0.0
+required_idea_id = "animal_husbandry"
+animal_calories_per_unit = 5.0
+seasonal_availability_multiplier = Array[float]([0.0, 0.0, 1.0, 0.0])
 day_durability = 400
+space_per_unit = 1.0
+storage_building_types = Array[String](["haystack"])
+patch_probability = 1.0
+patch_capacity_min = 100
+patch_capacity_max = 100
+lot_source = 3
+harvest_tool_categories = Array[int]([16])

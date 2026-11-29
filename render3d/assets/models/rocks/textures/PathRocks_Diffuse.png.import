@@ -3,15 +3,16 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://dlkujfhw8a4ti"
-path="res://.godot/imported/PathRocks_Diffuse.png-69250bd5f62040a85cf0db69e34d336a.ctex"
+path.s3tc="res://.godot/imported/PathRocks_Diffuse.png-69250bd5f62040a85cf0db69e34d336a.s3tc.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc"],
+"vram_texture": true
 }
 
 [deps]
 
 source_file="res://render3d/assets/models/rocks/textures/PathRocks_Diffuse.png"
-dest_files=["res://.godot/imported/PathRocks_Diffuse.png-69250bd5f62040a85cf0db69e34d336a.ctex"]
+dest_files=["res://.godot/imported/PathRocks_Diffuse.png-69250bd5f62040a85cf0db69e34d336a.s3tc.ctex"]
 
 [params]
 

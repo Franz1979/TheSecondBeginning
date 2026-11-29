@@ -42,6 +42,8 @@ signal social_rite_effect_shown(global_pos: Vector2, sound_id: StringName)
 signal star_vigil_called(global_pos: Vector2)
 # Grido di chi spinge una mandria verso le fosse (2026-11-14, PitDriveService.shout_sound_emitter).
 signal pit_drive_shouted(global_pos: Vector2)
+# Chi vede per primo un edificio in fiamme grida l'allarme (2026-11-28, BuildingFireService.alarm_sound_emitter).
+signal fire_alarm_shouted(global_pos: Vector2)
 # Arrivo di un gruppo di animali selvatici in visita (2026-10-28, lupi L1), alla meta della visita: suono della specie
 # (AudioEventListener, il lupo ulula). Una volta per visita (WildAnimalVisit.arrival_announced).
 signal wild_animal_arrived(global_pos: Vector2, species: String)
@@ -168,10 +170,14 @@ var game_time_service: GameTimeService
 var notification_popup: NotificationPopup
 # Popup di decisione generico degli eventi (2026-09-27 — primo uso: visitatori), creato in _setup_clock.
 var event_decision_dialog: EventDecisionDialog
+# Finestra del mercato (2026-11-29, mercante passo 2): clic su un mercante fermo allo Spiazzo, creata in _setup_clock.
+var market_dialog: MarketDialog
 # Popup "Scoperta" (2026-09-28, richiesta utente — sostituisce il NotificationPopup IDEA_COMPLETED), creato in
 # _setup_clock. Le sezioni che scattano nello stesso frame si raccolgono qui e finiscono in UN popup
 # (_flush_discoveries, deferred); le azioni di chiusura (insieme, quindi senza doppioni) partono dopo l'OK.
 var discovery_popup: DiscoveryPopup
+# Consigli strategici (2026-11-27, StrategicHintService): riquadro non bloccante in alto a sinistra, creato in _setup_clock.
+var strategic_hint_panel: StrategicHintPanel
 var _pending_discovery_sections: Array[Dictionary] = []
 var _pending_discovery_close_actions: Dictionary = {} # DiscoveryTypes.CloseAction -> true
 var _discovery_flush_scheduled: bool = false
@@ -887,6 +893,7 @@ func _ready() -> void:
 	# Veglia delle stelle (2026-10-29): richiamo della guida alla chiamata, icona e coro all'inizio.
 	StarVigilService.call_sound_emitter = _emit_star_vigil_called
 	PitDriveService.shout_sound_emitter = _emit_pit_drive_shouted
+	BuildingFireService.alarm_sound_emitter = _emit_fire_alarm_shouted
 	DomesticAnimalSlaughterService.kill_sound_emitter = _emit_domestic_animal_slaughtered
 	DomesticAnimalGuardService.bark_emitter = _emit_domestic_animal_alarmed
 	StarVigilService.start_effect_emitter = _spawn_social_rite_started_effect.bind(StarVigilService.RITE_ID)
@@ -1024,8 +1031,6 @@ func _ready() -> void:
 	sim.game_data = game_data
 	# Pannello 🏹 (2026-11-15): inizio del periodo "Dal caricamento".
 	HuntTrapStatsService.mark_session_start(game_data)
-	# Slot 💧 della barra di debug (2026-10-31): stato della sete di questa partita (GameData.thirst_enabled).
-	debug_bar.set_thirst_enabled(game_data.thirst_enabled)
 	sim.world = macro_world
 	sim.live_cells = live_cells
 	# Pavimento delle zone (2026-10-01) su tutte le memorie con zone, anche di macrocelle non vive: prune_stale gira su
@@ -1526,6 +1531,9 @@ func _unhandled_input(event: InputEvent) -> void:
 	# candidato ricade comunque nel proprio raggio di click — vedi _is_player_closer_to_click
 	# (confronta sempre e solo il bersaglio corrente, non l'intero human_individuals: la priorità
 	# non è stata estesa a tutti i membri del gruppo in questo step).
+	# Mercanti allo Spiazzo (2026-11-29): il clic su uno dei due apre il mercato, prima di ogni altra selezione.
+	if _try_open_merchant_market(event):
+		return
 	# [SELECT TIMING] (2026-10-04): misura solo i clic sinistri premuti, vedi _select_timing_begin.
 	_select_timing_begin(event)
 	var vegetation_hit := vegetation_selector_controller.try_select(event, live_cells)
@@ -2466,6 +2474,7 @@ func _collect_right_click_targets(event: InputEvent) -> RightClickTargets:
 	targets.plant = vegetation_selector_controller.find_live_at_mouse(live_cells)
 	targets.rock = stone_selector_controller.try_select(event, live_cells, MOUSE_BUTTON_RIGHT)
 	targets.clay = _clay_at_click()
+	targets.hay = _hay_at_click()
 	targets.stream_fish = _stream_fish_at_click()
 	targets.pickup_candidates = _resolve_pickup_candidates(event, game_data.get_absolute_day())
 	var clicked_lot := _resolve_microcell_at_click()
@@ -2499,6 +2508,8 @@ func _run_right_click_command(command: RightClickCommandService.Command, targets
 			return _right_click_quarry(targets)
 		RightClickCommandService.Command.CLAY:
 			return _right_click_clay(targets)
+		RightClickCommandService.Command.MOW:
+			return _right_click_mow(targets)
 		RightClickCommandService.Command.FISH:
 			return _right_click_fish(targets)
 		RightClickCommandService.Command.PICKUP:
@@ -2526,7 +2537,9 @@ func _right_click_trap(targets: RightClickTargets) -> bool:
 	var cut_possible := RightClickCommandService.can_cut(_game_context(), individual, targets)
 	# Pesca con la lenza nel popup della nassa (2026-11-08): solo con la lenza, altrimenti la scelta non c'è.
 	var fish_possible := not targets.stream_fish.is_empty() and ToolGateService.has_tool_for(individual, TaskTypes.ToolCategory.FISHING)
-	if available_candidates.is_empty() and not cut_possible and not fish_possible and options.size() == 1:
+	# Falcia nel popup delle trappole (2026-11-29): sull'erba d'estate col falcetto.
+	var mow_possible := RightClickCommandService.can_mow(_game_context(), individual, targets)
+	if available_candidates.is_empty() and not cut_possible and not fish_possible and not mow_possible and options.size() == 1:
 		_assign_manual_trap_place(individual, String(options[0]["trap_name"]), site)
 		return true
 	_extraction_pending = {"individual": individual, "candidates": targets.pickup_candidates, "trap_site": site, "stream_fish": targets.stream_fish}
@@ -2551,6 +2564,10 @@ func _right_click_trap(targets: RightClickTargets) -> bool:
 		rows[EXTRACTION_CHOICE_CUT] = 1
 		overrides[EXTRACTION_CHOICE_CUT] = {"text": tr("cut_choice_cut"), "icon": IconRegistry.get_command_icon("cut")}
 		row_options[EXTRACTION_CHOICE_CUT] = {"type": "list", "items": plant_choice["items"], "selected": plant_choice["selected"]}
+	if mow_possible:
+		_extraction_pending["hay"] = targets.hay
+		rows[EXTRACTION_CHOICE_MOW] = 1
+		overrides[EXTRACTION_CHOICE_MOW] = {"text": tr("mow_choice_mow"), "icon": IconRegistry.get_command_icon("mow")}
 	if fish_possible:
 		rows[EXTRACTION_CHOICE_FISH] = 1
 		overrides[EXTRACTION_CHOICE_FISH] = {"text": tr("trap_choice_fish"), "icon": IconRegistry.get_command_icon("fish")}
@@ -3167,10 +3184,17 @@ func _animate_camera_to(target_position: Vector2, animated: bool) -> void:
 	# Al centro della parte di mappa visibile (2026-10-17, richiesta utente), non della finestra intera: barra laterale e
 	# cassetti aperti coprono il lato destro. Con la telecamera centrata, un punto a d pixel dal centro dello schermo sta a
 	# d / zoom nel mondo.
+	# Col 3D acceso (2026-11-24) la stessa correzione la calcola la camera 3D (sua distanza, rotazione, altezza del terreno).
+	var view_3d := get_tree().get_first_node_in_group(View3D.GROUP) as View3D
 	if camera.has_method("get_visible_map_rect"):
 		var visible_rect: Rect2 = camera.call("get_visible_map_rect")
 		var screen_offset: Vector2 = get_viewport().get_visible_rect().size / 2.0 - visible_rect.get_center()
-		target_position += screen_offset / camera.zoom
+		if view_3d != null and view_3d.active:
+			target_position = view_3d.centering_target(target_position, screen_offset)
+		else:
+			target_position += screen_offset / camera.zoom
+	elif view_3d != null and view_3d.active:
+		target_position = view_3d.centering_target(target_position, Vector2.ZERO)
 	if not animated:
 		camera.position = target_position
 		return
@@ -4712,7 +4736,7 @@ func _assign_work_area_quarry(worker: HumanIndividual, area: WorkArea, count: in
 # Serie di cava interrotta (2026-10-18, blocco 5d — WorkFollowUpService.series_stopped).
 func _report_series_stopped(worker: HumanIndividual, series: Dictionary, reason: String) -> void:
 	var effects := GameEffects.new()
-	WorkFollowUpService.series_stopped(game_data, worker, QuarryZoneService.SERIES_STOPPED_KEY, series, reason, effects)
+	WorkFollowUpService.series_stopped(game_data, worker, QuarryZoneService.series_stopped_key(series), series, reason, effects)
 	_apply_effects(effects)
 
 
@@ -5406,6 +5430,8 @@ const QUARRY_ALL_ROCK_KEY := "all_rock"
 const EXTRACTION_CHOICE_TRAP := "trap"
 # Pesca con la lenza nel popup delle trappole, sul ruscello (2026-11-08).
 const EXTRACTION_CHOICE_FISH := "fish"
+# Falcia del fieno (2026-11-29), nel popup della raccolta e in quello delle trappole.
+const EXTRACTION_CHOICE_MOW := "mow"
 # Popup condiviso da taglio ed estrazione (solo scelta, niente quantità né ripetizione).
 var extraction_choice_dialog: OptionChoiceDialog
 # Popup aperto: {"individual", "candidates" (della raccolta, risolti al click)} più "plant" (risultato di
@@ -5660,6 +5686,8 @@ func _on_extraction_choice_made(choice: String, _quantity: int, _repeat: bool) -
 		var fish_effects := GameEffects.new()
 		FishCommandService.assign_fish(_game_context(), worker, pending.get("stream_fish", {}), fish_effects)
 		_apply_effects(fish_effects)
+	elif choice == EXTRACTION_CHOICE_MOW:
+		_assign_mow_task(worker, pending.get("hay", {}))
 	elif choice == EXTRACTION_CHOICE_TRAP:
 		var chosen_trap: Variant = extraction_choice_dialog.get_option_value(EXTRACTION_CHOICE_TRAP)
 		if chosen_trap != null and String(chosen_trap) != "":
@@ -5807,6 +5835,44 @@ func _right_click_clay(targets: RightClickTargets) -> bool:
 func _assign_dig_clay_task(worker: HumanIndividual, clay: Dictionary) -> void:
 	var effects := GameEffects.new()
 	ExtractionCommandService.assign_dig_clay(_game_context(), worker, clay, effects)
+	_apply_effects(effects)
+
+
+# Fieno col clic destro (2026-11-29): la microcella d'erba sotto il mouse col fieno di adesso (0 fuori estate, già
+# falciata o senza l'idea Allevamento).
+func _hay_at_click() -> Dictionary:
+	var hit := _resolve_microcell_at_click()
+	if hit.is_empty():
+		return {}
+	var cell: LiveMacroCell = live_cells.get(hit["macro_coords"])
+	if cell == null or ExtractionSourceService.get_remaining(ExtractionSourceService.SOURCE_HAY, cell.macro_state, hit["lot"]) <= 0:
+		return {}
+	return {"macro_coords": hit["macro_coords"], "position": hit["lot"]}
+
+
+# Come l'argilla: con qualcosa da raccogliere sulla microcella si sceglie, altrimenti si falcia subito.
+func _right_click_mow(targets: RightClickTargets) -> bool:
+	var candidates := targets.pickup_candidates
+	if candidates.is_empty():
+		_assign_mow_task(individual, targets.hay)
+		return true
+	_extraction_pending = {"individual": individual, "hay": targets.hay, "candidates": candidates}
+	var gather_options := {EXTRACTION_CHOICE_GATHER: {
+		"type": "check", "text": tr("task_repeat_checkbox").format({"count": TaskRepeatRules.MAX_TRIPS}),
+		"value": UserOptions.repeat_default,
+	}}
+	_open_extraction_choice(
+		EXTRACTION_CHOICE_MOW, tr("mow_choice_dialog_title"), tr("mow_choice_dialog_message"),
+		tr("mow_choice_gather"), tr("mow_choice_mow"), "mow", true, gather_options
+	)
+	return true
+
+
+func _assign_mow_task(worker: HumanIndividual, hay: Dictionary) -> void:
+	if hay.is_empty():
+		return
+	var effects := GameEffects.new()
+	ExtractionCommandService.assign_mow(_game_context(), worker, hay, effects)
 	_apply_effects(effects)
 
 
@@ -5999,6 +6065,9 @@ const REQUIRE_AVAILABLE_PICKUP_RESOURCE_NAMES: Array[String] = ["eggs", "mushroo
 # ignorando il blocco (get_available_ignoring_lock, stessa fonte dei marker a terra) quando require_available lo
 # chiede. Il tasto destro lascia il default false: la risorsa bloccata resta fuori da `candidates`, come prima.
 func _append_unlocked_pickup_candidate(candidates: Array[Dictionary], resource_name: String, macro_coords: Vector2i, position: Vector2i, require_available: bool = false, include_locked: bool = false) -> void:
+	# Fieno (2026-11-28): il destro non lo raccoglie (serve il falcetto e il suo lavoro); l'ispezione (include_locked) sì.
+	if not include_locked and TerrainScatteredResourceService.needs_harvest_tool(resource_name):
+		return
 	if TerrainScatteredResourceService.is_resource_locked(resource_name):
 		if not include_locked:
 			return
@@ -7645,6 +7714,32 @@ func _sync_dropped_weapon_markers() -> void:
 		_dropped_weapon_markers[hunter_id] = marker
 
 
+# Clic sinistro su un mercante fermo allo Spiazzo (2026-11-29, VisitorService.find_merchant_party_at sulle celle vive):
+# apre MarketDialog con la carovana e i giorni che restano. true = clic usato.
+func _try_open_merchant_market(event: InputEvent) -> bool:
+	if not (event is InputEventMouseButton) or not event.pressed or event.button_index != MOUSE_BUTTON_LEFT:
+		return false
+	if game_data == null or market_dialog == null or game_data.visitor_parties.is_empty():
+		return false
+	for coords in live_cells:
+		var cell: LiveMacroCell = live_cells[coords]
+		if cell == null or cell.renderer == null:
+			continue
+		var point: Vector2 = cell.renderer.get_local_mouse_position() / float(MicroCellRenderer.CELL_SIZE)
+		var party := VisitorService.find_merchant_party_at(game_data, coords, point)
+		if party == null:
+			continue
+		var merchants := 0
+		for member in party.members:
+			if member.get("role", VisitorTypes.MemberRole.ADULT) == VisitorTypes.MemberRole.MERCHANT:
+				merchants += 1
+		var days_left := MerchantVisitService.STAY_DAYS if party.depart_day < 0.0 else party.depart_day - _job_board_now()
+		market_dialog.open_market(party.id, merchants, party.members.size() - merchants, maxi(0, ceili(days_left)),
+			VillageStockService.get_village_stock(macro_world))
+		return true
+	return false
+
+
 # --- Mucchi a terra (2026-09-26, richiesta utente — ground drop, vedi GroundPile/GroundPileService) ---
 
 # Hit-test del click sinistro sui mucchi delle celle vive: il più vicino entro GROUND_PILE_SELECT_RADIUS_PX, in
@@ -7902,6 +7997,8 @@ func _make_domestic_animal_renderer(cell: LiveMacroCell, rules: DomesticAnimalRu
 	var body_renderer := _build_animal_renderer(cell.container, config)
 	_setup_animal_renderer(cell, body_renderer)
 	body_renderer.disturbance_source = Callable()
+	# Per la vista 3D (2026-11-28): il modello della specie domestica, non quello della selvatica d'origine.
+	body_renderer.set_meta(&"domestic_species", rules.species_name)
 	return body_renderer
 
 
@@ -7919,6 +8016,8 @@ func _make_led_animal_renderer(cell: LiveMacroCell, wild_species: String, domest
 	var body_renderer := _build_animal_renderer(cell.container, config)
 	_setup_animal_renderer(cell, body_renderer)
 	body_renderer.disturbance_source = Callable()
+	if domestic_rules != null:
+		body_renderer.set_meta(&"domestic_species", domestic_species) # vista 3D, come sopra
 	return body_renderer
 
 
@@ -9464,7 +9563,12 @@ func _job_board_drawer_entry(job: Dictionary, in_progress: bool, current_workers
 		data["worker_ids"] = worker_ids
 		# Clic su una riga "In corso" (2026-10-09, richiesta utente): seleziona e centra chi fa il lavoro (il primo se più
 		# d'uno), non il bersaglio.
+		# Prova 2026-11-26 (richiesta utente): il bersaglio resta in "target_*", così il pannello può centrare sul posto col
+		# clic sul nome del lavoro e sul pipottino col clic sul nome della persona (TaskAssignmentPanel.SPLIT_IN_PROGRESS_CLICK).
 		if first_worker != null:
+			data["target_kind"] = data["kind"]
+			data["target_id"] = data["id"]
+			data["target_macro"] = data["macro"]
 			data["kind"] = "individual"
 			data["id"] = first_worker.id
 			data["macro"] = first_worker.home_macro_coords
@@ -9577,8 +9681,14 @@ func _on_job_board_requeue_requested(entry: Dictionary) -> void:
 # 2026-10-17, refactoring GameScene blocco 2a): chiamata solo da resolve_idle_individual tra una task e l'altra, tramite
 # JobBoardService.job_taker. true = preso. Due pipottini liberati insieme non prendono lo stesso lavoro: le chiamate sono
 # una dopo l'altra e il primo ha già la task quando il secondo rifà il giro.
-func _take_listed_job_for(worker: HumanIndividual) -> bool:
-	var found := _takeable_jobs_for(worker, true)
+# `job_filter` (2026-11-30, stesso lavoro di fila — JobBoardService.try_chain_same_kind): solo i lavori per cui
+# job_filter(ctx, job) è true; Callable() = tutti.
+func _take_listed_job_for(worker: HumanIndividual, job_filter: Callable = Callable()) -> bool:
+	var filtering := job_filter.is_valid()
+	var found := _takeable_jobs_for(worker, not filtering)
+	if filtering and found.has("jobs"):
+		var ctx := _game_context()
+		found["jobs"] = (found["jobs"] as Array).filter(func(job: Dictionary) -> bool: return bool(job_filter.call(ctx, job)))
 	if (found.get("jobs", []) as Array).is_empty():
 		return false
 	var started := JobBoardTimingService.now() if JobBoardTimingService.is_enabled() else 0
@@ -9656,6 +9766,13 @@ func _emit_pit_drive_shouted(member: HumanIndividual) -> void:
 		return
 	var cell_container: Node2D = live_cells[member.home_macro_coords].container
 	pit_drive_shouted.emit(cell_container.to_global(member.position * MicroCellRenderer.CELL_SIZE))
+
+
+func _emit_fire_alarm_shouted(member: HumanIndividual) -> void:
+	if member == null or not live_cells.has(member.home_macro_coords):
+		return
+	var cell_container: Node2D = live_cells[member.home_macro_coords].container
+	fire_alarm_shouted.emit(cell_container.to_global(member.position * MicroCellRenderer.CELL_SIZE))
 
 
 # Richiamo della guida della Veglia delle stelle alla sua posizione (solo se la sua macrocella è attiva).
@@ -10554,7 +10671,14 @@ func _sync_drawer_cut_available() -> void:
 		return
 	# Un solo contesto e un solo calcolo del motivo attrezzi per tipo (2026-11-14: prima due giri per tipo, ogni secondo).
 	var ctx := _game_context()
-	for order_type in [DrawerOrderService.TYPE_CUT, DrawerOrderService.TYPE_QUARRY, DrawerOrderService.TYPE_GATHER, DrawerOrderService.TYPE_HUNT, DrawerOrderService.TYPE_FISH]:
+	for order_type in [DrawerOrderService.TYPE_CUT, DrawerOrderService.TYPE_QUARRY, DrawerOrderService.TYPE_GATHER, DrawerOrderService.TYPE_HUNT, DrawerOrderService.TYPE_FISH, DrawerOrderService.TYPE_MOW]:
+		# Falcia (2026-11-29): prima di tutto l'idea (Allevamento), poi la stagione (solo d'estate) e un pagliaio dove portare
+		# il fieno; poi zona e falcetto come gli altri.
+		if order_type == DrawerOrderService.TYPE_MOW:
+			var mow_reason := _drawer_mow_blocked_reason()
+			if mow_reason != "":
+				_task_assignment_panel.set_zone_order_available(order_type, false, mow_reason)
+				continue
 		# Caccia (2026-10-09): una zona con la caccia attiva e qualcuno in età da caccia con il coltello (cintura o zaino).
 		# Pesca (2026-10-31): una zona con la pesca e qualcuno con la lenza (addosso o in deposito).
 		if DrawerOrderService.zone_areas(game_data, order_type).is_empty():
@@ -10564,6 +10688,7 @@ func _sync_drawer_cut_available() -> void:
 				DrawerOrderService.TYPE_FISH: no_zone_key = "drawer_fish_no_zone"
 				DrawerOrderService.TYPE_GATHER: no_zone_key = "drawer_gather_no_zone"
 				DrawerOrderService.TYPE_QUARRY: no_zone_key = "drawer_quarry_no_zone"
+				DrawerOrderService.TYPE_MOW: no_zone_key = "drawer_mow_no_zone"
 			_task_assignment_panel.set_zone_order_available(order_type, false, tr(no_zone_key))
 			continue
 		var tool_reason := ToolFetchService.blocked_reason(ctx, DrawerOrderService.tool_categories(order_type), order_type)
@@ -10573,6 +10698,18 @@ func _sync_drawer_cut_available() -> void:
 			_task_assignment_panel.set_zone_order_available(order_type, true)
 	# Pulsante della destinazione dello strato "Caccia": aggiornato anche con la barra dei comandi nascosta.
 	_sync_butcher_destination_button()
+
+
+# Motivo per cui "Falcia" è spento prima di zona e attrezzo: senza Allevamento, fuori estate, senza un pagliaio finito.
+func _drawer_mow_blocked_reason() -> String:
+	if not WorkAreaTypes.is_job_unlocked(QuarryZoneService.MOW_JOB):
+		return tr("drawer_mow_locked")
+	var season := int(SeasonCalculator.get_season_for_day(game_data.current_day))
+	if TerrainScatteredResourceService.is_out_of_season(ExtractionSourceService.HAY_RESOURCE_NAME, season):
+		return DrawerOrderJobProvider.out_of_season_reason(ExtractionSourceService.HAY_RESOURCE_NAME)
+	if not WarehouseSelectionService.any_accepts(macro_world, ExtractionSourceService.HAY_RESOURCE_NAME):
+		return tr("drawer_mow_no_haystack")
+	return ""
 
 
 # ============================================================================================
@@ -10603,6 +10740,8 @@ func _start_zone_order_tool_fetch(worker: HumanIndividual, plan: Array[Dictionar
 
 # Bottone "Taglia" / "Estrai": lo strato dell'ordine con i limiti del popup del comando e il valore ricordato.
 var _drawer_zone_order_kind: String = DrawerOrderService.TYPE_CUT
+# Microcelle dell'ultimo ordine "Falcia" (2026-11-29), solo per la partita aperta.
+var _drawer_mow_count: int = 1
 # Passo della carne nello strato "Caccia" (i valori del popup, HuntZoneService.MEAT_TARGET_OPTIONS: 5, 10, 15, 20).
 const DRAWER_HUNT_MEAT_STEP := 5
 
@@ -10634,6 +10773,12 @@ func _on_drawer_zone_order_requested(kind: String) -> void:
 			kind, tr("drawer_gather_title"), tr("work_area_gather_trips_label"), 1, HaulZoneService.WORK_AREA_MAX_TRIPS,
 			UserOptions.work_area_gather_trips, UserOptions.work_area_auto_zone,
 			HaulZoneService.list_work_area_resources(game_data, macro_world), UserOptions.get_pickup_default_choice()
+		)
+	elif kind == DrawerOrderService.TYPE_MOW:
+		# Falcia (2026-11-29): microcelle d'erba, gli stessi limiti di Estrai; valore ricordato per la partita aperta.
+		_task_assignment_panel.open_zone_order_overlay(
+			kind, tr("drawer_mow_title"), tr("mow_order_dialog_count"), QuarryZoneService.COUNT_MIN,
+			QuarryZoneService.COUNT_MAX, _drawer_mow_count, UserOptions.work_area_auto_zone
 		)
 	elif kind == DrawerOrderService.TYPE_QUARRY:
 		# Pietra o Argilla (2026-11-04): come il comando Estrai, solo con più di una fonte conosciuta.
@@ -10706,6 +10851,9 @@ func _on_drawer_zone_order_submitted(kind: String, count: int, zone_id: int) -> 
 		extra = DrawerOrderService.gather_order_fields(choice)
 		clamped = clampi(count, 1, HaulZoneService.WORK_AREA_MAX_TRIPS)
 		UserOptions.work_area_gather_trips = clamped
+	elif kind == DrawerOrderService.TYPE_MOW:
+		clamped = clampi(count, QuarryZoneService.COUNT_MIN, QuarryZoneService.COUNT_MAX)
+		_drawer_mow_count = clamped
 	elif kind == DrawerOrderService.TYPE_QUARRY:
 		clamped = clampi(count, QuarryZoneService.COUNT_MIN, QuarryZoneService.COUNT_MAX)
 		UserOptions.work_area_quarry_count = clamped
@@ -10766,7 +10914,7 @@ const LEISURE_RITE_TASK_NAME := "task_leisure_rite_name"
 # Icona dell'azione per nome della task (IconRegistry.COMMAND_ICON_NODES); assente = nessuna icona.
 const DIRECT_COMMAND_ICON_BY_TASK := {
 	"task_haul_resource_name": "pickup", "task_transport_name": "transport", "task_cut_name": "cut",
-	"task_quarry_name": "quarry", "task_hunt_name": "hunt", "task_hunt_zone_name": "hunt", "task_butcher_name": "butcher", "task_slaughter_name": "butcher",
+	"task_quarry_name": "quarry", "task_mow_name": "mow", "task_hunt_name": "hunt", "task_hunt_zone_name": "hunt", "task_butcher_name": "butcher", "task_slaughter_name": "butcher",
 	"task_build_name": "build", "task_demolish_name": "demolish", "task_produce_name": "produce", "task_bury_name": "bury",
 	"task_rite_name": "rite", "task_deliver_output_name": "transport", "task_repair_name": "build",
 }
@@ -11104,6 +11252,19 @@ func _activate_job_entry(entry: Dictionary) -> bool:
 			return false
 	_center_camera_on_selection()
 	return true
+
+
+# Clic su una riga del cassetto dei lavori. Prova 2026-11-26: con "target_click" (clic sul nome di un lavoro in corso)
+# centra il bersaglio (target_*); se non si può (lavoro senza posto fisso, es. raccolta o estrazione) centra chi lo fa.
+func _activate_task_assignment_entry(entry: Dictionary) -> void:
+	if bool(entry.get("target_click", false)) and entry.has("target_kind"):
+		var target := entry.duplicate()
+		target["kind"] = entry["target_kind"]
+		target["id"] = entry["target_id"]
+		target["macro"] = entry["target_macro"]
+		if _activate_job_entry(target):
+			return
+	_activate_job_entry(entry)
 
 
 # Edifici sulla stessa microcella (2026-10-25, richiesta utente — nato con la strada sotto il cancello, generico): gli
@@ -11731,7 +11892,8 @@ func _on_human_stillbirth(mother: HumanIndividual) -> void:
 # Idea.gd), mai testo diretto.
 #
 # Poi (2026-09-21) riapre l'albero idee perché il giocatore scelga la prossima ricerca: ora è l'azione di chiusura
-# OPEN_TECH_TREE, eseguita dopo l'OK (o subito se non c'è nulla da mostrare) e una volta sola anche se più idee/
+# OPEN_TECH_TREE, eseguita all'apertura del popup, sotto di esso (dal 2026-11-24, _open_tech_tree_under_discovery_popup;
+# subito se non c'è nulla da mostrare) e una volta sola anche se più idee/
 # scoperte la chiedono insieme. Tutti i percorsi di completamento (deposito pensiero, ricollegamento dopo reload,
 # bottone debug del pannello) passano da qui, quindi il trigger vive qui e non nei singoli listener.
 #
@@ -11912,6 +12074,7 @@ func _flush_discoveries() -> void:
 	var sections := _pending_discovery_sections
 	_pending_discovery_sections = []
 	if not sections.is_empty():
+		_open_tech_tree_under_discovery_popup()
 		if discovery_popup.visible:
 			discovery_popup.append_sections(sections)
 		else:
@@ -11919,6 +12082,22 @@ func _flush_discoveries() -> void:
 		return
 	if not discovery_popup.visible:
 		_run_discovery_close_actions()
+
+
+# Albero idee SOTTO il popup di scoperta (2026-11-24, richiesta utente): se tra le azioni di chiusura c'è
+# OPEN_TECH_TREE, il pannello si apre subito, prima del popup, e non più dopo l'OK. Così il tempo resta fermo senza
+# interruzioni (il pannello tiene su il contatore dei dialoghi bloccanti quando il popup si chiude) e all'OK la scelta
+# della prossima idea è già pronta. Il pannello è un CanvasLayer, il popup una Window: il popup resta sopra.
+func _open_tech_tree_under_discovery_popup() -> void:
+	if not _pending_discovery_close_actions.has(DiscoveryTypes.CloseAction.OPEN_TECH_TREE):
+		return
+	_pending_discovery_close_actions.erase(DiscoveryTypes.CloseAction.OPEN_TECH_TREE)
+	if not _is_tech_tree_available():
+		return
+	if tech_tree_panel.visible:
+		tech_tree_panel.refresh_content()
+	else:
+		tech_tree_panel.open_dialog(human_folk, game_data)
 
 
 # Dopo l'OK del DiscoveryPopup (segnale acknowledged) o subito se non c'era nulla da mostrare.
@@ -14958,11 +15137,6 @@ func _on_debug_action_pressed(action_id: StringName) -> void:
 			flora_daily_updates_enabled = not flora_daily_updates_enabled
 			debug_bar.set_slot_toggled(0, flora_daily_updates_enabled)
 			GameSettings.game_scene_flora_updates_enabled = flora_daily_updates_enabled
-		# Sete (2026-10-31, richiesta utente): spenta = niente calo, sorsi, bevute né morte di sete (ThirstService).
-		&"toggle_thirst":
-			if game_data != null:
-				game_data.thirst_enabled = not game_data.thirst_enabled
-				debug_bar.set_thirst_enabled(game_data.thirst_enabled)
 		&"hunt_trap_stats":
 			if game_data != null:
 				hunt_trap_stats_panel.toggle(game_data, macro_world)
@@ -15982,6 +16156,11 @@ func _toggle_warehouse_drawer() -> void:
 			game_data.inventory_interval_hours = hours
 			_refresh_warehouse_panel()
 		)
+		# Ripetizioni per ordine (2026-11-29): dato della partita, vale dal prossimo inventario.
+		_warehouse_panel.set_order_repeats(game_data.stock_order_repeats_max)
+		_warehouse_panel.order_repeats_changed.connect(func(repeats: int) -> void:
+			game_data.stock_order_repeats_max = repeats
+		)
 		warehouse_drawer.show_content(WarehousePanel.DRAWER_CONTENT_ID, tr("warehouse_dialog_title"), _warehouse_panel)
 		_layout_side_drawer()
 		warehouse_drawer.align_top_to(game_info_panel)
@@ -16183,7 +16362,7 @@ func _toggle_task_assignment_drawer() -> void:
 	elif _is_task_assignment_available():
 		_layout_side_drawer()
 		_task_assignment_panel = TaskAssignmentPanel.new()
-		_task_assignment_panel.entry_activated.connect(func(entry: Dictionary) -> void: _activate_job_entry(entry))
+		_task_assignment_panel.entry_activated.connect(_activate_task_assignment_entry)
 		_task_assignment_panel.lock_requested.connect(func(entry: Dictionary) -> void:
 			_on_job_board_state_requested(entry, JobBoardService.STATE_LOCKED)
 		)
@@ -16847,6 +17026,7 @@ func _place_building_at(world_position: Vector2) -> void:
 	building.current_durability = rules.max_durability
 	building.built_year = game_data.year
 	building.rotation = _building_ghost.rotation_dir
+	building.ford_partner = placement.get("ford_partner", Building.NO_FORD_PARTNER)
 	macro_world.buildings.append(building)
 	# Rinfresca la scheda 🏠 (2026-09-12, richiesta utente) — nuovo edificio in lista, già completo
 	# per questo piazzamento istantaneo (B+click).
@@ -16979,6 +17159,8 @@ func _start_building_task_at(world_position: Vector2) -> void:
 		_game_context(), rules, _selected_building_type_name, Vector2i(target_cell.macro_x, target_cell.macro_y), micro_pos,
 		_building_ghost.rotation_dir
 	)
+	# Guado sul gradino diagonale (2026-11-28): microcella compagna scelta dal cursore (resolve_placement).
+	building.ford_partner = placement.get("ford_partner", Building.NO_FORD_PARTNER)
 	# Rinfresca la scheda 🏠 (2026-09-12, richiesta utente) — nuovo cantiere in lista, "in
 	# costruzione" (is_complete è già false qui sopra).
 	_refresh_buildings_panel()
@@ -17926,6 +18108,10 @@ func _buildings_for_cell(cell: LiveMacroCell) -> Array:
 				"heated": building.heated_today and building.is_complete,
 				# Affumicatoio e capanna del guaritore al lavoro (2026-10-23/25, ProductionService.refresh_smoking): fumo dal foro.
 				"smoking": building.smoking_now and building.is_complete,
+				# Incendio (2026-11-28, BuildingFireService): fiamme e fumo sopra l'edificio, a gradini di livello.
+				"fire_level": building.fire_level,
+				# Annerito (2026-11-28, passo 5): 0..1, BuildingFireService.scorch_ratio (macerie del fuoco comprese).
+				"scorch": BuildingFireService.scorch_ratio(building),
 				# Piantine dei terreni coltivati (2026-11-15, CultivationService.crop_visual): una voce per lotto, [] se niente.
 				"crop": CultivationService.crop_visual(building),
 			}
@@ -17985,6 +18171,17 @@ func _buildings_for_cell(cell: LiveMacroCell) -> Array:
 				entry["linear_ground_fill"] = _linear_neighbor_mask_at(
 					Vector4i(building.macro_x, building.macro_y, building.micro_x, building.micro_y), ground_tiles
 				) & ~linear_shape.x
+			# Guado sul gradino diagonale (2026-11-28): la fila di pietre da un bordo esterno all'altro delle due microcelle,
+			# verso i pezzi di sentiero accanto (StreamMicrocellService.ford_span); il 2D e il 3D la disegnano da qui.
+			if building.rules != null and building.rules.requires_narrow_stream and building.ford_partner != Building.NO_FORD_PARTNER:
+				var joins_group := building.rules.linear_joins_group
+				if joins_group != "" and not linear_tiles_by_group.has(joins_group):
+					linear_tiles_by_group[joins_group] = _collect_linear_tiles(joins_group)
+				entry["ford_partner"] = building.ford_partner
+				entry["ford_span"] = StreamMicrocellService.ford_span(
+					cell.stream_positions, Vector2i(building.micro_x, building.micro_y), building.ford_partner,
+					_ford_linked_cells(Vector2i(building.macro_x, building.macro_y), BuildingFootprint.cells_of(building), linear_tiles_by_group.get(joins_group, {}))
+				)
 			# Porta degli edifici grandi (2026-10-17): punto a metà del lato della porta rispetto al centro, in microcelle.
 			if building.rules != null and building.rules.has_door and BuildingFootprint.is_large(building.rules):
 				entry["door_edge"] = BuildingFootprint.door_edge_offset(building.rules, building.rotation)
@@ -18013,6 +18210,18 @@ func _collect_ground_tiles() -> Dictionary:
 	return tiles
 
 
+# Pezzi di sentiero (chiavi di `tiles`, _collect_linear_tiles) accanto per un lato alle microcelle del guado, nella sua
+# macrocella: Vector2i -> true, per StreamMicrocellService.ford_span (2026-11-28).
+func _ford_linked_cells(macro: Vector2i, ford_cells: Array[Vector2i], tiles: Dictionary) -> Dictionary:
+	var linked: Dictionary = {}
+	for micro: Vector2i in ford_cells:
+		for offset: Vector2i in [Vector2i(0, -1), Vector2i(1, 0), Vector2i(0, 1), Vector2i(-1, 0)]:
+			var neighbor: Vector2i = micro + offset
+			if tiles.has(Vector4i(macro.x, macro.y, neighbor.x, neighbor.y)):
+				linked[neighbor] = true
+	return linked
+
+
 # Gruppo di collegamento di un edificio lineare: BuildingRules.linear_link_group, o il nome del tipo se vuoto.
 func _linear_link_group(rules: BuildingRules, building_type_name: String) -> String:
 	return rules.linear_link_group if rules.linear_link_group != "" else building_type_name
@@ -18028,7 +18237,9 @@ func _collect_linear_tiles(link_group: String) -> Dictionary:
 		# Guado di pietre (2026-11-10): il sentiero accanto lo tratta come un suo pezzo (BuildingRules.linear_joins_group).
 		if not other.rules.is_linear:
 			if other.rules.linear_joins_group == link_group and link_group != "":
-				tiles[Vector4i(other.macro_x, other.macro_y, other.micro_x, other.micro_y)] = true
+				# Guado sul gradino diagonale (2026-11-28): anche la microcella compagna (BuildingFootprint.cells_of).
+				for micro: Vector2i in BuildingFootprint.cells_of(other):
+					tiles[Vector4i(other.macro_x, other.macro_y, micro.x, micro.y)] = true
 			continue
 		if _linear_link_group(other.rules, other.building_type_name) == link_group:
 			tiles[Vector4i(other.macro_x, other.macro_y, other.micro_x, other.micro_y)] = true
@@ -18128,6 +18339,34 @@ func _sync_footprint_ghost(mouse_position: Vector2) -> void:
 		_building_ghost.sync_footprint_preview((placement["cell"] as LiveMacroCell).container, placement["micro_pos"], rules)
 		if rules.requires_narrow_stream:
 			_building_ghost.set_stream_crossing_angle(StreamMicrocellService.ford_angle((placement["cell"] as LiveMacroCell).stream_positions, placement["micro_pos"]))
+			_sync_ford_span_ghost(mouse_position, rules)
+
+
+# Sagoma del guado sul gradino diagonale (2026-11-28): la compagna che il cursore sceglierebbe (resolve_placement) e la
+# fila sulle due microcelle verso i sentieri accanto, come la disegnerà il guado costruito (ford_span). Vuota altrove.
+var _ghost_ford_tiles: Dictionary = {}
+var _ghost_ford_tiles_revision: int = -1
+
+
+func _sync_ford_span_ghost(mouse_position: Vector2, rules: BuildingRules) -> void:
+	var placement := BuildingVerificationService.resolve_placement(
+		live_cells, MACRO_CELL_PIXELS, MicroCellRenderer.CELL_SIZE, mouse_position, _building_ghost.rotation_dir, rules
+	)
+	if placement.is_empty() or not placement.has("ford_partner"):
+		_building_ghost.set_ford_span(PackedVector2Array(), Vector2.ZERO)
+		return
+	if _ghost_ford_tiles_revision != game_data.buildings_revision:
+		_ghost_ford_tiles = _collect_linear_tiles(rules.linear_joins_group) if rules.linear_joins_group != "" else {}
+		_ghost_ford_tiles_revision = game_data.buildings_revision
+	var cell: LiveMacroCell = placement["cell"]
+	var anchor: Vector2i = placement["anchor"]
+	var partner: Vector2i = placement["ford_partner"]
+	var ford_cells: Array[Vector2i] = [anchor, partner]
+	var span := StreamMicrocellService.ford_span(
+		cell.stream_positions, anchor, partner, _ford_linked_cells(Vector2i(cell.macro_x, cell.macro_y), ford_cells, _ghost_ford_tiles)
+	)
+	var span_center: Vector2 = cell.container.to_global((span[0] + span[1]) * 0.5 * MicroCellRenderer.CELL_SIZE) if span.size() == 2 else Vector2.ZERO
+	_building_ghost.set_ford_span(span, _building_ghost.to_local(span_center))
 
 
 # Insieme delle microcelle occupate da un edificio COMPLETO del mondo (2026-09-19, esteso a ogni tipo
@@ -18302,6 +18541,8 @@ func _apply_effects(effects: GameEffects) -> void:
 	# Edifici della specie (2026-11-13, BuildingRules.required_domesticated_species): si accendono subito.
 	if not effects.animals_domesticated.is_empty():
 		_refresh_building_slots_buildable()
+	for hint in effects.strategic_hints:
+		_show_strategic_hint(hint)
 	for job_key in effects.forgotten_job_board_waits:
 		_free_job_board_wait_icon(job_key)
 	for entry in effects.command_icons:
@@ -18527,6 +18768,14 @@ func _build_selection_banner() -> PanelContainer:
 	return banner
 
 
+# Consiglio strategico nel riquadro in alto a sinistra (2026-11-27): sotto la barra di debug quando è visibile.
+func _show_strategic_hint(hint: Dictionary) -> void:
+	if strategic_hint_panel == null or hint.is_empty():
+		return
+	strategic_hint_panel.top_margin = debug_bar.get_global_rect().end.y + 8.0 		if debug_bar != null and debug_bar.visible else StrategicHintPanel.DEFAULT_TOP_MARGIN
+	strategic_hint_panel.enqueue(hint)
+
+
 func _setup_clock() -> void:
 	clock = GameClockController.new()
 	add_child(clock)
@@ -18542,11 +18791,17 @@ func _setup_clock() -> void:
 	add_child(event_decision_dialog)
 	event_decision_dialog.visibility_changed.connect(_on_blocking_dialog_visibility_changed.bind(event_decision_dialog))
 	event_decision_dialog.option_chosen.connect(_on_event_decision_chosen)
+	market_dialog = MarketDialog.new()
+	add_child(market_dialog)
+	market_dialog.visibility_changed.connect(_on_blocking_dialog_visibility_changed.bind(market_dialog))
+	market_dialog.caravan_dismissed.connect(func(party_id: int) -> void: MerchantVisitService.send_away(game_data, macro_world, party_id))
 	# Popup delle scoperte (2026-09-28): bloccante come gli altri dialoghi, stesso motivo di posizione.
 	discovery_popup = DiscoveryPopup.new()
 	add_child(discovery_popup)
 	discovery_popup.visibility_changed.connect(_on_blocking_dialog_visibility_changed.bind(discovery_popup))
 	discovery_popup.acknowledged.connect(_run_discovery_close_actions)
+	strategic_hint_panel = StrategicHintPanel.new()
+	$CanvasLayer.add_child(strategic_hint_panel)
 	_setup_transport_selection_banner()
 	if macro_world == null:
 		play_pause_button.disabled = true

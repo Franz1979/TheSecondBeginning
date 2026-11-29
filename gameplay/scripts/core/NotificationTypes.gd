@@ -81,4 +81,10 @@ enum NotificationPopupType {
 	THOUGHT_BUILDING_FAR_FROM_WATER,
 	# Specie da addomesticare scoperta (2026-11-12, primo animale vivo in tettoia): stile di default. Aggiunto IN CODA.
 	DOMESTIC_SPECIES_DISCOVERED,
+	# Qualcuno ha visto un edificio in fiamme e grida l'allarme (2026-11-28, BuildingFireService). Stile "alert" giallo.
+	# Aggiunto IN CODA.
+	BUILDING_FIRE,
+	# Esito di un incendio spento (2026-11-28, passo 2b): Integrità e merci perse. Stile di default. Aggiunto IN CODA.
+	# (Il crollo per incendio usa BUILDING_COLLAPSED con il testo notification_building_burned_down.)
+	BUILDING_FIRE_OUTCOME,
 }

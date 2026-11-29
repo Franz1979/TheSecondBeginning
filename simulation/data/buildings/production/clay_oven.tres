@@ -38,3 +38,6 @@ production_max_orders = 3
 toolkit_tool_types = 1
 toolkit_units_per_type = 4
 toolkit_extra_tools = Array[String](["clay_jar"])
+fire_risk_per_year = 0.03
+fire_burn_days = 4.0
+non_flammable = true

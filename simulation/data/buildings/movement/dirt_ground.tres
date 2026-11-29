@@ -20,3 +20,4 @@ visibility_radius = 1
 movement_stamina_multiplier = 0.95
 towing_speed_multiplier = 0.95
 upgrades_to = "pebble_path"
+non_flammable = true

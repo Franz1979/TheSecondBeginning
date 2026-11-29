@@ -2,13 +2,15 @@
 
 [ext_resource type="Script" uid="uid://cqx38hirrk3s1" path="res://human/scripts/core/Idea.gd" id="1_plant_domestication"]
 
+; Prerequisiti (2026-11-28, richiesta utente): anche il Vasellame, come l'orzo selvatico (wild_seeds) che la regala —
+; così l'albero mostra il vincolo vero; prima stava solo sull'Agricoltura.
 [resource]
 script = ExtResource("1_plant_domestication")
 id = "plant_domestication"
 display_name = "idea_plant_domestication"
 summary = "idea_plant_domestication_summary"
 description = "idea_plant_domestication_description"
-prerequisites = Array[String](["plant_lore"])
+prerequisites = Array[String](["plant_lore", "pottery"])
 era = "paleolithic"
 discovery_only = true
 tree_order = 10

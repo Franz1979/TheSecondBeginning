@@ -30,3 +30,4 @@ has_door = false
 visibility_radius = 2
 people_path_weight_scale = 8.0
 closed_to_animals = true
+non_flammable = true

@@ -797,6 +797,9 @@ func set_grass_patch_availability(resource_name: String, availability: Dictionar
 	if resource_name == EGG_RESOURCE_NAME:
 		set_egg_nest_availability(availability)
 		return
+	# Fieno (2026-11-28): c'è su ogni microcella d'erba d'estate, nessun segno a terra (né 2D né 3D, che legge da qui).
+	if TerrainScatteredResourceService.needs_harvest_tool(resource_name):
+		return
 	grass_patch_availability[resource_name] = availability
 	# Granaglie (2026-11-15, richiesta utente): una sola spighetta per lotto, qualunque cereale ci sia (GRAIN_MARKER_KEY).
 	if _is_grain_resource(resource_name):
@@ -1718,6 +1721,16 @@ func _draw_buildings(canvas: CanvasItem) -> void:
 			continue
 		# Guado di pietre (2026-11-04): sempre di traverso al ruscello, qualunque sia la rotazione salvata.
 		if building_type_name == PlaceholderBuildingShapes.STONE_FORD_TYPE:
+			# Sul gradino diagonale (2026-11-28, "ford_span" di GameScene._buildings_for_cell): una fila sola sulle due
+			# microcelle, da un bordo esterno all'altro.
+			var ford_span: PackedVector2Array = entry.get("ford_span", PackedVector2Array())
+			if ford_span.size() == 2:
+				PlaceholderBuildingShapes.draw(
+					canvas, building_type_name, (ford_span[0] + ford_span[1]) * 0.5 * CELL_SIZE, false, 1.0, GameTypes.Direction.SOUTH,
+					StreamMicrocellService.ford_span_angle(ford_span),
+					StreamMicrocellService.ford_span_half_length(ford_span) / PlaceholderBuildingShapes.STONE_FORD_HALF_LENGTH
+				)
+				continue
 			var ford_angle := StreamMicrocellService.ford_angle(_stream_positions, entry.get("position", Vector2i.ZERO))
 			PlaceholderBuildingShapes.draw(canvas, building_type_name, ground, false, 1.0, GameTypes.Direction.SOUTH, ford_angle)
 			continue
@@ -1840,6 +1853,16 @@ func _draw_buildings(canvas: CanvasItem) -> void:
 		if mm != null and (mm as MultiMesh).instance_count > 0:
 			canvas.draw_multimesh(mm, null)
 			_debug_draw_primitive_count += 1
+	# Annerito (2026-11-28, incendio passo 5): chiazze di fuliggine sopra gli edifici bruciati e le macerie del fuoco.
+	for entry in buildings:
+		var scorch := float(entry.get("scorch", 0.0))
+		if scorch > 0.0:
+			_draw_building_scorch(canvas, entry, scorch)
+	# Incendio (2026-11-28, BuildingFireService): fiamme e fumo sopra gli edifici che bruciano, sopra tutto il resto.
+	for entry in buildings:
+		var fire_level := float(entry.get("fire_level", 0.0))
+		if fire_level > 0.0 and entry.get("is_complete", true):
+			_draw_building_fire(canvas, entry, fire_level)
 
 
 # Piantine dei terreni coltivati (2026-11-15, orto delle prove e campi — CultivationService.crop_visual nell'entry
@@ -1992,6 +2015,54 @@ const HOUSE_SMOKE_PUFFS: Array[Vector3] = [Vector3(0.0, -0.6, 0.85), Vector3(0.5
 func _draw_house_smoke(canvas: CanvasItem, ground: Vector2) -> void:
 	for puff in HOUSE_SMOKE_PUFFS:
 		canvas.draw_circle(ground + Vector2(puff.x, puff.y), puff.z, PlaceholderBuildingShapes.SMOKE)
+
+
+# Edificio in fiamme (2026-11-28): fumo scuro che sale e lingue di fuoco sull'ingombro, più alte e più numerose a ogni fase
+# (principio < 30: fumo e due fiammelle; pieno < 70; devastante). Posizioni fisse per edificio (stesso disegno a ogni
+# ridisegno); la cella si ridisegna solo quando il livello passa una decina (BuildingFireService.REDRAW_STEP).
+const FIRE_SMOKE_COLOR := Color(0.25, 0.23, 0.22, 0.7)
+# Fuliggine dell'annerito (2026-11-28, incendio passo 5): alfa pieno a annerito 1.
+const SCORCH_COLOR := Color(0.07, 0.05, 0.04, 0.55)
+const FIRE_OUTER_COLOR := Color(0.92, 0.36, 0.08, 0.95)
+const FIRE_INNER_COLOR := Color(1.0, 0.82, 0.25, 0.95)
+
+
+# Fuliggine: chiazze scure sovrapposte dentro l'ingombro, più numerose e più scure con l'annerito (0..1). Posizioni fisse
+# per edificio (seme dalla posizione), così non tremolano ai ridisegni.
+func _draw_building_scorch(canvas: CanvasItem, entry: Dictionary, scorch: float) -> void:
+	var ground := _building_entry_center(entry)
+	var rect_size: Vector2i = entry.get("size", Vector2i(1, 1))
+	var half := Vector2(rect_size) * CELL_SIZE * 0.5
+	var rng := RandomNumberGenerator.new()
+	rng.seed = hash(entry.get("position", Vector2i.ZERO)) + 7
+	var color := Color(SCORCH_COLOR, SCORCH_COLOR.a * scorch)
+	var count := 3 + roundi(scorch * 5.0) + (rect_size.x * rect_size.y - 1) * 2
+	for i in range(count):
+		var offset := Vector2(rng.randf_range(-half.x, half.x), rng.randf_range(-half.y, half.y)) * 0.7
+		canvas.draw_circle(ground + offset, CELL_SIZE * rng.randf_range(0.18, 0.32) * (0.7 + 0.3 * scorch), color)
+
+
+func _draw_building_fire(canvas: CanvasItem, entry: Dictionary, fire_level: float) -> void:
+	var ground := _building_entry_center(entry)
+	var rect_size: Vector2i = entry.get("size", Vector2i(1, 1))
+	var half := Vector2(rect_size) * CELL_SIZE * 0.5
+	var phase := 0 if fire_level < 30.0 else (1 if fire_level < 70.0 else 2)
+	var flame_count := 2 + phase * 3
+	var flame_height := CELL_SIZE * (0.35 + 0.3 * phase) * (0.6 + 0.4 * fire_level / 100.0)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = hash(entry.get("position", Vector2i.ZERO))
+	# Fumo: sbuffi che salgono piegando, più grandi e più scuri con la fase.
+	for i in range(3 + phase * 2):
+		var rise := float(i + 1) * CELL_SIZE * 0.35
+		var drift := rng.randf_range(-0.15, 0.25) * CELL_SIZE * float(i + 1) * 0.3
+		canvas.draw_circle(ground + Vector2(drift, -half.y * 0.3 - rise), CELL_SIZE * (0.18 + 0.08 * phase + 0.03 * i), FIRE_SMOKE_COLOR)
+	# Fiamme: triangoli sull'ingombro, esterno arancio e interno giallo.
+	for i in range(flame_count):
+		var base := ground + Vector2(rng.randf_range(-half.x, half.x) * 0.8, rng.randf_range(-half.y, half.y) * 0.6)
+		var height := flame_height * rng.randf_range(0.7, 1.2)
+		var width := CELL_SIZE * rng.randf_range(0.12, 0.2) * (1.0 + 0.3 * phase)
+		canvas.draw_colored_polygon(PackedVector2Array([base + Vector2(-width, 0), base + Vector2(width, 0), base + Vector2(0, -height)]), FIRE_OUTER_COLOR)
+		canvas.draw_colored_polygon(PackedVector2Array([base + Vector2(-width * 0.5, 0), base + Vector2(width * 0.5, 0), base + Vector2(0, -height * 0.6)]), FIRE_INNER_COLOR)
 
 
 func _draw_toolmaker_hut_mark(canvas: CanvasItem, ground: Vector2) -> void:

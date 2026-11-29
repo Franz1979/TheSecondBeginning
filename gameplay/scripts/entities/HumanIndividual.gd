@@ -511,6 +511,10 @@ var borrowed_tools: Array = []
 # resolve_idle_individual prende il lavoro dalla lista (o va allo svago), senza ripartire con un'altra "Cerca lavoro".
 # Letto e spento all'inizio di resolve_idle_individual (un bisogno che arriva prima lo fa perdere). Mai salvato.
 var job_seek_arrived: bool = false
+# Stesso lavoro di fila (2026-11-30, richiesta utente — JobBoardService.SAME_KIND_CHAIN_ENABLED): tipo di lista
+# (JobBoardService.priority_kind) dell'ultimo lavoro preso dalla lista, "" = nessuno. Scritto da JobBoardService.take_job,
+# spento dal primo tentativo di catena che non trova niente. Mai salvato: dopo un caricamento si riparte dal cerchio.
+var last_job_kind: String = ""
 # Idea nata da un evento (2026-11-14, InspirationService — chiacchierata, lezione): al prossimo resolve_idle_individual
 # parte un daydream, dopo i bisogni e prima di coda, attrezzi, lista dei lavori e svago. Letto e spento lì come
 # job_seek_arrived (un bisogno che arriva prima la fa perdere). Mai salvato.

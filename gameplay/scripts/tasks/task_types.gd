@@ -164,6 +164,10 @@ enum ActionType {
 	TAKE_ANIMALS,
 	# PUT_HALTER (2026-11-18, Conduci al recinto — PutHalterAction, lead_animal.tres) — IN CODA (55).
 	PUT_HALTER,
+	# BEAT_FLAMES (2026-11-28, incendio passo 2b — BeatFlamesAction, extinguish_fire.tres) — IN CODA (56).
+	BEAT_FLAMES,
+	# FIRE_WATER (2026-11-28, incendio passo 3 — FireWaterAction: attingi/getta, inserita da FirefightingService) — IN CODA (57).
+	FIRE_WATER,
 }
 
 # Categorie di tool richiedibili da un'Action (2026-09-08, richiesta utente — SOLO struttura dati,

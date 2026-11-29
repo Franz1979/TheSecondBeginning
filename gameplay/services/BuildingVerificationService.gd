@@ -193,7 +193,15 @@ static func resolve_placement(
 	var anchor := BuildingFootprint.anchor_from_center(resolved["microcell"], rules, direction)
 	if not BuildingFootprint.fits_in_macrocell(anchor, rect_size):
 		return {}
-	return {"cell": resolved["cell"], "anchor": anchor, "cells": BuildingFootprint.cells(anchor, rect_size)}
+	var placement := {"cell": resolved["cell"], "anchor": anchor, "cells": BuildingFootprint.cells(anchor, rect_size)}
+	# Guado sul gradino diagonale (2026-11-28): sulla Z del ruscello il guado prende anche la microcella compagna, scelta
+	# dal lato del cursore; i criteri del loop di is_position_buildable valgono anche per lei (libera, posto da guado).
+	if rules != null and rules.requires_narrow_stream:
+		var partner := StreamMicrocellService.pick_ford_partner((resolved["cell"] as LiveMacroCell).stream_positions, anchor, resolved["offset"])
+		if partner != Building.NO_FORD_PARTNER:
+			(placement["cells"] as Array[Vector2i]).append(partner)
+			placement["ford_partner"] = partner
+	return placement
 
 
 # Risolve world_position nella cella viva/microcella che lo contiene, o {} se nessuna cella viva
@@ -205,7 +213,9 @@ static func _resolve_cell_and_microcell(live_cells: Dictionary, macro_cell_pixel
 		var local_pos: Vector2 = cell.container.to_local(world_position)
 		if local_pos.x < 0 or local_pos.y < 0 or local_pos.x >= macro_cell_pixels or local_pos.y >= macro_cell_pixels:
 			continue
-		return {"cell": cell, "microcell": Vector2i(int(local_pos.x / cell_size), int(local_pos.y / cell_size))}
+		var microcell := Vector2i(int(local_pos.x / cell_size), int(local_pos.y / cell_size))
+		# "offset" (2026-11-28, guado sul gradino diagonale): mouse rispetto al centro della microcella, in microcelle.
+		return {"cell": cell, "microcell": microcell, "offset": local_pos / float(cell_size) - (Vector2(microcell) + Vector2(0.5, 0.5))}
 	return {}
 
 

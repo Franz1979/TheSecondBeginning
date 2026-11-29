@@ -3,15 +3,16 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://dccrgc8bd3v61"
-path="res://.godot/imported/Bark_Stump.png-13d4a73eba0fa3f7447cf1bd3e4bf261.ctex"
+path.s3tc="res://.godot/imported/Bark_Stump.png-13d4a73eba0fa3f7447cf1bd3e4bf261.s3tc.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc"],
+"vram_texture": true
 }
 
 [deps]
 
 source_file="res://render3d/assets/models/vegetation/dead_cut/textures/Bark_Stump.png"
-dest_files=["res://.godot/imported/Bark_Stump.png-13d4a73eba0fa3f7447cf1bd3e4bf261.ctex"]
+dest_files=["res://.godot/imported/Bark_Stump.png-13d4a73eba0fa3f7447cf1bd3e4bf261.s3tc.ctex"]
 
 [params]
 

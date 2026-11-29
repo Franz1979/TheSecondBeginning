@@ -433,6 +433,10 @@ static func tick_second(ctx: GameContext, now: float, effects: GameEffects) -> v
 	# Fumo degli affumicatoi (2026-10-23): ridisegno solo delle celle il cui affumicatoio ha iniziato o smesso di lavorare.
 	for building in ProductionService.refresh_smoking(ctx.world, ctx.individuals):
 		effects.refresh_building_cell(building)
+	# Incendi negli edifici (2026-11-28): accensione dell'incendio estratto, crescita, danno e crollo.
+	BuildingFireService.tick(ctx, now, effects)
+	# Mercanti allo Spiazzo delle feste (2026-11-29): momento di partenza, poi ripartono.
+	MerchantVisitService.tick(ctx.game_data, ctx.world, now)
 	# Chi aspetta un attrezzo per produrre (2026-10-23): riprova a prenderlo in deposito.
 	for created in ToolFetchService.retry_waiting_fetches(ctx):
 		effects.wire_storage_task(created["task"], created["member"])
@@ -452,6 +456,8 @@ static func tick_day(ctx: GameContext, effects: GameEffects) -> void:
 	BuildingLifecycleService.produce_village_waste(ctx, effects)
 	# Edificio dei pensieri troppo lontano dall'acqua (2026-11-01): avviso una volta per episodio.
 	ThirstService.check_thought_building_water(ctx, effects)
+	# Consigli strategici (2026-11-27): riquadro in alto a sinistra quando una condizione dura da troppo.
+	StrategicHintService.check_daily(ctx, effects)
 	# Gruppi di animali che frequentano il villaggio (2026-10-26): creati appena esiste un villaggio con centro.
 	WildAnimalGroupService.ensure_groups(ctx)
 	# Nascite, morti e partenze del gruppo (2026-10-27).

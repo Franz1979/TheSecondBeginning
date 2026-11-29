@@ -238,6 +238,8 @@ func on_complete(individual: Variant, context: Dictionary) -> void:
 		pouch_space_added += body_space_taken * body_overflow / body_calories_taken
 	individual.food_space_used += pouch_space_added
 	individual.food_calories_held += pouch_calories_added
+	# Misura dei giorni di cibo (2026-11-30, FoodDaysAuditService): calorie mangiate subito e messe nelle provviste.
+	FoodDaysAuditService.note_restock(source_kind == SourceKind.BACKPACK, target_building, body_gain, pouch_calories_added)
 	HumanFoodPouchService.clamp_to_capacity(individual)
 	_log_completion(individual, withdrawn_quantities, space_before, calories_before, body_before, body_gain, pouch_calories_added, happiness_before, health_before)
 	if source_kind == SourceKind.BUILDING:

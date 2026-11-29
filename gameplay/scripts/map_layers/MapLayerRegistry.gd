@@ -33,6 +33,19 @@ const LAYERS: Array[Dictionary] = [
 		"map_overlay": preload("res://gameplay/scripts/map_layers/WorkAreaOverlay.gd"),
 		"minimap_method": "_draw_work_areas_minimap",
 	},
+	# Trappole (2026-11-29, richiesta utente): le trappole della macrocella accese come la Percorribilità, vedi TrapLayerOverlay.
+	{
+		"id": "traps", "name_key": "map_layer_traps", "icon": "🪤", "available": true,
+		"map_overlay": preload("res://gameplay/scripts/map_layers/TrapLayerOverlay.gd"),
+		"minimap_method": "_draw_traps_minimap",
+	},
+	# Copertura acqua (2026-11-29, richiesta utente): fascia senza calo della sete, rive e tettoie delle giare, vedi
+	# WaterCoverageOverlay. Niente minimappa (la fascia esiste solo nelle celle vive).
+	{
+		"id": "water_coverage", "name_key": "map_layer_water_coverage", "icon": "💧", "available": true,
+		"map_overlay": preload("res://gameplay/scripts/map_layers/WaterCoverageOverlay.gd"),
+		"minimap_method": "",
+	},
 	{"id": "territory", "name_key": "map_layer_territory", "icon": "🚩", "available": false, "map_overlay": null, "minimap_method": ""},
 	{"id": "known_zone", "name_key": "map_layer_known_zone", "icon": "👁", "available": false, "map_overlay": null, "minimap_method": ""},
 	{"id": "resources", "name_key": "map_layer_resources", "icon": "🪨", "available": false, "map_overlay": null, "minimap_method": ""},
@@ -154,3 +167,23 @@ static func _draw_walkability_minimap(canvas: Control, cell_px: float, world: Wo
 		var cell := world.get_cell_at(coords.x, coords.y)
 		if cell != null and cell.terrain_base == GameTypes.TerrainBase.WATER:
 			canvas.draw_rect(Rect2(Vector2(coords) * cell_px, Vector2(cell_px, cell_px)), WALKABILITY_MINIMAP_BLOCKED_COLOR)
+
+
+# Trappole sulla minimappa (2026-11-29): le macrocelle visibili con almeno una trappola montata o rotta, nel giallo di
+# TrapLayerOverlay.
+const TRAPS_MINIMAP_ALPHA: float = 0.6
+const _TRAP_LAYER_OVERLAY := preload("res://gameplay/scripts/map_layers/TrapLayerOverlay.gd")
+
+static func _draw_traps_minimap(canvas: Control, cell_px: float, world: World, visible_cells: Dictionary) -> void:
+	var game_data: GameData = GameSettings.active_game_data
+	if game_data == null:
+		return
+	var marked: Dictionary = {}
+	for trap in game_data.placed_traps:
+		marked[trap.macro_coords] = true
+	for broken in game_data.broken_traps:
+		marked[Vector2i(int(broken.get("macro_x", -1)), int(broken.get("macro_y", -1)))] = true
+	var color := Color(_TRAP_LAYER_OVERLAY.EMPTY_COLOR, TRAPS_MINIMAP_ALPHA)
+	for coords in marked:
+		if visible_cells.has(coords):
+			canvas.draw_rect(Rect2(Vector2(coords) * cell_px, Vector2(cell_px, cell_px)), color)

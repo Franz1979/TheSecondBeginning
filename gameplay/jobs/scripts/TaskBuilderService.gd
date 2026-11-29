@@ -12,6 +12,8 @@ const TRANSPORT_TASK_DEFINITION_PATH := "res://gameplay/scripts/tasks/definition
 const CUT_TASK_DEFINITION_PATH := "res://gameplay/scripts/tasks/definitions/cut.tres"
 const QUARRY_TASK_DEFINITION_PATH := "res://gameplay/scripts/tasks/definitions/quarry.tres"
 const DIG_CLAY_TASK_DEFINITION_PATH := "res://gameplay/scripts/tasks/definitions/dig_clay.tres"
+# Falciatura del fieno (2026-11-29): la stessa QuarryAction con la fonte SOURCE_HAY, nome "task_mow_name".
+const MOW_TASK_DEFINITION_PATH := "res://gameplay/scripts/tasks/definitions/mow.tres"
 const FISH_TASK_DEFINITION_PATH := "res://gameplay/scripts/tasks/definitions/fish.tres"
 const REPAIR_TASK_DEFINITION_PATH := "res://gameplay/scripts/tasks/definitions/repair.tres"
 const PRODUCE_TASK_DEFINITION_PATH := "res://gameplay/scripts/tasks/definitions/produce.tres"
@@ -182,9 +184,12 @@ static func build_quarry_task(
 	worker: HumanIndividual, macro_coords: Vector2i, rock_position: Vector2i, work_area_id: int = -1, series: Dictionary = {},
 	source: String = ExtractionSourceService.SOURCE_ROCK
 ) -> Task:
-	var definition := TaskDefinitionCache.get_definition(
-		DIG_CLAY_TASK_DEFINITION_PATH if source == ExtractionSourceService.SOURCE_CLAY else QUARRY_TASK_DEFINITION_PATH
-	)
+	var definition_path := QUARRY_TASK_DEFINITION_PATH
+	if source == ExtractionSourceService.SOURCE_CLAY:
+		definition_path = DIG_CLAY_TASK_DEFINITION_PATH
+	elif source == ExtractionSourceService.SOURCE_HAY:
+		definition_path = MOW_TASK_DEFINITION_PATH
+	var definition := TaskDefinitionCache.get_definition(definition_path)
 	if definition == null:
 		return null
 	var task := TaskFactory.build_task(definition, {

@@ -75,6 +75,9 @@ signal excess_fish_destination_changed(destination: String)
 # (set_inventory_info); i numeri del cassetto sono quelli dell'ultimo inventario, non in tempo reale. Frequenza nelle
 # Regole di stoccaggio (ore tra un inventario e l'altro), esce con inventory_interval_changed.
 signal inventory_interval_changed(hours: int)
+# Regola "Ripetizioni per ordine" (2026-11-29, GameData.stock_order_repeats_max): valore da GameScene
+# (set_order_repeats, prima di _ready), i cambi escono con order_repeats_changed.
+signal order_repeats_changed(repeats: int)
 # Regola "Combustibile negli edifici che lo usano" (2026-10-16, FuelStockService): una casella accesa/spenta
 # (GameData.stock_fuel_rule_enabled) e sotto una riga per tipo di edificio con il suo minimo (− [N] +,
 # GameData.stock_fuel_min_by_type). Stato e righe da GameScene (set_fuel_rule, prima di _ready); i cambi escono con
@@ -137,6 +140,7 @@ const INVENTORY_INTERVAL_OPTIONS: Array[int] = [6, 12, 24, 48, 72, 120]
 var _inventory_label: Label = null
 var _inventory_info: Array = []
 var _inventory_interval: int = 24
+var _order_repeats: int = 5
 # Stretta (2026-10-25, richiesta utente: più spazio al nome): basta per quattro cifre.
 const QUANTITY_COLUMN_WIDTH: float = 32.0
 const LEVEL_BUTTON_WIDTH: float = 16.0
@@ -286,6 +290,11 @@ func set_inventory_info(text: String, tooltip: String) -> void:
 # Frequenza dell'inventario della partita (GameScene, prima di _ready).
 func set_inventory_interval(hours: int) -> void:
 	_inventory_interval = hours
+
+
+# Ripetizioni per ordine della partita (GameScene, prima di _ready).
+func set_order_repeats(repeats: int) -> void:
+	_order_repeats = repeats
 
 
 # Valori della partita (GameScene, prima di aggiungere il pannello al cassetto).
@@ -862,6 +871,35 @@ func _build_inventory_interval_row() -> Control:
 	return row
 
 
+# Regola "Ripetizioni per ordine" (2026-11-29): da 1 a StockRequestService.ORDER_REPEATS_MAX.
+func _build_order_repeats_row() -> Control:
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 6)
+	row.tooltip_text = TooltipText.wrap(tr("warehouse_rule_order_repeats_tooltip"))
+	var label := Label.new()
+	label.text = tr("warehouse_rule_order_repeats")
+	label.tooltip_text = row.tooltip_text
+	label.mouse_filter = Control.MOUSE_FILTER_PASS
+	label.add_theme_font_size_override("font_size", LIST_FONT_SIZE)
+	label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	row.add_child(label)
+	var picker := OptionButton.new()
+	picker.focus_mode = Control.FOCUS_NONE
+	picker.add_theme_font_size_override("font_size", LIST_FONT_SIZE)
+	picker.tooltip_text = row.tooltip_text
+	for repeats in range(1, StockRequestService.ORDER_REPEATS_MAX + 1):
+		picker.add_item(str(repeats), repeats)
+	picker.select(clampi(_order_repeats, 1, StockRequestService.ORDER_REPEATS_MAX) - 1)
+	picker.item_selected.connect(func(index: int) -> void:
+		_order_repeats = picker.get_item_id(index)
+		order_repeats_changed.emit(_order_repeats)
+	)
+	row.add_child(picker)
+	return row
+
+
 func _build_rules_section() -> void:
 	add_child(HSeparator.new())
 	var toggle := Button.new()
@@ -944,6 +982,7 @@ func _build_rules_section() -> void:
 	fish_row.add_child(_excess_fish_button)
 	# Frequenza dell'inventario per prima (2026-10-17, richiesta utente), voci divise da un tratteggio.
 	DashedSeparator.add_item(_rules_box, _build_inventory_interval_row())
+	DashedSeparator.add_item(_rules_box, _build_order_repeats_row())
 	DashedSeparator.add_item(_rules_box, row)
 	DashedSeparator.add_item(_rules_box, fish_row)
 	DashedSeparator.add_item(_rules_box, _build_workstation_food_rule_row())
@@ -1586,8 +1625,13 @@ func _food_ingredient_names(names: Array[String]) -> Array[String]:
 
 
 # Icona della risorsa sul suo colore, come le righe del cassetto dell'Assegnazione (TaskAssignmentPanel._build_entry_icon,
-# ramo "resource"); senza icona disegnata l'emoji o l'iniziale.
+# ramo "resource"); senza icona disegnata l'emoji o l'iniziale. Statica dal 2026-11-29 (riusata dalla finestra del mercato,
+# MarketDialog).
 func _build_resource_chip(resource_name: String) -> Control:
+	return build_resource_chip(resource_name)
+
+
+static func build_resource_chip(resource_name: String) -> Control:
 	var chip := ColorRect.new()
 	chip.color = IconRegistry.get_resource_color(resource_name)
 	chip.custom_minimum_size = Vector2(LIST_ICON_SIDE, LIST_ICON_SIDE)

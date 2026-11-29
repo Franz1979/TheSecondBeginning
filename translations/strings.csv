@@ -74,6 +74,8 @@ map_layer_none,Nessuno
 map_layer_coming_soon,In arrivo
 map_layer_walkability,Percorribilità
 map_layer_work_areas,Aree di lavoro
+map_layer_traps,Trappole
+map_layer_water_coverage,Copertura acqua
 map_layer_territory,Territorio
 map_layer_known_zone,Zona conosciuta
 map_layer_resources,Risorse
@@ -124,6 +126,7 @@ idea_warehouse_management_description,Un membro del gruppo tiene ordine nelle sc
 unlock_kind_idea,Ora puoi ricercare
 unlock_kind_building,Sblocca edifici
 unlock_kind_resource,Sblocca risorse
+unlock_resource_needs_workstation,{resource} (serve: {workstation})
 unlock_kind_tool,Nuove funzioni
 unlock_next_ideas,Idea consigliata
 unlock_tool_work_areas,Aree di raccolta per il cibo
@@ -142,6 +145,7 @@ task_assignment_requeue_tooltip,Toglie il lavoro a chi lo sta facendo e lo rimet
 task_assignment_burial_cannot_cancel,Una sepoltura non si può cancellare.
 task_assignment_pile_cannot_cancel,Un mucchio non si può cancellare.
 task_assignment_pile_no_storage,Nessun magazzino lo accetta
+task_assignment_out_of_season,"Fuori stagione: c'è in {seasons}"
 task_assignment_setting_collect_piles,Ritira i mucchi abbandonati
 task_assignment_setting_collect_piles_tooltip,I mucchi a terra che nessuno sta portando via entrano in coda e vengono portati al magazzino da chi è libero.
 pending_pile,Mucchio · {resources}
@@ -803,6 +807,7 @@ visitor_member_woman,Donna di {age} anni
 visitor_member_boy,Bambino di {age} anni
 visitor_member_girl,Bambina di {age} anni
 random_event_family_arrival_name,Arrivo di una famiglia
+random_event_merchant_visit_name,Visita del mercante
 discovery_popup_title,Scoperta
 options_show_discovery_hints,Mostra spiegazioni delle scoperte
 discovery_first_thought_building_title,Il centro del villaggio
@@ -1058,6 +1063,10 @@ clay_choice_dialog_title,Argilla
 clay_choice_dialog_message,Cosa vuoi fare qui?
 clay_choice_gather,Raccogli
 clay_choice_dig,Estrai argilla
+mow_choice_dialog_title,Erba da fieno
+mow_choice_dialog_message,Cosa vuoi fare qui?
+mow_choice_gather,Raccogli
+mow_choice_mow,Falcia il fieno
 clay_reject_reserved,Questa argilla è già nel lavoro di {name}.
 clay_reject_building,Qui c'è una costruzione: va tolta prima di scavare.
 quarry_choice_dialog_title,Roccia
@@ -1271,6 +1280,7 @@ drawer_order_quarry_row_one,Estrai 1 pietra
 drawer_order_clay_row,Estrai argilla: {count} estrazioni
 drawer_order_clay_row_one,Estrai argilla: 1 estrazione
 drawer_order_clay_started_row,Estrai argilla
+task_assignment_kind_pile,Mucchi
 task_assignment_kind_gather,Raccolta
 drawer_gather_button_tooltip,Raccolta nelle zone di lavoro: la prende in coda un individuo libero
 drawer_gather_no_zone,Nessuna zona di raccolta
@@ -1396,6 +1406,12 @@ pending_stock_dry_no_rack,Nessun essiccatoio
 pending_stock_dry_rack_full,Essiccatoio pieno
 pending_stock_dry_missing,Manca: {resource}
 pending_stock_dry_blocked,Nessun essiccatoio con posto o niente da portare
+pending_stock_feeder_blocked,"Mangiatoia piena, o nessun magazzino con questo cibo"
+pending_stock_bedding_blocked,"Lettiera piena, o nessun magazzino con la paglia"
+pending_stock_manure_blocked,"Niente letame da portare via, o nessun letamaio né Fossa con posto"
+pending_stock_live_product_blocked,"Niente da raccogliere, o nessun magazzino con posto"
+pending_stock_field_seed_blocked,"Capanno pieno, o nessun magazzino con questi semi"
+pending_stock_field_seed_remove_blocked,Nessun magazzino con posto per questi semi
 warehouse_food_days_name,Cibo
 warehouse_food_days_auto_tooltip,"Giorni di autonomia minimi: sotto questo valore il magazzino fa cuocere la carne cruda libera (oltre quella per le lavorazioni) e poi raccogliere qualsiasi cibo nelle zone di lavoro. Il cibo già in lavorazione conta come in arrivo."
 warehouse_meat_level_tooltip,"Carne cruda da tenere in più, oltre a quella che serve per carne cotta, affumicata ed essiccata. Prima si lavora, poi si riempie questa riserva."
@@ -1415,6 +1431,8 @@ warehouse_inventory_never,Nessun inventario ancora fatto.
 warehouse_inventory_interval_hint,La frequenza si cambia in Regole di stoccaggio.
 warehouse_rule_inventory_interval,Frequenza dell'inventario
 warehouse_rule_inventory_interval_tooltip,"Ogni quanto si fa l'inventario del magazzino: più spesso occupa più persone ma gli ordini partono prima."
+warehouse_rule_order_repeats,Ripetizioni per ordine (al massimo)
+warehouse_rule_order_repeats_tooltip,"Quante volte di fila la stessa persona ripete un ordine del magazzino prima di lasciarlo. Vale per gli ordini di raccolta (viaggi, compreso il cibo per i giorni di autonomia), taglio (piante), estrazione (pietre) e falciatura. Meno ripetizioni: il lavoro si divide in più ordini, più persone lavorano insieme e le scorte arrivano prima, ma la lista ha più ordini. Chi finisce un ordine ne prende subito un altro uguale, se c'è. Caccia e pesca non cambiano: seguono la carne e il pesce richiesti. Vale dal prossimo inventario."
 warehouse_inventory_every_hours,ogni {hours} h
 warehouse_inventory_every_days,ogni {days} g
 warehouse_inventory_late,Inventario da fare · in ritardo di {time}
@@ -1728,7 +1746,7 @@ idea_role_assignment,Assegnazione dei ruoli
 idea_role_assignment_summary,Ognuno ha un compito fisso nel villaggio.
 idea_role_assignment_description,"Il capo affida a ciascuno il suo ruolo: chi coordina il lavoro, chi custodisce le scorte."
 idea_animal_domestication,Addomesticazione degli animali
-idea_animal_domestication_summary,"Permette di iniziare ad addomesticare le specie animali incontrate: tettoia delle gabbie e cesto a caduta per i piccoli animali."
+idea_animal_domestication_summary,"Permette di iniziare ad addomesticare le specie animali incontrate, tenendo i piccoli animali nella tettoia delle gabbie. Quando avrai la capanna del trappoliere, col cesto a caduta potrai catturarli vivi."
 idea_animal_domestication_description,"Il villaggio impara che anche altri animali, non solo il lupo, possono abituarsi all'uomo. Ogni specie va prima trovata nel mondo, poi avvicinata con pazienza: ci vorranno generazioni."
 idea_plant_domestication,Addomesticazione delle piante
 idea_plant_domestication_summary,Permette di iniziare ad addomesticare le specie vegetali incontrate.
@@ -1824,6 +1842,7 @@ task_flee_name,Fuga dal pericolo
 task_flee_step_run,Corre al riparo
 task_flee_step_wait,Aspetta al riparo
 danger_predator,Predatore
+danger_fire,Fuoco
 wound_bite,morso
 illness_wound_infection,infezione
 notification_wild_animal_driven_off,"{species}: scacciati da {names}"
@@ -2224,6 +2243,7 @@ carried_resource_tooltip_flax_seeds,Semi di lino
 carried_resource_tooltip_flax_fiber,Fibra di lino
 carried_resource_tooltip_flax_thread,Filo di lino
 domestic_plant_flax,Lino
+domestic_plant_meadow,Prato da fieno
 wild_plant_flax,Lino selvatico
 discovery_first_wild_flax_title,Lino selvatico
 discovery_first_wild_flax_p1,"Tra l'erba d'estate qualcuno nota steli sottili coi fiorellini azzurri: dentro hanno le fibre lunghe di cui parla la Filatura. È lino selvatico, e se ne raccolgono i semi piatti e lucidi."
@@ -2423,3 +2443,62 @@ domestic_animals_live_product_collect_tooltip,"Percentuale della capienza oltre 
 drawer_order_live_product_row,"{building}: raccolta, porta via {quantity} {resource}"
 pending_stock_live_product,"Prodotti degli animali da raccogliere"
 pending_stock_live_product_missing,"Nessun magazzino con posto per i prodotti di: {buildings}"
+advice_header,Consiglio
+advice_close,Chiudi
+options_show_strategic_hints,Mostra i consigli strategici
+advice_no_time_to_think_title,Nessuno ha tempo per pensare
+advice_no_time_to_think_p1,"Da {days} giorni nessuno porta un pensiero al Cerchio dei pensieri. La tua gente è tutta presa dal lavoro per sopravvivere, e senza momenti liberi le idee non nascono: il villaggio smette di progredire."
+advice_no_time_to_think_tip_lesson,"Ordina una lezione al Ceppo dell'insegnamento: l'insegnante ha buone probabilità di avere un'idea, e costa solo mezza giornata a un anziano e a qualche bambino."
+advice_no_time_to_think_tip_build_stump,Costruisci un Ceppo dell'insegnamento: con le lezioni gli insegnanti hanno buone probabilità di avere un'idea.
+advice_no_time_to_think_tip_breath,"Lascia un po' di respiro: con meno ordini aperti la gente ha tempo per lo svago, e dalle chiacchierate e dai momenti di quiete nascono le idee."
+advice_no_time_to_think_tip_elders,Rispetta gli anziani: pensano più dei giovani e sono i migliori insegnanti.
+random_event_building_fire_name,Incendio in un edificio
+rubble_origin_fire,Incendio di {building}
+notification_building_fire,"Al fuoco! {name} vede le fiamme: {building} brucia"
+notification_building_fire_spread,"Il fuoco passa da {source} a {building}!"
+notification_animals_fled_fire,"Fuoco a {building}: {count} {species} scappano e tornano selvatici."
+task_extinguish_fire_name,Spegni il fuoco
+task_extinguish_fire_step_run,Corre al fuoco
+task_extinguish_fire_step_beat,Batte le fiamme con terra e rami
+task_extinguish_fire_step_fetch,Corre a prendere l'acqua
+task_extinguish_fire_step_draw,Attinge l'acqua
+task_extinguish_fire_step_back,Riporta l'acqua al fuoco
+task_extinguish_fire_step_throw,Getta l'acqua sul fuoco
+notification_building_fire_out,"Fuoco spento: {building}, Integrità {durability}%, perso il {lost}% di ciò che c'era dentro"
+notification_building_fire_injured,", {injured} ustionati"
+notification_building_burned_down,Bruciato fino al crollo: {building}
+task_mow_name,Falciatura
+task_mow_step,Falciando il fieno
+task_activity_mow,falciare il fieno
+mow_reject_reserved,Questa erba è già nel lavoro di {name}.
+work_area_job_mow,Falciatura
+unlock_job_mow,Falciatura nelle zone
+work_area_mow_no_target,Nessuna erba da falciare nella zona (già falciata o fuori estate)
+series_stop_no_hay,nessuna erba da falciare nella zona
+mow_series_stopped,"{name}: falciatura interrotta a {done}/{total}: {reason}"
+mow_order_dialog_count,Microcelle da falciare
+drawer_mow_button,Falcia
+drawer_mow_button_tooltip,"Falciatura del fieno nelle zone di lavoro: la prende in coda un individuo libero con il falcetto; il fieno va al pagliaio"
+drawer_mow_no_zone,Nessuna zona di falciatura
+drawer_mow_title,Falcia
+drawer_order_mow_row,Falcia {count} microcelle
+drawer_order_mow_row_one,Falcia 1 microcella
+drawer_mow_nobody_has_sickle,Nessuno ha il falcetto
+task_assignment_kind_mow,Falciatura
+drawer_order_mow_started_row,Falcia il fieno
+drawer_mow_locked,Serve l'idea Allevamento
+drawer_mow_no_haystack,Nessun pagliaio finito dove portare il fieno
+market_dialog_title,Mercato
+market_dialog_caravan,Mercanti: {merchants}   Schiavi: {slaves}
+market_dialog_days_left,Ripartono tra {days} giorni
+market_dialog_no_goods,Le merci arriveranno presto.
+market_column_merchant,Mercante
+market_column_village,Villaggio
+market_trade,Commercia
+market_check_later,Verifica più tardi
+market_let_them_go,Lasciali andare
+market_offer_tooltip,Quantità offerta ai mercanti
+market_value_offered,Valore offerto: {value}
+market_value_asked,Valore richiesto: {value}
+market_trade_unbalanced_tooltip,Offerta non ancora bilanciata con le merci scelte
+market_village_empty,Nessuna risorsa nei magazzini

@@ -370,6 +370,11 @@ static func store(building: Building, resource_name: String, quantity: int, deca
 	# Media pesata sui soli pezzi nuovi già presenti (2026-10-11): le istanze usate hanno ciascuna il proprio
 	# deperimento (ToolInstance.merged_lot_decay); senza istanze è la media sulla quantità di sempre.
 	var new_decay_fraction: float = ToolInstance.merged_lot_decay(existing_entry, deposit_amount, decay_fraction)
+	# Lotti (2026-11-28, StoredLotService): la consegna è un lotto suo, non si mescola con quelli già dentro.
+	var lots: Array = []
+	if StoredLotService.uses_lots(resource_name):
+		lots = StoredLotService.get_lots(existing_entry)
+		StoredLotService.add(lots, deposit_amount, decay_fraction)
 
 	# Avanzamento automatico (2026-11-08, richiesta utente — per slot): i pezzi nuovi riempiono l'ultimo slot, con la media
 	# solo lì, e quello che avanza apre uno slot nuovo da zero. Per ogni altra risorsa la chiave resta assente.
@@ -379,7 +384,7 @@ static func store(building: Building, resource_name: String, quantity: int, deca
 		_add_auto_units(auto_slots, deposit_amount, _units_per_slot_of(building, resource_name), 0.0)
 
 	# Pezzi NUOVI: si sommano a quantity, le eventuali istanze usate già presenti restano (attrezzi).
-	_write_entry(building, resource_name, new_quantity, new_decay_fraction, ToolInstance.get_used_instances(existing_entry), auto_slots)
+	_write_entry(building, resource_name, new_quantity, new_decay_fraction, ToolInstance.get_used_instances(existing_entry), auto_slots, lots)
 	if not auto_slots.is_empty() and DebugLogging.ENABLED and DebugLogging.SHOW_AUTO_PROGRESS_LOGS:
 		print("[DRYING] %s #%d: +%d %s (totale %d), slot: %s." % [
 			building.building_type_name, building.id, deposit_amount, resource_name, new_quantity, str(auto_slots)
@@ -539,7 +544,8 @@ static func withdraw_tool_units(building: Building, resource_name: String, quant
 # rimossa; "used_instances" scritta solo se non vuota, così una voce senza istanze resta nel formato di sempre.
 # `auto_slots` (2026-11-08, essiccazione per slot): gli slot in avanzamento automatico (ProductionService.AUTO_SLOTS_KEY),
 # scritti solo se non vuoti; vuoto = chiave assente, il formato di sempre.
-static func _write_entry(building: Building, resource_name: String, quantity: int, decay_fraction: float, used_instances: Array, auto_slots: Array = []) -> void:
+# `lots` (2026-11-28, StoredLotService): i lotti della voce; se non vuoti decay_fraction diventa quello del più vecchio.
+static func _write_entry(building: Building, resource_name: String, quantity: int, decay_fraction: float, used_instances: Array, auto_slots: Array = [], lots: Array = []) -> void:
 	if quantity <= 0:
 		building.stored_resources.erase(resource_name)
 		return
@@ -547,6 +553,9 @@ static func _write_entry(building: Building, resource_name: String, quantity: in
 	ToolInstance.set_used_instances(entry, used_instances)
 	if not auto_slots.is_empty():
 		entry[ProductionService.AUTO_SLOTS_KEY] = auto_slots
+	if not lots.is_empty():
+		entry[StoredLotService.LOTS_KEY] = lots
+		entry["decay_fraction"] = StoredLotService.oldest_decay(lots)
 	building.stored_resources[resource_name] = entry
 
 
@@ -575,10 +584,19 @@ static func transform_entry(building: Building, input_name: String, input_left: 
 		+ _slots_for_quantity(product_current + product_quantity, product_units_per_slot)
 	if slots_after > get_slot_count(building):
 		return false
-	_write_entry(building, input_name, maxi(input_left, 0), float(input_entry.get("decay_fraction", 0.0)), [], input_slots)
+	var input_lots: Array = []
+	if StoredLotService.uses_lots(input_name):
+		input_lots = StoredLotService.get_lots(input_entry)
+		StoredLotService.take_oldest(input_lots, StoredLotService.total(input_lots) - maxi(input_left, 0))
+	_write_entry(building, input_name, maxi(input_left, 0), float(input_entry.get("decay_fraction", 0.0)), [], input_slots, input_lots)
 	var product_total: int = product_current + product_quantity
 	var product_decay: float = float(product_current) * float(product_entry.get("decay_fraction", 0.0)) / float(product_total)
-	_write_entry(building, product_name, product_total, product_decay, ToolInstance.get_used_instances(product_entry))
+	# Il prodotto appena nato è un lotto fresco suo (2026-11-28, StoredLotService).
+	var product_lots: Array = []
+	if StoredLotService.uses_lots(product_name):
+		product_lots = StoredLotService.get_lots(product_entry)
+		StoredLotService.add(product_lots, product_quantity, 0.0)
+	_write_entry(building, product_name, product_total, product_decay, ToolInstance.get_used_instances(product_entry), [], product_lots)
 	return true
 
 
@@ -918,7 +936,12 @@ static func withdraw_stored(building: Building, resource_name: String, quantity_
 	if ProductionService.is_auto_progress_input(building, resource_name):
 		auto_slots = get_auto_slots(building, resource_name)
 		_remove_auto_units(auto_slots, withdrawn)
-	_write_entry(building, resource_name, current_quantity - withdrawn, float(existing_entry.get("decay_fraction", 0.0)), [], auto_slots)
+	# Lotti (2026-11-28): si preleva prima dal più vecchio.
+	var lots: Array = []
+	if StoredLotService.uses_lots(resource_name):
+		lots = StoredLotService.get_lots(existing_entry)
+		StoredLotService.take_oldest(lots, withdrawn)
+	_write_entry(building, resource_name, current_quantity - withdrawn, float(existing_entry.get("decay_fraction", 0.0)), [], auto_slots, lots)
 	# Usura dei contenitori (2026-11-13, vasi da semi): un uso per misura uscita.
 	StorageContainerService.wear(building, resource_name, withdrawn)
 	return withdrawn

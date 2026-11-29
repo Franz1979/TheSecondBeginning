@@ -17,6 +17,9 @@ var states := PackedByteArray()
 var seeds := PackedInt32Array()
 # 1 = col suo anello di pietre (focolare); 0 = senza, perché le pietre le ha già il modello dell'edificio (affumicatoio).
 var with_stones := PackedByteArray()
+# Grandezza del fuoco (1 = focolare normale; più piccolo dove le pietre del modello stanno più strette, BuildingModels3D.
+# MODEL_HEARTH_SCALES).
+var scales := PackedFloat32Array()
 
 
 func size() -> int:

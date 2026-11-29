@@ -38,9 +38,6 @@ var _last_fps: int = -1
 @onready var random_event_apply_button: Button = $MarginContainer/HBoxContainer/ContentGroup/RandomEventApplyButton
 # Mandrietta di prede grosse (2026-11-10, al posto di 🐺 e 🐕+100): action_pressed &"spawn_herd".
 @onready var herd_button: Button = $MarginContainer/HBoxContainer/ContentGroup/HerdButton
-# Sete (2026-10-31, richiesta utente): in fondo a destra, tra i controlli da togliere — accende/spegne
-# GameData.thirst_enabled (action_pressed &"toggle_thirst"; lo stato lo rimette GameScene con set_thirst_enabled).
-@onready var thirst_button: Button = $MarginContainer/HBoxContainer/ContentGroup/ThirstButton
 # Scheda «Caccia grossi animali» (2026-11-15, richiesta utente): primo bottone a sinistra, action_pressed &"hunt_trap_stats".
 @onready var hunt_stats_button: Button = $MarginContainer/HBoxContainer/ContentGroup/HuntStatsButton
 
@@ -85,8 +82,6 @@ func _ready() -> void:
 	random_event_apply_button.pressed.connect(_on_random_event_apply_pressed)
 	herd_button.tooltip_text = TooltipText.wrap("Fa apparire una mandrietta di prede grosse nella cella centrale")
 	herd_button.pressed.connect(func() -> void: action_pressed.emit(&"spawn_herd"))
-	thirst_button.tooltip_text = TooltipText.wrap(tr("toggle_thirst_tooltip") + ": " + tr("toggle_thirst_description"))
-	thirst_button.pressed.connect(func() -> void: action_pressed.emit(&"toggle_thirst"))
 	hunt_stats_button.tooltip_text = TooltipText.wrap("Caccia grossi animali: tentativi e prede uccise per specie, trappole in gioco e catture per specie (totale e per anno)")
 	hunt_stats_button.pressed.connect(func() -> void: action_pressed.emit(&"hunt_trap_stats"))
 	_apply_state()
@@ -145,11 +140,6 @@ func set_slot_toggled(index: int, is_active: bool) -> void:
 
 # Spostato qui da GameInfoPanel.set_coords (richiesta utente, 2026-09-01) — stesso formato
 # testuale di prima ("Coords: x, y"), GameScene chiama questo invece di quello.
-func set_thirst_enabled(enabled: bool) -> void:
-	thirst_button.set_pressed_no_signal(enabled)
-	thirst_button.modulate = Color.WHITE if enabled else Color(1.0, 1.0, 1.0, 0.45)
-
-
 func set_coords(x: int, y: int) -> void:
 	coords_label.text = "Coords: " + str(x) + ", " + str(y)
 

@@ -3,15 +3,16 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://fx11utvhcwv3"
-path="res://.godot/imported/Leaves_NormalTree_C.png-1dc36d2b20c73eddc489ff498dc756ad.ctex"
+path.s3tc="res://.godot/imported/Leaves_NormalTree_C.png-1dc36d2b20c73eddc489ff498dc756ad.s3tc.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc"],
+"vram_texture": true
 }
 
 [deps]
 
 source_file="res://render3d/assets/models/vegetation/common_trees/textures/Leaves_NormalTree_C.png"
-dest_files=["res://.godot/imported/Leaves_NormalTree_C.png-1dc36d2b20c73eddc489ff498dc756ad.ctex"]
+dest_files=["res://.godot/imported/Leaves_NormalTree_C.png-1dc36d2b20c73eddc489ff498dc756ad.s3tc.ctex"]
 
 [params]
 

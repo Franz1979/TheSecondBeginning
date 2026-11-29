@@ -3,15 +3,16 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://cqg1nwdjx7pot"
-path="res://.godot/imported/Bark_DeadTree.png-904148b610d6644b481f68d59da3a53f.ctex"
+path.s3tc="res://.godot/imported/Bark_DeadTree.png-904148b610d6644b481f68d59da3a53f.s3tc.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc"],
+"vram_texture": true
 }
 
 [deps]
 
 source_file="res://render3d/assets/models/vegetation/dead_cut/textures/Bark_DeadTree.png"
-dest_files=["res://.godot/imported/Bark_DeadTree.png-904148b610d6644b481f68d59da3a53f.ctex"]
+dest_files=["res://.godot/imported/Bark_DeadTree.png-904148b610d6644b481f68d59da3a53f.s3tc.ctex"]
 
 [params]
 

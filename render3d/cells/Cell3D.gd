@@ -9,6 +9,7 @@ const WATER_LAKE := 1
 const WATER_RIVER := 2
 # Coperta nera sopra la nebbia nera piena (fog_cover.gdshader): nasconde il terreno lì sotto, che non si paga più.
 const FOG_COVER_SHADER := preload("res://render3d/objects/terrain/fog_cover.gdshader")
+const PATH_STRIP := preload("res://render3d/objects/buildings/PathStrip3D.gd")
 
 var coords: Vector2i
 var _grid: MeshInstance3D
@@ -92,15 +93,20 @@ func refresh_stones(snapshot: StoneSnapshot3D, signature: Array, materials: Mate
 
 
 func refresh_sticks(snapshot: SticksSnapshot3D, signature: Array, materials: Materials3D) -> void:
-	_set_layer(&"sticks", Sticks3D.build(snapshot, _base_global(), materials.vertex_color), signature)
+	_set_layer(&"sticks", Sticks3D.build(snapshot, _base_global(), materials.vertex_color_linear), signature)
 
 
 func refresh_ground_fruit(snapshot: GroundFruitSnapshot3D, signature: Array, materials: Materials3D) -> void:
-	_set_layer(&"ground_fruit", GroundFruit3D.build(snapshot, _base_global(), materials.vertex_color), signature)
+	_set_layer(&"ground_fruit", GroundFruit3D.build(snapshot, _base_global(), materials.vertex_color_linear), signature)
 
 
 func refresh_ground_plants(snapshot: GroundPatchSnapshot3D, signature: Array) -> void:
 	_set_layer(&"ground_plants", GroundPlants3D.build(snapshot, _base_global()), signature)
+
+
+# Piantine coltivate di campi e orti (2026-11-28, CropPlants3D).
+func refresh_crops(items: Array, signature: Array) -> void:
+	_set_layer(&"crops", CropPlants3D.build(items, _base_global()), signature)
 
 
 func refresh_grass(snapshot: GrassSnapshot3D, signature: Array) -> void:
@@ -130,6 +136,11 @@ func set_fog(texture: Texture2D) -> void:
 
 
 # Microcelle d'argilla della cella (le stesse del 2D).
+# Maschera del ruscello della cella (StreamMask3D), null se non ce n'è: per il guado della sagoma di piazzamento.
+func stream_mask() -> Image:
+	return _stream_mask
+
+
 func clay_positions() -> Dictionary:
 	return _source.clay_positions
 
@@ -163,7 +174,7 @@ func refresh_trees(snapshot: TreeSnapshot3D, signature: Array, materials: Materi
 
 
 func refresh_shrubs(snapshot: ShrubSnapshot3D, signature: Array, materials: Materials3D) -> void:
-	_set_layer(&"shrubs", Shrubs3D.build(snapshot, _base_global(), materials.vertex_color), signature)
+	_set_layer(&"shrubs", Shrubs3D.build(snapshot, _base_global(), materials.vertex_color, _layers.get(&"shrubs")), signature)
 
 
 # Cespugli che possono avere le bacche, come costruiti dall'ultimo refresh_shrubs: [individui, jitter] (vuoti se nessuno).
@@ -184,13 +195,23 @@ func refresh_hearths(snapshot: HearthSnapshot3D, signature: Array, materials: Ma
 	_set_layer(&"hearths", Hearth3D.build(snapshot, _base_global(), materials.vertex_color), signature)
 
 
+# Edifici in fiamme (2026-11-28): fiamme, fumo e luce sopra il modello, più grandi a ogni fase.
+func refresh_building_fires(snapshot: BuildingFireSnapshot3D, signature: Array) -> void:
+	_set_layer(&"building_fires", BuildingFire3D.build(snapshot, _base_global()), signature)
+
+
 func refresh_deposit_sites(snapshot: BuildingPlacesSnapshot3D, signature: Array, materials: Materials3D) -> void:
 	_set_layer(&"deposit_sites", DepositSite3D.build(snapshot, _base_global(), materials.vertex_color), signature)
 
 
+# Trappole montate sul territorio (2026-11-27), armate e rotte, come il 2D.
+func refresh_traps(snapshot: TrapsSnapshot3D, signature: Array, materials: Materials3D) -> void:
+	_set_layer(&"traps", Traps3D.build(snapshot, _base_global(), materials.vertex_color_linear, _stream_mask), signature)
+
+
 # Mucchietti delle scorte nei magazzini (segnaposto colorato per risorsa).
 func refresh_storage_piles(snapshot: StoragePilesSnapshot3D, signature: Array, materials: Materials3D) -> void:
-	_set_layer(&"storage_piles", Piles3D.build(snapshot, _base_global(), materials.vertex_color), signature)
+	_set_layer(&"storage_piles", Piles3D.build(snapshot, _base_global(), materials.vertex_color_linear), signature)
 
 
 func refresh_pebble_circles(snapshot: BuildingPlacesSnapshot3D, signature: Array, materials: Materials3D) -> void:
@@ -199,6 +220,19 @@ func refresh_pebble_circles(snapshot: BuildingPlacesSnapshot3D, signature: Array
 
 func refresh_work_areas(snapshot: WorkAreasSnapshot3D, signature: Array) -> void:
 	_set_layer(&"work_areas", WorkAreas3D.build(snapshot, _base_global()), signature)
+
+
+func refresh_walkability(runs: Array[Rect2i], signature: Array) -> void:
+	_set_layer(&"walkability", Walkability3D.build(runs, _base_global()), signature)
+
+
+# Layer 🪤 Trappole e 💧 Copertura acqua (2026-11-29): i rettangoli colorati dell'overlay 2D acceso, sul terreno.
+func refresh_map_layer_rects(rects: Array[Rect2i], colors: PackedColorArray, signature: Array) -> void:
+	_set_layer(&"map_layer_rects", Walkability3D.build_colored(rects, colors, _base_global()), signature)
+
+
+func refresh_influence(snapshot: InfluenceSnapshot3D, signature: Array) -> void:
+	_set_layer(&"influence", Influence3D.build(snapshot, _base_global()), signature)
 
 
 # Scritte delle zone di questa cella con le icone dei lavori da mettere sotto (WorkAreaIcons3D).
@@ -229,7 +263,14 @@ func refresh_building_models(snapshot: BuildingModelsSnapshot3D, signature: Arra
 func refresh_dirt_ground(snapshot: DirtGroundSnapshot3D, signature: Array) -> void:
 	_layer_signatures[&"dirt_ground"] = signature
 	TerrainMaterial3D.set_beaten(_terrain_material, DirtGround3D.build_image(snapshot))
+	TerrainMaterial3D.set_path_strip(_terrain_material, PATH_STRIP.build_image(snapshot))
 	TerrainWeightsBaker3D.request(self)
+
+
+# Erba calpestata dei pascoli: maschera del materiale del terreno come la terra battuta, ma solo tinta (niente pesi cotti).
+func refresh_trampled_grass(image: Image, signature: Array) -> void:
+	_layer_signatures[&"trampled_grass"] = signature
+	TerrainMaterial3D.set_trampled(_terrain_material, image)
 
 
 # Sostituisce il nodo del livello (null = livello vuoto) e ne ricorda l'impronta.

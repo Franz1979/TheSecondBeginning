@@ -297,6 +297,10 @@ static func _get_ineligibility_reason(rules: RandomEventRules, context: RandomEv
 		return "nessun contesto"
 	if rules.requires_village_center and VisitorService.find_village_center(context.world) == null:
 		return "manca il centro del villaggio"
+	if rules.required_building_type != "" and VisitorService.find_complete_building(
+		context.world, rules.required_building_type, VisitorService.find_village_center(context.world)
+	) == null:
+		return "manca l'edificio '%s'" % rules.required_building_type
 	if context.game_data.year < rules.min_year:
 		return "anno < %d" % rules.min_year
 	if rules.min_population > 0 and context.human_individuals.size() < rules.min_population:

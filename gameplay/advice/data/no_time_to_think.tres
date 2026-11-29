@@ -1,0 +1,14 @@
+[gd_resource type="Resource" script_class="StrategicHintRules" format=3]
+
+[ext_resource type="Script" path="res://gameplay/advice/scripts/StrategicHintRules.gd" id="1_hint"]
+
+[resource]
+script = ExtResource("1_hint")
+id = "no_time_to_think"
+title_key = "advice_no_time_to_think_title"
+paragraph_keys = Array[String](["advice_no_time_to_think_p1"])
+tip_keys = Array[String](["advice_no_time_to_think_tip_lesson", "advice_no_time_to_think_tip_breath", "advice_no_time_to_think_tip_elders"])
+trigger_days = 60
+repeat_days = 60
+min_population = 8
+visible_seconds = 25.0

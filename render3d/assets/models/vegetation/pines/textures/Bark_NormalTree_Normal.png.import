@@ -3,15 +3,16 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://belffksk3fbdw"
-path="res://.godot/imported/Bark_NormalTree_Normal.png-456c4548f781c1a3a6685b70f3e51da0.ctex"
+path.s3tc="res://.godot/imported/Bark_NormalTree_Normal.png-456c4548f781c1a3a6685b70f3e51da0.s3tc.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc"],
+"vram_texture": true
 }
 
 [deps]
 
 source_file="res://render3d/assets/models/vegetation/pines/textures/Bark_NormalTree_Normal.png"
-dest_files=["res://.godot/imported/Bark_NormalTree_Normal.png-456c4548f781c1a3a6685b70f3e51da0.ctex"]
+dest_files=["res://.godot/imported/Bark_NormalTree_Normal.png-456c4548f781c1a3a6685b70f3e51da0.s3tc.ctex"]
 
 [params]
 

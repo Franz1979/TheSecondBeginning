@@ -13,6 +13,7 @@ category = 11
 required_idea_id = "advanced_traps"
 min_construction_days = 8
 required_labor = 10000
+construction_stage_thresholds = Array[float]([0.0, 0.4])
 max_builders = 4
 lifespan_years = 30
 max_durability = 100

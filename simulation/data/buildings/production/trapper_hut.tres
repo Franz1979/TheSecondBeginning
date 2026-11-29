@@ -7,6 +7,7 @@ script = ExtResource("1_trapper_hut")
 building_name = "building_trapper_hut"
 category = 4
 required_idea_id = "advanced_paleolithic_constructions"
+construction_stage_thresholds = Array[float]([0.0, 0.4])
 min_construction_days = 3
 required_labor = 2200
 lifespan_years = 30

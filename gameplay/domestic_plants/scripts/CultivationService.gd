@@ -81,6 +81,11 @@ static func selectable_species(game_data: GameData, building: Building = null) -
 	var domestic_only := is_domestic_only(building)
 	for species in DomesticPlantCalculator.list_species():
 		var rules := DomesticPlantCalculator.get_rules(species)
+		# Prato (2026-11-29): solo nel campo, con la sua risorsa sbloccata (il fieno, Allevamento).
+		if is_perennial(rules):
+			if domestic_only and not TerrainScatteredResourceService.is_resource_locked(rules.domestic_resource_name):
+				result.append(species)
+			continue
 		if not TrialGardenService.can_sow(rules):
 			continue
 		if domestic_only:
@@ -97,8 +102,13 @@ static func selectable_species(game_data: GameData, building: Building = null) -
 static func can_change_species(building: Building) -> bool:
 	if not is_cultivated(building):
 		return false
+	# Dal prato (2026-11-29) si cambia quando nessuno sta mietendo: l'erba si lascia, i lotti tornano vuoti (set_species).
+	var from_perennial := is_perennial(DomesticPlantCalculator.get_rules(building.crop_species))
 	for lot in lots(building):
-		if lot.phase != Phase.EMPTY or lot.seeds > 0:
+		if from_perennial:
+			if lot.labor > 0.0:
+				return false
+		elif lot.phase != Phase.EMPTY or lot.seeds > 0:
 			return false
 	return true
 
@@ -178,7 +188,21 @@ static func set_species(building: Building, species: String) -> bool:
 	if not can_change_species(building) or building.crop_species == species:
 		return false
 	building.crop_species = species
+	# Prato (2026-11-29): entrando l'erba c'è subito (germogliato, matura alla prossima stagione di raccolto); uscendo
+	# i lotti tornano vuoti per la semina.
+	var to_perennial := is_perennial(DomesticPlantCalculator.get_rules(species))
+	for lot in lots(building):
+		_clear(building, lot)
+		lot.labor = 0.0
+		lot.perennial_done = false
+		if to_perennial:
+			lot.phase = Phase.SPROUTED
 	return true
+
+
+# true se la specie non si semina (il prato, DomesticPlantRules.perennial).
+static func is_perennial(rules: DomesticPlantRules) -> bool:
+	return rules != null and rules.perennial and rules.perennial_yield_per_lot > 0 and rules.harvest_season >= 0
 
 
 # Nome della specie: domestico se addomesticata, altrimenti selvatico.
@@ -195,7 +219,7 @@ static func species_display_name(_game_data: GameData, species: String, building
 # Risorsa che si semina sul terreno: il campo il domestico, l'orto quella che si raccoglie in natura.
 static func seed_resource(building: Building) -> String:
 	var rules := DomesticPlantCalculator.get_rules(building.crop_species) if building != null else null
-	if rules == null:
+	if rules == null or is_perennial(rules):
 		return ""
 	if is_domestic_only(building):
 		return rules.domestic_resource_name
@@ -243,6 +267,9 @@ static func needs_reaping(game_data: GameData, building: Building, lot: CropLot)
 static func finish_reaping(game_data: GameData, world: World, building: Building, lot: CropLot, fraction: float) -> Dictionary:
 	var species := building.crop_species
 	var rules := DomesticPlantCalculator.get_rules(species)
+	if is_perennial(rules):
+		_finish_perennial_reaping(game_data, building, lot, rules, fraction)
+		return {}
 	var reaped := clampi(int(floor(float(lot.mature) * clampf(fraction, 0.0, 1.0))), 0, lot.mature)
 	var rotten := lot.mature - reaped
 	FieldFertilityService.on_reaped(building, species, clampf(fraction, 0.0, 1.0))
@@ -264,6 +291,22 @@ static func finish_reaping(game_data: GameData, world: World, building: Building
 	lot.labor = 0.0
 	var points := TrialGardenService.mature_points(rules, reaped) + TrialGardenService.rotten_points(rules, rotten)
 	return _points_of(building, {species: points} if points != 0 else {})
+
+
+# Mietitura del prato (2026-11-29): `fraction` del raccolto (unità, non piante) in un mucchio sul lotto, che torna
+# germogliato; nessun punto, nessun cambio di fertilità (il prato non consuma il terreno).
+static func _finish_perennial_reaping(game_data: GameData, building: Building, lot: CropLot, rules: DomesticPlantRules, fraction: float) -> void:
+	var units := clampi(int(floor(float(lot.mature) * clampf(fraction, 0.0, 1.0))), 0, lot.mature)
+	if units > 0 and rules.domestic_resource_name != "":
+		GroundPileService.drop_at(game_data, Vector2i(building.macro_x, building.macro_y), lot.microcell,
+			{rules.domestic_resource_name: {"quantity": units, "decay_fraction": 0.0}})
+	log_line("%s #%d lotto %s: mietuto il prato, %d %s a terra (persi %d)" % [
+		building.building_type_name, building.id, lot.microcell, units, rules.domestic_resource_name, lot.mature - units])
+	mark_changed(building)
+	lot.phase = Phase.SPROUTED
+	lot.mature = 0
+	lot.labor = 0.0
+	lot.perennial_done = true
 
 
 # Resa secondaria della Mietitura (paglia, fibra di lino): solo dal seme domestico (DomesticPlantRules.byproduct_*) e solo
@@ -336,6 +379,9 @@ static func advance_daily(world: World, game_data: GameData) -> Dictionary:
 
 static func _advance_lot(world: World, game_data: GameData, building: Building, lot: CropLot, rules: DomesticPlantRules,
 		season: int, day_in_season: int) -> Dictionary:
+	if is_perennial(rules):
+		_advance_perennial_lot(game_data, building, lot, rules, season)
+		return {}
 	if lot.phase == Phase.EMPTY and lot.seeds > 0 and season != rules.sowing_season:
 		var required := sowing_labor(building)
 		return finish_sowing(building, lot, lot.labor / required if required > 0.0 else 1.0)
@@ -366,6 +412,25 @@ static func _advance_lot(world: World, game_data: GameData, building: Building, 
 		var required := reaping_labor(building)
 		return finish_reaping(game_data, world, building, lot, lot.labor / required if required > 0.0 else 0.0)
 	return {}
+
+
+# Prato (2026-11-29): erba sempre presente (lotto vuoto = germogliato); dal primo giorno della stagione di raccolto
+# maturo una volta; finita la stagione senza Mietitura (o a metà) si miete la parte fatta e il resto è perso.
+static func _advance_perennial_lot(game_data: GameData, building: Building, lot: CropLot, rules: DomesticPlantRules, season: int) -> void:
+	if lot.phase == Phase.EMPTY or lot.phase == Phase.SOWN:
+		lot.phase = Phase.SPROUTED
+		mark_changed(building)
+	if season != rules.harvest_season:
+		if lot.phase == Phase.READY:
+			var required := reaping_labor(building)
+			_finish_perennial_reaping(game_data, building, lot, rules, lot.labor / required if required > 0.0 else 0.0)
+		lot.perennial_done = false
+		return
+	if lot.phase == Phase.SPROUTED and not lot.perennial_done:
+		lot.phase = Phase.READY
+		lot.mature = rules.perennial_yield_per_lot
+		lot.perennial_done = true
+		mark_changed(building)
 
 
 # Usura di un lotto chiuso (Semina e Mietitura, un uso per lotto dal 2026-11-15): con gli attrezzi del capanno (`uses_shed`) un uso
@@ -461,8 +526,14 @@ static func crop_visual(building: Building) -> Array:
 	if rules == null:
 		return result
 	var capacity := maxi(units_per_lot(building), 1)
+	# Prato (2026-11-29): erba bassa dopo il taglio, piena da matura.
+	var perennial := is_perennial(rules)
 	for lot in lots(building):
 		if lot.phase != Phase.SPROUTED and lot.phase != Phase.READY:
+			continue
+		if perennial:
+			result.append({"cell": lot.microcell, "phase": lot.phase,
+				"ratio": 1.0 if lot.phase == Phase.READY else 0.5, "color": rules.crop_color})
 			continue
 		var plants := lot.sprouts if lot.phase == Phase.SPROUTED else lot.mature
 		result.append({"cell": lot.microcell, "phase": lot.phase,

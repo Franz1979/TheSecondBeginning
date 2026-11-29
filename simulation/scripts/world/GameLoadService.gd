@@ -276,6 +276,13 @@ func load_game_from_json(file_path: String) -> LoadedGame:
 	# .get(key, 0) per compatibilità con save precedenti l'introduzione della pulizia
 	# periodica del fog of war (vedi GameData) — 0 è lo stesso default della classe.
 	game_data.fog_of_war_last_prune_absolute_day = int(data["game"].get("fog_of_war_last_prune_absolute_day", 0))
+	# Consigli strategici (2026-11-27) — .get() per i save precedenti: conteggio da far partire, nessun avviso dato.
+	game_data.last_thought_day = int(data["game"].get("last_thought_day", -1))
+	game_data.strategic_hint_last_shown = {}
+	var saved_hint_days: Variant = data["game"].get("strategic_hint_last_shown", {})
+	if saved_hint_days is Dictionary:
+		for hint_id in saved_hint_days:
+			game_data.strategic_hint_last_shown[String(hint_id)] = int(saved_hint_days[hint_id])
 	# Individui animali (step 2, vedi GameData) — .get() con i default della classe per i save
 	# precedenti: nessun individuo salvato = rigenerazione dalla popolazione, contatore invariato.
 	# Lasciati grezzi (numeri JSON come float): li converte GameScene alla ricostruzione.
@@ -345,6 +352,7 @@ func load_game_from_json(file_path: String) -> LoadedGame:
 	# Eventi casuali programmati (2026-09-26) — .get(key, []) per i salvataggi precedenti; giorno normalizzato a int
 	# (JSON non distingue int/float).
 	game_data.scheduled_random_events.clear()
+	game_data.building_fire_pending = bool(data["game"].get("building_fire_pending", false))
 	for raw_event in data["game"].get("scheduled_random_events", []):
 		if raw_event is Dictionary and String(raw_event.get("id", "")) != "":
 			var raw_params = raw_event.get("params", {})
@@ -463,6 +471,8 @@ func load_game_from_json(file_path: String) -> LoadedGame:
 	game_data.job_board_single_builder = bool(data["game"].get("job_board_single_builder", false))
 	# Inventario del magazzino (2026-10-11): salvataggi precedenti = mai fatto (il primo entra subito in coda).
 	game_data.inventory_interval_hours = maxi(int(data["game"].get("inventory_interval_hours", 24)), 1)
+	game_data.stock_order_repeats_max = clampi(int(data["game"].get("stock_order_repeats_max", StockRequestService.ORDER_REPEATS_MAX)),
+		1, StockRequestService.ORDER_REPEATS_MAX)
 	game_data.last_inventory_end = float(data["game"].get("last_inventory_end", -1.0))
 	game_data.last_inventory_by = String(data["game"].get("last_inventory_by", ""))
 	game_data.stock_snapshot.clear()
@@ -920,6 +930,9 @@ func load_game_from_json(file_path: String) -> LoadedGame:
 			building.field_extra_cells.clear()
 			for cell_data in building_data.get("field_extra_cells", []):
 				building.field_extra_cells.append(Vector2i(int(cell_data[0]), int(cell_data[1])))
+			# Guado sul gradino diagonale (2026-11-28): assente nei salvataggi precedenti (nessuna compagna).
+			var saved_partner: Array = building_data.get("ford_partner", [-1, -1])
+			building.ford_partner = Vector2i(int(saved_partner[0]), int(saved_partner[1])) if saved_partner.size() == 2 else Building.NO_FORD_PARTNER
 			# Materiali davvero usati (2026-11-15): assenti nei salvataggi precedenti (vale required_materials).
 			building.built_materials.clear()
 			var saved_built: Dictionary = building_data.get("built_materials", {})
@@ -1027,6 +1040,12 @@ func load_game_from_json(file_path: String) -> LoadedGame:
 			# Salvataggi di prima del 2026-11-07: il vecchio debito diventa un anticipo negativo, saldato al primo consumo.
 			building.heating_fuel_credit = float(building_data.get("heating_fuel_credit", -float(building_data.get("heating_fuel_due", 0.0))))
 			building.heated_today = bool(building_data.get("heated_today", false))
+			# Incendio (2026-11-28): assente nei save precedenti.
+			building.fire_level = float(building_data.get("fire_level", 0.0))
+			building.fire_max_level = float(building_data.get("fire_max_level", 0.0))
+			building.fire_discovered = bool(building_data.get("fire_discovered", false))
+			building.fire_injured = int(building_data.get("fire_injured", 0))
+			building.fire_scorch = float(building_data.get("fire_scorch", 0.0))
 			# Zuppa di casa (2026-11-07): assente nei save precedenti. Le chiavi JSON tornano stringhe: id interi.
 			# Salvataggi con il vecchio giorno di cottura (solo prove del 2026-11-07): pentola ripartita piena.
 			building.soup_freshness = float(building_data.get("soup_freshness", 1.0 if int(building_data.get("soup_cooked_day", -1)) >= 0 else 0.0))
@@ -1574,6 +1593,10 @@ func _parse_stored_resources(raw: Dictionary) -> Dictionary:
 					if raw_slot is Dictionary:
 						auto_slots.append({"quantity": int(raw_slot.get("quantity", 0)), "progress": clampf(float(raw_slot.get("progress", 0.0)), 0.0, 1.0)})
 				entry[ProductionService.AUTO_SLOTS_KEY] = auto_slots
+			# Lotti (2026-11-28, StoredLotService): assenti nei salvataggi vecchi = un lotto solo, ricavato alla prima lettura.
+			if value.get(StoredLotService.LOTS_KEY) is Array:
+				entry[StoredLotService.LOTS_KEY] = value[StoredLotService.LOTS_KEY]
+				entry[StoredLotService.LOTS_KEY] = StoredLotService.get_lots(entry)
 			result[resource_name] = entry
 		else:
 			result[resource_name] = {"quantity": int(value), "decay_fraction": 0.0}

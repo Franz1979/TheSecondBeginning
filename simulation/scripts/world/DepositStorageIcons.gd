@@ -99,6 +99,7 @@ const DEPOSIT_STORAGE_ICON_DRAW_METHODS := {
 	"clay": "_draw_deposit_storage_clay_icon",
 	"clay_jar": "_draw_deposit_storage_clay_jar_icon",
 	"clay_bowl": "_draw_deposit_storage_clay_bowl_icon",
+	"stone_bowl": "_draw_deposit_storage_stone_bowl_icon",
 	# Rimedi (2026-11-09): prima cadevano nel pallino di ripiego.
 	"herbal_ointment": "_draw_deposit_storage_herbal_ointment_icon",
 	"herbal_infusion": "_draw_deposit_storage_herbal_infusion_icon",
@@ -725,6 +726,10 @@ static func _draw_deposit_storage_clay_jar_icon(canvas: CanvasItem, top_left: Ve
 
 static func _draw_deposit_storage_clay_bowl_icon(canvas: CanvasItem, top_left: Vector2, side: float) -> void:
 	ClayBowlIcon.draw_into(canvas, top_left, Vector2(side, side))
+
+
+static func _draw_deposit_storage_stone_bowl_icon(canvas: CanvasItem, top_left: Vector2, side: float) -> void:
+	StoneBowlIcon.draw_into(canvas, top_left, Vector2(side, side))
 
 
 static func _draw_deposit_storage_fiber_rope_icon(canvas: CanvasItem, top_left: Vector2, side: float) -> void:

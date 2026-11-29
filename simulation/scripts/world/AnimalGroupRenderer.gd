@@ -2546,6 +2546,11 @@ func _move_with_collision(group: AnimalVisualGroup, displacement: Vector2, respe
 	var next_position := PathfindingService.move_with_collision(test, group.position, displacement, macro_coords)
 	if next_position == group.position:
 		return
+	# Scivolato su un solo asse contro un ostacolo (2026-11-28, richiesta utente — uro che saliva restando rivolto in
+	# orizzontale): il corpo si gira verso lo spostamento vero, così cammina lungo l'ostacolo invece di traslare di lato.
+	var moved := next_position - group.position
+	if displacement.length_squared() > 0.0 and moved.normalized().dot(displacement.normalized()) < 0.999:
+		group.direction = moved.normalized()
 	group.position = next_position
 	_bounce_at_bounds(group)
 

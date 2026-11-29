@@ -29,3 +29,4 @@ production_output_to_storage = false
 storage_accepts_recipe_materials_only = true
 production_max_quantity = 3
 production_max_orders = 2
+non_flammable = true

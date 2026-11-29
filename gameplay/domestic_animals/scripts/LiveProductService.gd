@@ -58,7 +58,14 @@ static func produce_day(game_data: GameData, building: Building, animals: Array)
 		if after == before:
 			continue
 		var decay := ToolInstance.merged_lot_decay(entry, after - before, 0.0)
-		building.stored_resources[product] = {"quantity": after, "decay_fraction": decay}
+		var new_entry := {"quantity": after, "decay_fraction": decay}
+		# Lotti (2026-11-28, StoredLotService): il prodotto di oggi è un lotto fresco, i vecchi restano a parte.
+		if StoredLotService.uses_lots(product):
+			var lots: Array = StoredLotService.get_lots(entry)
+			StoredLotService.add(lots, after - before, 0.0)
+			new_entry[StoredLotService.LOTS_KEY] = lots
+			new_entry["decay_fraction"] = StoredLotService.oldest_decay(lots)
+		building.stored_resources[product] = new_entry
 		if after >= capacity(building):
 			just_full.append(product)
 	return just_full

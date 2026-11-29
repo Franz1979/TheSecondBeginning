@@ -29,14 +29,20 @@ var _model: MeshInstance3D
 var _model_material: StandardMaterial3D
 
 
-func update(snapshot: PlacementGhostSnapshot3D) -> void:
+var _stream_mask: Image
+
+
+# stream_mask: ruscello della cella sotto il puntatore (Cell3D.stream_mask), per il guado (BuildingModels3D.ford_fit).
+func update(snapshot: PlacementGhostSnapshot3D, stream_mask: Image = null) -> void:
 	visible = snapshot.active
 	if not snapshot.active:
 		return
 	position = Vector3(snapshot.origin.x, 0.0, snapshot.origin.y)
 	var signature := snapshot.signature()
+	signature.append(stream_mask.get_instance_id() if stream_mask != null else 0)
 	if signature != _signature:
 		_signature = signature
+		_stream_mask = stream_mask
 		_rebuild(snapshot)
 
 
@@ -58,7 +64,7 @@ func _rebuild(snapshot: PlacementGhostSnapshot3D) -> void:
 
 
 func _update_model(snapshot: PlacementGhostSnapshot3D, base_global: Vector2) -> void:
-	var mesh := BuildingModels3D.finished_mesh(snapshot.type_name, snapshot.linear_mask)
+	var mesh := BuildingModels3D.finished_mesh(snapshot.type_name, snapshot.linear_mask, snapshot.linear_outward)
 	if mesh == null:
 		if _model != null:
 			_model.visible = false
@@ -78,6 +84,15 @@ func _update_model(snapshot: PlacementGhostSnapshot3D, base_global: Vector2) -> 
 	var center := snapshot.rect.get_center()
 	var y := GroundHeight3D.land_height(base_global.x + center.x, base_global.y + center.y)
 	var door := snapshot.door_direction
+	# Guado (2026-11-26): stesso centro, verso e lunghezza del guado costruito.
+	if snapshot.type_name == BuildingModels3D.FORD_TYPE:
+		# Sul gradino diagonale (2026-11-28): la fila sulle due microcelle, come la disegnerà il guado costruito.
+		var on_step := snapshot.ford_span.size() == 2
+		var fit := BuildingModels3D.ford_span_fit(snapshot.ford_span, _stream_mask) if on_step else BuildingModels3D.ford_fit(_stream_mask, center, door)
+		center = fit["center"]
+		door = fit["door"]
+		_model.mesh = BuildingModels3D.ford_mesh(true, fit["stretch"], on_step)
+		y = BuildingModels3D._ford_ground(base_global, center, _stream_mask)
 	var basis := Basis.looking_at(Vector3(door.x, 0.0, door.y), Vector3.UP).scaled(Vector3.ONE * BuildingModels3D.MODEL_SCALE)
 	_model.transform = Transform3D(basis, Vector3(center.x, y, center.y))
 

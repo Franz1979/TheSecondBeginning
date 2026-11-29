@@ -64,11 +64,13 @@ static func assign_drawer_zone_job(ctx: GameContext, worker: HumanIndividual, jo
 		series = FishZoneService.make_series(area.id, maxi(int(order.get("count", 1)), 1), fish_destination)
 		series[DrawerOrderService.SERIES_KEY] = order_id
 		FishCommandService.assign_fish(ctx, worker, pick["spot"], effects, area.id, series, true, not fetch_plan.is_empty())
-	elif order_type == DrawerOrderService.TYPE_QUARRY:
+	elif DrawerOrderService.is_extraction_type(order_type):
 		var source := DrawerOrderService.order_source(order)
 		series = QuarryZoneService.make_series(area.id, maxi(int(order.get("count", 1)), 1), source)
 		series[DrawerOrderService.SERIES_KEY] = order_id
-		if source == ExtractionSourceService.SOURCE_CLAY:
+		if source == ExtractionSourceService.SOURCE_HAY:
+			ExtractionCommandService.assign_mow(ctx, worker, pick["rock"], effects, area.id, series, true)
+		elif source == ExtractionSourceService.SOURCE_CLAY:
 			ExtractionCommandService.assign_dig_clay(ctx, worker, pick["rock"], effects, area.id, series, true)
 		else:
 			ExtractionCommandService.assign_quarry(ctx, worker, pick["rock"], area.id, series, true, effects)
@@ -85,6 +87,7 @@ static func assign_drawer_zone_job(ctx: GameContext, worker: HumanIndividual, jo
 			order["taken"] = true
 			order["started"] = true
 			order["done_seen"] = 0
+			FoodDaysAuditService.note_order(order, "preso da #%d %s" % [worker.id, worker.name])
 			# Da qui il bersaglio lo prenota la CutAction/QuarryAction del pipottino (2026-10-23).
 			DrawerOrderTargetService.clear_target(order)
 			# L'avviso "nessuna preda" sparisce quando l'ordine riprende.
@@ -97,8 +100,8 @@ static func assign_drawer_zone_job(ctx: GameContext, worker: HumanIndividual, jo
 			# cambia). Ipotesi b, per il futuro: un viaggio col travois conta come più viaggi in proporzione al carico,
 			# così la serie finisce prima.
 			# Pesca esclusa anche lei: il pescato torna in un solo viaggio, nello zaino.
-			if order_type != DrawerOrderService.TYPE_HUNT and order_type != DrawerOrderService.TYPE_FISH \
-					and int(order.get("count", 1)) > 1:
+			# Regola unica (2026-11-30, JobChainService): la stessa che usa la catena dello stesso lavoro.
+			if JobChainService.zone_order_wants_towing(order_type, int(order.get("count", 1))):
 				start_towed_fetch(ctx, worker, order_id, effects)
 			return
 
@@ -111,6 +114,7 @@ static func release_drawer_zone_order(ctx: GameContext, order: Dictionary, effec
 	var order_id := int(order["id"])
 	var claim: Dictionary = DrawerOrderService.collect_zone_claims(ctx.individuals).get(order_id, {})
 	order["done_seen"] = maxi(int(order.get("done_seen", 0)), int(claim.get("done", 0)))
+	FoodDaysAuditService.note_order(order, "tolto a chi lo portava (Rimetti in coda, Blocca, X o H), torna in coda")
 	DrawerOrderService.return_order(ctx, order)
 	for member in ctx.individuals:
 		var current_closed := false

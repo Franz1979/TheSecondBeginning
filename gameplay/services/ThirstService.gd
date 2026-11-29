@@ -10,7 +10,8 @@ extends RefCounted
 #   3. emergency_drink.tres (priorità 15): sotto EMERGENCY_THRESHOLD interrompe il lavoro (handle_interrupt).
 # Fonti: ruscello, fiume, e il bordo della cella verso un lago. Il mare no (salato).
 # Fascia (2026-10-30, richiesta utente): entro WATER_BAND_RADIUS microcelle dall'acqua non si perde acqua (chi lavora
-# vicino al ruscello beve quando vuole); ricaricarsi resta solo alla riva.
+# vicino al ruscello beve quando vuole); ricaricarsi resta solo alla riva. Dal 2026-11-29 anche attorno a una tettoia delle
+# giare con acqua (WaterJarService.in_shelter_band), senza consumarne l'acqua.
 # Peso: ogni controllo esce al primo confronto finché l'acqua è sopra soglia; la ricerca della riva gira solo quando si
 # assegna un compito, e dopo un fallimento si riprova solo quando l'acqua è calata di altre RETRY_DROP_DAYS di consumo
 # (HumanIndividual.thirst_retry_below), non a ogni frame. Stateless.
@@ -247,6 +248,11 @@ static func _thought_building_out_of_reach(ctx: GameContext) -> bool:
 	return nearest * IdleTaskAssignmentService.DAYDREAM_PATH_MARGIN > reach
 
 
+# Distanza dall'acqua naturale per altri servizi (2026-11-28, FireRiskIndex: l'acqua vicina riduce il rischio d'incendio).
+static func distance_to_water(building: Building) -> float:
+	return _distance_to_water(building)
+
+
 # Distanza in linea d'aria dal punto d'acqua più vicino, in tutte le celle vive; INF se non ce ne sono.
 static func _distance_to_water(building: Building) -> float:
 	var live_cells := PathfindingService.get_live_cells()
@@ -307,7 +313,8 @@ static func try_sip(individual: HumanIndividual, effects: GameEffects) -> void:
 		return
 	individual.thirst_last_microcell = microcell
 	var cell := PathfindingService.get_live_cell(individual.home_macro_coords)
-	individual.thirst_in_water_band = cell != null and cell.water_band.has(microcell)
+	individual.thirst_in_water_band = cell != null and (
+		cell.water_band.has(microcell) or WaterJarService.in_shelter_band(individual.home_macro_coords, microcell))
 	if cell == null or not cell.water_access.has(microcell):
 		return
 	if individual.current_thirst >= individual.max_thirst and individual.waterskin_water >= waterskin_capacity(individual):

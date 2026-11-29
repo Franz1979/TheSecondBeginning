@@ -248,6 +248,10 @@ extends Resource
 # INDIVIDUAL/SHRUB_INDIVIDUAL, patch_probability/patch_capacity_min/max per GRASS_PATCH, nessuno
 # in più per STONE_POSITION) sul proprio .tres, nessun codice nuovo.
 @export var lot_source: SecondaryResourceTypes.LotSource = SecondaryResourceTypes.LotSource.NONE
+# Attrezzi per prenderla da terra (2026-11-28, fieno col falcetto: TaskTypes.ToolCategory). Non vuoto = non si raccoglie
+# con la raccolta normale (destro, aree di raccolta, ordini del WM: TerrainScatteredResourceService.is_pickable falso),
+# solo col suo lavoro; l'ispezione della microcella la mostra comunque. Vuoto = raccolta normale (tutte le altre).
+@export var harvest_tool_categories: Array[int] = []
 
 @export_group("Fuel")
 # Valore combustibile di UNA unità (2026-09-23, richiesta utente — sistema di produzione). 0.0

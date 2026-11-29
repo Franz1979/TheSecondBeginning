@@ -317,24 +317,28 @@ static func continue_quarry_series(ctx: GameContext, worker: HumanIndividual, se
 	if QuarryZoneService.is_rock_series(series):
 		continue_quarry_rock_series(ctx, worker, series, effects)
 		return
+	# Fonte della serie (2026-11-29): zone e attrezzo dipendono da lei (il fieno: zone "mow" e falcetto).
+	var source := QuarryZoneService.get_series_source(series)
 	var area := WorkAreaService.find_by_id(game_data, int(series.get("work_area_id", -1)))
-	if area == null or not QuarryZoneService.list_quarry_work_areas(game_data).has(area):
-		series_stopped(game_data, worker, QuarryZoneService.SERIES_STOPPED_KEY, series, GameContext.tr_text("series_stop_zone_gone"), effects)
+	if area == null or not QuarryZoneService.list_work_areas_for_source(game_data, source).has(area):
+		series_stopped(game_data, worker, QuarryZoneService.series_stopped_key(series), series, GameContext.tr_text("series_stop_zone_gone"), effects)
 		return
-	if not ToolGateService.has_tool_for(worker, TaskTypes.ToolCategory.DIGGING):
-		series_stopped(game_data, worker, QuarryZoneService.SERIES_STOPPED_KEY, series, GameContext.tr_text("series_stop_no_tool").format({
-			"tools": ToolFetchService.describe_missing_categories([TaskTypes.ToolCategory.DIGGING]),
+	var tool := ExtractionSourceService.tool_category(source)
+	if not ToolGateService.has_tool_for(worker, tool):
+		series_stopped(game_data, worker, QuarryZoneService.series_stopped_key(series), series, GameContext.tr_text("series_stop_no_tool").format({
+			"tools": ToolFetchService.describe_missing_categories([tool]),
 		}), effects)
 		return
 	var macro_state := ctx.world.get_cell_state_at(area.macro_coords.x, area.macro_coords.y)
 	var reserved := QuarryZoneService.collect_reserved_rocks(ctx.individuals)
-	var source := QuarryZoneService.get_series_source(series)
 	var available := QuarryZoneService.list_available_rocks(area, macro_state, worker, reserved, false, source)
 	var last_rock := Vector2i(int(series.get("rock_x", -1)), int(series.get("rock_y", -1)))
 	var rock: Variant = last_rock if available.has(last_rock) else QuarryZoneService.choose_rock(area, macro_state, worker, reserved, source)
 	if rock == null:
 		var stop_key := "series_stop_no_clay" if source == ExtractionSourceService.SOURCE_CLAY else "series_stop_no_rock"
-		series_stopped(game_data, worker, QuarryZoneService.SERIES_STOPPED_KEY, series, GameContext.tr_text(stop_key), effects)
+		if source == ExtractionSourceService.SOURCE_HAY:
+			stop_key = "series_stop_no_hay"
+		series_stopped(game_data, worker, QuarryZoneService.series_stopped_key(series), series, GameContext.tr_text(stop_key), effects)
 		return
 	var task := TaskBuilderService.build_quarry_task(worker, area.macro_coords, rock, area.id, series, source)
 	if task == null:
@@ -356,9 +360,9 @@ static func continue_quarry_rock_series(ctx: GameContext, worker: HumanIndividua
 	if cell == null or cell.macro_state == null or ExtractionSourceService.get_remaining(source, cell.macro_state, rock) <= 0:
 		temp_series_log(worker, "cava: serie %s, roccia esaurita o cella spenta." % str(series))
 		return
-	if not ToolGateService.has_tool_for(worker, TaskTypes.ToolCategory.DIGGING):
-		series_stopped(ctx.game_data, worker, QuarryZoneService.SERIES_STOPPED_KEY, series, GameContext.tr_text("series_stop_no_tool").format({
-			"tools": ToolFetchService.describe_missing_categories([TaskTypes.ToolCategory.DIGGING]),
+	if not ToolGateService.has_tool_for(worker, ExtractionSourceService.tool_category(source)):
+		series_stopped(ctx.game_data, worker, QuarryZoneService.series_stopped_key(series), series, GameContext.tr_text("series_stop_no_tool").format({
+			"tools": ToolFetchService.describe_missing_categories([ExtractionSourceService.tool_category(source)]),
 		}), effects)
 		return
 	# Sgombero della microcella: gli altri sulla stessa roccia lavorano con lui.
@@ -515,7 +519,7 @@ static func quarry_pile_series_stopped(
 	if not (series is Dictionary) or (series as Dictionary).is_empty():
 		return false
 	if not QuarryZoneService.is_series_complete(series):
-		series_stopped(game_data, worker, QuarryZoneService.SERIES_STOPPED_KEY, series, reason, effects)
+		series_stopped(game_data, worker, QuarryZoneService.series_stopped_key(series), series, reason, effects)
 		return true
 	return false
 

@@ -47,8 +47,6 @@ const RESOURCE_ICONS := {
 	"fiber_rope": "🪢",
 	# Corda di lino (2026-11-15, richiesta utente): emoji provvisoria, il nome nel tooltip la distingue.
 	"flax_rope": "🪢",
-	# Ciotola di pietra (2026-10-24, richiesta utente): emoji provvisoria.
-	"stone_bowl": "🥣",
 	# Infuso di erbe (2026-10-25, richiesta utente — capanna del guaritore): emoji provvisoria.
 	"herbal_infusion": "🍵",
 	# Unguento di erbe e steccatura (2026-10-25, richiesta utente — rimedi delle ferite): emoji provvisorie.
@@ -204,6 +202,8 @@ const RESOURCE_ICON_NODES := {
 	"clay_jar": preload("res://simulation/scripts/ui/ClayJarIcon.gd"),
 	# Ciotola di terracotta (2026-11-07, richiesta utente — prima emoji, e pallino sulla mappa): vedi ClayBowlIcon.gd.
 	"clay_bowl": preload("res://simulation/scripts/ui/ClayBowlIcon.gd"),
+	# Ciotola di pietra (2026-11-28, richiesta utente — prima emoji 🥣, azzurra): vedi StoneBowlIcon.gd.
+	"stone_bowl": preload("res://simulation/scripts/ui/StoneBowlIcon.gd"),
 }
 
 
@@ -441,6 +441,8 @@ const COMMAND_ICONS := {
 	# Semina (2026-11-15, orto delle prove e campi).
 	"sow": "🌱",
 	"reap": "🌾",
+	# "mow" (2026-11-29, Falcia): lo stesso falcetto della Mietitura.
+	"mow": "🌾",
 	# Rizollatura del campo (2026-11-15): sulla mappa il piccone disegnato.
 	"retill": "⛏️",
 	"task_rejected": "❌",
@@ -581,6 +583,7 @@ const COMMAND_ICON_NODES := {
 	# "sow" / "reap" (2026-11-15, Semina e Mietitura della lista): germoglio e falcetto di selce.
 	"sow": preload("res://simulation/scripts/ui/CommandSproutIcon.gd"),
 	"reap": preload("res://simulation/scripts/ui/CommandSickleIcon.gd"),
+	"mow": preload("res://simulation/scripts/ui/CommandSickleIcon.gd"),
 	# "retill" (2026-11-15, Rizollatura del campo): il piccone, come la cava.
 	"retill": preload("res://simulation/scripts/ui/CommandPickaxeIcon.gd"),
 	# "fish" (2026-10-31, pesca): pesciolino all'amo, vedi CommandFishIcon.gd.

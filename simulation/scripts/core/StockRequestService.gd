@@ -32,6 +32,10 @@ const MAX_FOOD_DAYS_ORDERS: int = 5
 const SOURCE_GATHER := "gather"
 const SOURCE_CUT := "cut"
 const SOURCE_QUARRY := "quarry"
+# Falcia (2026-11-29, richiesta utente — fieno nel gestore scorte): il fieno si procura falciando (ordine "mow",
+# DrawerOrderService.TYPE_MOW), una microcella = ExtractionSourceService.units_per_extraction(SOURCE_HAY), cioè 100. Solo
+# d'estate: fuori stagione il gestore non chiede (WarehouseManagerService.request_stock).
+const SOURCE_MOW := "mow"
 # Caccia (2026-10-11): carne, pelle, tendini e ossa arrivano tutti dalla stessa preda macellata, quindi una sola domanda
 # per il gruppo, in carne (vedi WarehouseManagerService._request_hunt). Ordini da 5 a STOCK_HUNT_MAX_MEAT carne, a passi di
 # HUNT_MEAT_STEP: il 20 del cassetto resta per la caccia lanciata a mano.
@@ -76,6 +80,9 @@ static func source_kind_for(resource_name: String) -> String:
 		return SOURCE_DRY
 	if not rules.recipe_inputs.is_empty():
 		return SOURCE_PRODUCE
+	# Fieno (2026-11-29): a terra, ma solo col falcetto e il suo lavoro.
+	if TerrainScatteredResourceService.needs_harvest_tool(resource_name):
+		return SOURCE_MOW
 	# Raccoglibile a terra di qualunque categoria (2026-10-11: cibi raccolti, erbe medicinali), non solo materie prime.
 	if rules.generation_source != SecondaryResourceTypes.GenerationSource.ANIMAL_DERIVED \
 			and TerrainScatteredResourceService.is_pickable(resource_name):
@@ -124,6 +131,35 @@ static func get_gather_units_per_trip(resource_name: String, carry_capacity: flo
 	return maxi(int(floor(carry_capacity / rules.space_per_unit + FoodSelectionService.UNIT_FIT_EPSILON)), 1)
 
 
+# Regola "Ripetizioni per ordine" (2026-11-29, GameData.stock_order_repeats_max): valori da 1 a ORDER_REPEATS_MAX (il tetto
+# della serie del cassetto per raccolta, taglio, estrazione e falciatura).
+const ORDER_REPEATS_MAX: int = 5
+
+
+# true se la regola "Ripetizioni per ordine" vale per il tipo: raccolta, taglio, estrazione e falciatura (non caccia e pesca).
+static func uses_order_repeats(source_kind: String) -> bool:
+	return source_kind == SOURCE_GATHER or source_kind == SOURCE_CUT or source_kind == SOURCE_QUARRY or source_kind == SOURCE_MOW
+
+
+# Tetto della serie degli ordini del magazzino: quello del cassetto, ridotto dalla regola "Ripetizioni per ordine"
+# (`repeats_max`) dove vale.
+static func get_stock_series_max(source_kind: String, repeats_max: int) -> int:
+	var series_max := get_series_max(source_kind)
+	if uses_order_repeats(source_kind):
+		series_max = mini(series_max, clampi(repeats_max, 1, ORDER_REPEATS_MAX))
+	return series_max
+
+
+# Ordini aperti per risorsa con la regola "Ripetizioni per ordine": MAX_ORDERS_PER_RESOURCE a serie piena, di più con serie
+# corte, così le ripetizioni in lista restano le stesse (3 ordini da 5 = 15 ordini da 1) e chi è libero può prenderle.
+static func get_stock_max_orders(source_kind: String, repeats_max: int) -> int:
+	var full := get_series_max(source_kind)
+	var series_max := get_stock_series_max(source_kind, repeats_max)
+	if series_max <= 0 or series_max >= full:
+		return MAX_ORDERS_PER_RESOURCE
+	return ceili(float(MAX_ORDERS_PER_RESOURCE * full) / float(series_max))
+
+
 # Massimo della serie per il tipo di ordine (lo stesso tetto del cassetto).
 static func get_series_max(source_kind: String) -> int:
 	match source_kind:
@@ -131,7 +167,7 @@ static func get_series_max(source_kind: String) -> int:
 			return HaulZoneService.WORK_AREA_MAX_TRIPS
 		SOURCE_CUT:
 			return CutZoneService.COUNT_MAX
-		SOURCE_QUARRY:
+		SOURCE_QUARRY, SOURCE_MOW:
 			return QuarryZoneService.COUNT_MAX
 		SOURCE_HUNT:
 			return STOCK_HUNT_MAX_MEAT

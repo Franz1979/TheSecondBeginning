@@ -541,7 +541,8 @@ func get_activity_description() -> String:
 		# Caccia in zona (2026-10-01): "Caccia (Zona 1)", nome della WorkArea dal context. Zona eliminata = solo il nome
 		# della Task.
 		# Estrazione in una zona (2026-10-05): "Estrazione (Zona 1)", come la caccia; col clic destro solo il nome.
-		"task_quarry_name":
+		# Falciatura (2026-11-29): la stessa serie dell'estrazione, "Falciatura (Zona 1) 2/3".
+		"task_quarry_name", "task_mow_name":
 			var quarry_area_id := int(context.get(QuarryZoneService.CONTEXT_WORK_AREA_ID, -1))
 			if quarry_area_id == -1:
 				# Serie su una roccia sola (2026-11-15, clic destro): "Estrazione 3/96", senza zona.

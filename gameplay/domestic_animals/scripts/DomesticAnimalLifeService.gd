@@ -503,6 +503,43 @@ static func _escape_youngest(ctx: GameContext, building: Building, animals: Arra
 		effects.notify(NotificationTypes.NotificationPopupType.WILD_ANIMAL_GROUP_NEWS, message)
 
 
+# Incendio (2026-11-28, incendio passo 4, richiesta utente: "un evento drammatico, gli animali scappano e basta e
+# tornano selvatici"): all'allarme tutti gli animali tenuti in `building` scappano nella mandria selvatica d'origine,
+# ciascuno nella sua fascia d'età, senza spostamenti in altre tettoie e senza punti persi. Un messaggio per specie.
+# Ritorna quanti sono scappati.
+static func flee_from_fire(ctx: GameContext, building: Building, effects: GameEffects) -> int:
+	var game_data := ctx.game_data
+	var animals := DomesticAnimalService.get_kept_animals(game_data, building.id)
+	if animals.is_empty():
+		return 0
+	var today := game_data.get_absolute_day()
+	var by_species: Dictionary = {}
+	for animal in animals:
+		var wild_rules := DomesticAnimalCalculator.get_wild_rules(animal.species)
+		var band := int(animal.get_age_band(today, wild_rules)) if wild_rules != null else int(GameTypes.AgeBand.YOUNG)
+		var bands: Dictionary = by_species.get(animal.species, {})
+		bands[band] = int(bands.get(band, 0)) + 1
+		by_species[animal.species] = bands
+		_remove(game_data, animal)
+	for species: String in by_species:
+		var rules := DomesticAnimalCalculator.get_rules(species)
+		var wild_species := rules.wild_species_name if rules != null else species
+		var bands: Dictionary = by_species[species]
+		var escaped := 0
+		var joined := 0
+		for band: int in bands:
+			escaped += int(bands[band])
+			joined += WildFaunaService.release_animals(ctx.world, game_data, wild_species,
+				Vector2i(building.macro_x, building.macro_y), int(bands[band]), band)
+		DebugLogging.print_fire("[FIRE] %s #%d: scappano dal fuoco %d %s (%d nella mandria selvatica)." % [
+			building.get_display_name(), building.id, escaped, species, joined])
+		if effects != null:
+			effects.notify(NotificationTypes.NotificationPopupType.WILD_ANIMAL_GROUP_NEWS,
+				GameContext.tr_text("notification_animals_fled_fire").format({"building": building.get_display_name(),
+					"count": escaped, "species": GameContext.tr_text("animal_species_" + wild_species)}))
+	return animals.size()
+
+
 # Punti persi per `count` animali scappati (2026-11-14, richiesta utente: −1 ciascuno, DomesticAnimalRules.escape_point_loss),
 # solo prima dell'addomesticazione e mai sotto 0. Ritorna il pezzo da aggiungere al messaggio ("" se nessun punto).
 static func _escape_points(ctx: GameContext, rules: DomesticAnimalRules, count: int, effects: GameEffects) -> String:

@@ -68,7 +68,9 @@ const DEAD_CUT_WIDTH_SCALE := 2.0 * SPREAD_SCALE
 
 
 # base_global: angolo della cella in microcelle assolute (per l'altezza del terreno). null se non c'è niente.
-static func build(snapshot: ShrubSnapshot3D, base_global: Vector2, material: Material) -> Node3D:
+# previous (2026-11-28): il nodo dei cespugli della volta prima; i suoi blocchi rimasti uguali si riusano (vedi
+# MultiMeshGroup3D.build), si rifanno solo le zone cambiate.
+static func build(snapshot: ShrubSnapshot3D, base_global: Vector2, material: Material, previous: Node3D = null) -> Node3D:
 	if snapshot.size() == 0 and snapshot.cut_centers.is_empty() and snapshot.dead_centers.is_empty():
 		return null
 	var blob_meshes := ShrubBlob3D.meshes()
@@ -168,11 +170,11 @@ static func build(snapshot: ShrubSnapshot3D, base_global: Vector2, material: Mat
 		var far_pixels := UserOptions.quality_3d_bush_far_pixels()
 		var near_role := MultiMeshGroup3D.LOD_NONE if far_meshes.is_empty() else MultiMeshGroup3D.LOD_NEAR
 		node.add_child(MultiMeshGroup3D.build("Bushes", bush_meshes, bush_transforms, null, bush_colors, BUSH_CAST_SHADOWS,
-			bush_slots, false, near_role, far_pixels))
+			bush_slots, false, near_role, far_pixels, _previous_group(previous, "Bushes"), true))
 		var far_slots := _empty_lists(bush_meshes.size())
 		if not far_meshes.is_empty():
 			node.add_child(MultiMeshGroup3D.build("BushesFar", far_meshes, bush_transforms, null, bush_colors,
-				BUSH_CAST_SHADOWS, far_slots, false, MultiMeshGroup3D.LOD_FAR, far_pixels))
+				BUSH_CAST_SHADOWS, far_slots, false, MultiMeshGroup3D.LOD_FAR, far_pixels, _previous_group(previous, "BushesFar"), true))
 		node.set_meta(&"far_berry_slots", far_slots[BUSH_FRUIT_BERRIES])
 		node.set_meta(&"far_bare_slots", far_slots[BUSH_FRUIT_BARE])
 		node.set_meta(&"berry_keys", snapshot.berry_keys)
@@ -182,15 +184,24 @@ static func build(snapshot: ShrubSnapshot3D, base_global: Vector2, material: Mat
 		node.set_meta(&"berry_shown", berry_shown)
 		node.set_meta(&"berry_slots", bush_slots[BUSH_FRUIT_BERRIES])
 		node.set_meta(&"bare_slots", bush_slots[BUSH_FRUIT_BARE])
-	node.add_child(MultiMeshGroup3D.build("Blobs", blob_meshes, blob_transforms, material, blob_colors))
-	node.add_child(MultiMeshGroup3D.build("Canes", leafy_meshes, leafy_transforms, material))
-	node.add_child(MultiMeshGroup3D.build("CutCanes", bare_meshes, bare_transforms, material))
+	node.add_child(MultiMeshGroup3D.build("Blobs", blob_meshes, blob_transforms, material, blob_colors, true, [], false,
+		MultiMeshGroup3D.LOD_NONE, 0.0, _previous_group(previous, "Blobs"), true))
+	node.add_child(MultiMeshGroup3D.build("Canes", leafy_meshes, leafy_transforms, material, [], true, [], false,
+		MultiMeshGroup3D.LOD_NONE, 0.0, _previous_group(previous, "Canes"), true))
+	node.add_child(MultiMeshGroup3D.build("CutCanes", bare_meshes, bare_transforms, material, [], true, [], false,
+		MultiMeshGroup3D.LOD_NONE, 0.0, _previous_group(previous, "CutCanes"), true))
 	if USE_BUSH_MODELS:
 		node.add_child(MultiMeshGroup3D.build("CutShrubs", [ModelMesh3D.load_mesh(DEAD_CUT_DIR + "shrub_cut.gltf")],
-			[cut_model_transforms], null))
+			[cut_model_transforms], null, [], true, [], false, MultiMeshGroup3D.LOD_NONE, 0.0,
+			_previous_group(previous, "CutShrubs"), true))
 		node.add_child(MultiMeshGroup3D.build("DeadShrubs", [ModelMesh3D.load_mesh(DEAD_CUT_DIR + "shrub_dead.gltf")],
-			[dead_model_transforms], null, [], BUSH_CAST_SHADOWS))
+			[dead_model_transforms], null, [], BUSH_CAST_SHADOWS, [], false, MultiMeshGroup3D.LOD_NONE, 0.0,
+			_previous_group(previous, "DeadShrubs"), true))
 	return node
+
+
+static func _previous_group(previous: Node3D, group_name: String) -> Node3D:
+	return null if previous == null else previous.get_node_or_null(group_name) as Node3D
 
 
 # Bacche raccolte o ricresciute (2026-11-21, misura FPS: prima si rifacevano tutti i cespugli della cella, 65-185 ms):
@@ -227,7 +238,9 @@ static func apply_berries(node: Node3D, shown: PackedByteArray) -> void:
 
 static func _set_slot(slot: Variant, value: Transform3D) -> void:
 	if slot is Array:
-		((slot as Array)[0] as MultiMesh).set_instance_transform(int((slot as Array)[1]), value)
+		var multimesh := (slot as Array)[0] as MultiMesh
+		multimesh.set_instance_transform(int((slot as Array)[1]), value)
+		MultiMeshGroup3D.mark_chunk_changed(multimesh)
 
 
 # Copia nascosta: stessa posizione (resta nello stesso blocco), scala zero.

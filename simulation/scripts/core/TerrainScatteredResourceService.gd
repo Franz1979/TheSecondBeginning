@@ -52,9 +52,40 @@ static func get_available_ignoring_lock(macro_state: MacroCellState, resource_na
 # raccoglibile in linea di principio).
 static func is_pickable(resource_name: String) -> bool:
 	var rules := CaloricCalculator.get_caloric_source_rules(resource_name)
+	# Fieno (2026-11-28): solo col suo lavoro e il suo attrezzo (needs_harvest_tool), mai con la raccolta normale.
+	if rules != null and not rules.harvest_tool_categories.is_empty():
+		return false
 	if rules != null and rules.lot_source != SecondaryResourceTypes.LotSource.NONE:
 		return true
 	return FRUIT_STOCK_SOURCES.has(resource_name)
+
+
+## Fuori stagione (2026-11-28, richiesta utente): nella stagione `season` (GameTypes.Season) la risorsa non c'è affatto
+## (seasonal_availability_multiplier 0: uova fuori primavera, fieno fuori estate, cereali selvatici d'inverno...). Il WM
+## non ne chiede, un ordine a mano resta con la X e il motivo. Una risorsa senza curva (tutte 1) non lo è mai.
+static func is_out_of_season(resource_name: String, season: int) -> bool:
+	var rules := CaloricCalculator.get_caloric_source_rules(resource_name)
+	if rules == null or season < 0 or season >= rules.seasonal_availability_multiplier.size():
+		return false
+	return rules.seasonal_availability_multiplier[season] <= 0.0
+
+
+## Stagioni (GameTypes.Season) in cui la risorsa c'è (moltiplicatore > 0), in ordine dell'anno.
+static func seasons_in_season(resource_name: String) -> Array[int]:
+	var seasons: Array[int] = []
+	var rules := CaloricCalculator.get_caloric_source_rules(resource_name)
+	if rules == null:
+		return seasons
+	for season in range(rules.seasonal_availability_multiplier.size()):
+		if rules.seasonal_availability_multiplier[season] > 0.0:
+			seasons.append(season)
+	return seasons
+
+
+## true se la risorsa si prende da terra solo con un attrezzo e col suo lavoro (fieno: SecondaryResourceRules.harvest_tool_categories).
+static func needs_harvest_tool(resource_name: String) -> bool:
+	var rules := CaloricCalculator.get_caloric_source_rules(resource_name)
+	return rules != null and not rules.harvest_tool_categories.is_empty()
 
 
 static func _get_available_unlocked(macro_state: MacroCellState, resource_name: String, position: Vector2i, rules: SecondaryResourceRules) -> int:

@@ -140,6 +140,19 @@ func ground_point(screen: Vector2) -> Variant:
 	return Vector2(hit.x, hit.z)
 
 
+# "Centra" (2026-11-24, richiesta utente): punto da far guardare alla camera (microcelle, coordinate della vista) perché
+# `point` compaia al centro della parte di mappa visibile, cioè spostato di -screen_offset pixel dal centro dello schermo
+# (screen_offset = centro dello schermo - centro della mappa visibile, come lo calcola GameScene._animate_camera_to).
+# Tiene conto dell'altezza del terreno sotto il punto (la camera guarda un punto a quota 0), della rotazione e della
+# distanza della camera 3D, non dello zoom 2D.
+func centering_target(point: Vector2, screen_offset: Vector2) -> Vector2:
+	var pitch := deg_to_rad(_current_pitch_deg())
+	var toward_camera := Vector2(sin(_yaw), cos(_yaw))
+	var target := point - toward_camera * (_reader.ground_height_at(point) / tan(pitch))
+	var world_per_pixel := _distance * 2.0 * tan(deg_to_rad(FOV_DEG) * 0.5) / get_viewport().get_visible_rect().size.y
+	return target + _screen_to_ground(Vector2(screen_offset.x, screen_offset.y / sin(pitch)) * world_per_pixel)
+
+
 # Direzione sullo schermo (x a destra, y in basso) -> direzione sul terreno in microcelle (x, y della mappa 2D).
 func _screen_to_ground(screen: Vector2) -> Vector2:
 	var right := Vector2(cos(_yaw), -sin(_yaw))

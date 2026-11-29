@@ -57,24 +57,25 @@ const STATE_LOCKED := "locked"
 # "rite" (2026-10-14): riti ordinati dal pannello edificio ("rite:<id edificio>", Building.requested_rite_id).
 # "heal" (2026-10-25): cura dei malati allettati ("heal:<id malato>", HealJobProvider.collect).
 # "trap" (2026-11-07): trappole da piazzare nelle zone ("trap:<id zona>:<trappola>", TrapJobProvider.collect).
-const DEFAULT_STATE_BY_KIND := {"butcher": STATE_LISTED, "build": STATE_LISTED, "upgrade": STATE_LISTED, "demolish": STATE_LISTED, "body": STATE_LISTED, "pile": STATE_LISTED, "output": STATE_LISTED, "produce": STATE_LISTED, "cut": STATE_LISTED, "quarry": STATE_LISTED, "gather": STATE_LISTED, "hunt": STATE_LISTED, "fish": STATE_LISTED, "repair": STATE_LISTED, "inventory": STATE_LISTED, "rite": STATE_LISTED, "site_cut": STATE_LISTED, "clear_cut": STATE_LISTED, "clear_quarry": STATE_LISTED, "heal": STATE_LISTED, "trap": STATE_LISTED, "cultivate": STATE_LISTED, "husbandry": STATE_LISTED}
+const DEFAULT_STATE_BY_KIND := {"butcher": STATE_LISTED, "build": STATE_LISTED, "upgrade": STATE_LISTED, "demolish": STATE_LISTED, "body": STATE_LISTED, "pile": STATE_LISTED, "output": STATE_LISTED, "produce": STATE_LISTED, "cut": STATE_LISTED, "quarry": STATE_LISTED, "mow": STATE_LISTED, "gather": STATE_LISTED, "hunt": STATE_LISTED, "fish": STATE_LISTED, "repair": STATE_LISTED, "inventory": STATE_LISTED, "rite": STATE_LISTED, "site_cut": STATE_LISTED, "clear_cut": STATE_LISTED, "clear_quarry": STATE_LISTED, "heal": STATE_LISTED, "trap": STATE_LISTED, "cultivate": STATE_LISTED, "husbandry": STATE_LISTED}
 # Tipo di lavoro -> chiave di SkillEffectService (skill_action_effects.tres) della sua skill (modo "Più adatto").
-const SKILL_KEY_BY_KIND := {"butcher": "butcher", "build": "build", "upgrade": "build", "demolish": "build", "body": RiteAction.SKILL_EFFECT_KEY, "pile": "pickup", "output": "pickup", "produce": "produce", "cut": "cut", "quarry": "quarry", "gather": "pickup", "hunt": HuntService.SKILL_EFFECT_KEY, "fish": "fish", "repair": "build", "inventory": InventoryAction.SKILL_EFFECT_KEY, "rite": RiteAction.SKILL_EFFECT_KEY, "site_cut": "cut", "clear_cut": "cut", "clear_quarry": "quarry", "heal": RemedyAction.SKILL_EFFECT_KEY, "trap": TrapService.SKILL_EFFECT_KEY, "transport": "walk_loaded", "cultivate": CultivationService.SKILL_EFFECT_KEY, "husbandry": DomesticTransferService.SKILL_EFFECT_KEY}
-# Categorie della priorità (2026-11-07, richiesta utente): i mucchi a terra ("pile") contano come la Raccolta, i Prodotti
-# finiti da consegnare ("output") come i Trasporti. Il tipo del lavoro resta il suo (stato, chiave, fornitore); qui solo
+const SKILL_KEY_BY_KIND := {"butcher": "butcher", "build": "build", "upgrade": "build", "demolish": "build", "body": RiteAction.SKILL_EFFECT_KEY, "pile": "pickup", "output": "pickup", "produce": "produce", "cut": "cut", "quarry": "quarry", "mow": "reap", "gather": "pickup", "hunt": HuntService.SKILL_EFFECT_KEY, "fish": "fish", "repair": "build", "inventory": InventoryAction.SKILL_EFFECT_KEY, "rite": RiteAction.SKILL_EFFECT_KEY, "site_cut": "cut", "clear_cut": "cut", "clear_quarry": "quarry", "heal": RemedyAction.SKILL_EFFECT_KEY, "trap": TrapService.SKILL_EFFECT_KEY, "transport": "walk_loaded", "cultivate": CultivationService.SKILL_EFFECT_KEY, "husbandry": DomesticTransferService.SKILL_EFFECT_KEY}
+# Categorie della priorità (2026-11-07, richiesta utente): i Prodotti finiti da consegnare ("output") come i Trasporti. Il tipo del lavoro resta il suo (stato, chiave, fornitore); qui solo
 # "Più adatto" (skill) e "Personalizzata" (ordine dei tipi). Gli ordini "transport" del cassetto (magazzino, Riempi giare,
 # Trasporta del giocatore) hanno già il tipo "transport" (DrawerOrderJobProvider._transport_job), con la skill Trasportatore.
 # Taglio per i cantieri ("site_cut", 2026-11-12, richiesta utente) conta come il Taglio: una sola riga nelle priorità;
 # dentro il Taglio prima i cantieri (PRIORITY_FIRST_KINDS).
 # Sgombero di una microcella ("clear_cut", 2026-11-15, ClearOrderJobProvider) conta come il Taglio, senza passare prima;
 # quello della roccia ("clear_quarry") come la Cava.
-const PRIORITY_KIND_BY_KIND := {"pile": "gather", "output": "transport", "site_cut": "cut", "clear_cut": "cut", "clear_quarry": "quarry"}
+# I mucchi a terra ("pile") hanno di nuovo la loro riga, subito prima della Raccolta (2026-11-28, richiesta utente; dal
+# 2026-11-07 contavano come la Raccolta).
+const PRIORITY_KIND_BY_KIND := {"output": "transport", "site_cut": "cut", "clear_cut": "cut", "clear_quarry": "quarry"}
 # Dentro la stessa categoria della priorità, questi tipi passano prima degli altri (poi il più vecchio): i tagli dei
 # cantieri bloccano una costruzione. Un singolo lavoro può chiederlo anche con "priority_first": true (2026-11-12: il giro
 # delle trappole con un animale vivo in un cesto, che dopo pochi giorni muore). Vedi is_priority_first.
 const PRIORITY_FIRST_KINDS: Array[String] = ["site_cut"]
 # Tipo di lavoro -> icona di comando (IconRegistry) che lampeggia sull'edificio durante l'attesa per l'assegnazione a mano.
-const ICON_KEY_BY_KIND := {"butcher": "butcher", "build": "build", "upgrade": "build", "demolish": "demolish", "body": "bury", "pile": "pickup", "output": "transport", "produce": "produce", "cut": "cut", "quarry": "quarry", "gather": "pickup", "hunt": "hunt", "fish": "fish", "repair": "build", "inventory": "transport", "rite": "rite", "site_cut": "cut", "clear_cut": "cut", "clear_quarry": "quarry", "heal": "heal", "trap": "trap", "transport": "transport", "cultivate": "sow", "husbandry": "transport"}
+const ICON_KEY_BY_KIND := {"butcher": "butcher", "build": "build", "upgrade": "build", "demolish": "demolish", "body": "bury", "pile": "pickup", "output": "transport", "produce": "produce", "cut": "cut", "quarry": "quarry", "mow": "mow", "gather": "pickup", "hunt": "hunt", "fish": "fish", "repair": "build", "inventory": "transport", "rite": "rite", "site_cut": "cut", "clear_cut": "cut", "clear_quarry": "quarry", "heal": "heal", "trap": "trap", "transport": "transport", "cultivate": "sow", "husbandry": "transport"}
 
 # Modi di priorità (valori salvati in GameData.job_board_priority_mode, mai cambiarli).
 const PRIORITY_BEST_FIT := "best_fit"
@@ -97,7 +98,7 @@ const PRIORITY_NAME_KEYS := {
 # "inventory" (2026-10-11): l'inventario del magazzino, per primo (senza di lui non escono gli ordini del magazzino).
 # "transport" (2026-11-07): prende il posto di "pile" e "output" (PRIORITY_KIND_BY_KIND).
 # "site_cut" (2026-11-12): compreso in "cut" (PRIORITY_KIND_BY_KIND); un ordine salvato che lo ha ancora lo legge come "cut".
-const DEFAULT_KIND_ORDER: Array[String] = ["inventory", "heal", "body", "build", "upgrade", "demolish", "transport", "produce", "cut", "quarry", "gather", "hunt", "butcher", "fish", "trap", "cultivate", "husbandry", "repair", "rite"]
+const DEFAULT_KIND_ORDER: Array[String] = ["inventory", "heal", "body", "build", "upgrade", "demolish", "transport", "produce", "cut", "quarry", "mow", "pile", "gather", "hunt", "butcher", "fish", "trap", "cultivate", "husbandry", "repair", "rite"]
 # Tipo -> chiave tr() del nome nell'elenco dei tipi e nel log.
 const KIND_NAME_KEYS := {
 	"site_cut": "task_assignment_kind_site_cut",
@@ -112,6 +113,8 @@ const KIND_NAME_KEYS := {
 	"produce": "task_assignment_kind_produce",
 	"cut": "task_assignment_kind_cut",
 	"quarry": "task_assignment_kind_quarry",
+	"mow": "task_assignment_kind_mow",
+	"pile": "task_assignment_kind_pile",
 	"gather": "task_assignment_kind_gather",
 	"hunt": "task_assignment_kind_hunt",
 	"fish": "task_assignment_kind_fish",
@@ -137,9 +140,18 @@ static func is_kind_discovered(kind: String, folk: Folk) -> bool:
 # Due skill uguali entro questo scarto contano come pari (poi decide l'età).
 const SKILL_TIE_EPSILON: float = 0.0001
 
-# Callable(individual: HumanIndividual) -> bool, registrato da GameScene: guarda la lista e prova a far prendere a
-# `individual` il lavoro più adatto; true = preso (ha una task nuova). Non valido fuori dalla scena di gioco.
+# Callable(individual: HumanIndividual, job_filter: Callable) -> bool, registrato da GameScene: guarda la lista e prova a
+# far prendere a `individual` il lavoro più adatto (solo tra quelli per cui job_filter(ctx: GameContext, job) è true, se
+# valido; la catena, JobChainService.accepts); true = preso (ha una task nuova). Non valido fuori dalla scena di gioco.
 static var job_taker: Callable = Callable()
+
+# Stesso lavoro di fila (2026-11-30, richiesta utente; interruttore, false = come prima): con il cassetto attivo, chi ha
+# finito un lavoro preso dalla lista guarda subito se nella lista ce n'è un altro dello stesso tipo e lo prende da dove si
+# trova, senza riporre travois e attrezzi e senza passare dal cerchio (try_chain_same_kind). Stessi filtri e stessa
+# scelta della presa al cerchio. Niente lavoro uguale: tutto come prima.
+const SAME_KIND_CHAIN_ENABLED: bool = true
+# Tipi mai concatenati (2026-11-30, richiesta utente): l'inventario si prende sempre al cerchio.
+const CHAIN_EXCLUDED_KINDS: Array[String] = ["inventory"]
 
 
 # Attesa per l'assegnazione a mano in uso: l'impostazione del giocatore (UserOptions), nei limiti; mai scelta = il valore
@@ -254,13 +266,13 @@ static func set_priority_mode(game_data: GameData, mode: String) -> void:
 
 # Ordine dei tipi per "Personalizzata": quello salvato (solo tipi esistenti, senza doppioni), poi i tipi mancanti
 # nell'ordine iniziale, poi qualunque tipo gestito ancora assente (un tipo aggiunto in futuro entra in fondo).
-# Ordini salvati prima del 2026-11-07: "pile" ("Trasporti e mucchi") diventa "transport" al suo posto, "output" pure (un
-# doppione si salta).
+# "output" salvato diventa "transport" (un doppione si salta). Dal 2026-11-28 "pile" è di nuovo una riga sua (i Mucchi):
+# in un ordine salvato prima del 2026-11-07, dove "pile" era "Trasporti e mucchi", il suo posto passa ai Mucchi.
 static func get_kind_order(game_data: GameData) -> Array[String]:
 	var order: Array[String] = []
 	if game_data != null:
 		for saved_kind in game_data.job_board_kind_order:
-			var kind := "transport" if saved_kind == "pile" else priority_kind(saved_kind)
+			var kind := priority_kind(saved_kind)
 			if DEFAULT_KIND_ORDER.has(kind) and not order.has(kind):
 				order.append(kind)
 	for kind in DEFAULT_KIND_ORDER:
@@ -580,7 +592,58 @@ static func try_take_job(individual: HumanIndividual) -> bool:
 	if individual == null or not job_taker.is_valid():
 		return false
 	JobBoardTimingService.caller = "arrivo"
-	return bool(job_taker.call(individual))
+	return bool(job_taker.call(individual, Callable()))
+
+
+# Stesso lavoro di fila (SAME_KIND_CHAIN_ENABLED, regole in JobChainService): appena libero, prima di riporre travois e
+# attrezzi. Chi traina il travois prende un lavoro di qualsiasi tipo che lo vuole; gli altri un lavoro dello stesso tipo
+# dell'ultimo preso (last_job_kind) senza attrezzi da prendere o che usa almeno uno di quelli che ha addosso. Niente:
+# il segno si spegne e si prosegue come prima (si ripone, si va al cerchio). true = preso. Il controllo "cassetto attivo"
+# lo fa la presa (job_taker).
+static func try_chain_same_kind(individual: HumanIndividual) -> bool:
+	if not SAME_KIND_CHAIN_ENABLED or individual == null or not job_taker.is_valid():
+		return false
+	var towing := individual.is_towing()
+	var kind := individual.last_job_kind
+	if not towing and kind == "":
+		return false
+	var mode := JobChainService.MODE_TOWING if towing else JobChainService.MODE_SAME_KIND
+	var stats: Dictionary = {}
+	var job_filter := func(ctx: GameContext, job: Dictionary) -> bool:
+		return JobChainService.accepts(ctx, individual, job, mode, kind, stats)
+	JobBoardTimingService.caller = "catena"
+	if bool(job_taker.call(individual, job_filter)):
+		# Il lavoro vero: se serve prima un attrezzo, la presa è la task corrente e il lavoro aspetta in coda (in fondo).
+		var received: Task = individual.task_queue.back() if not individual.task_queue.is_empty() else individual.current_task
+		DebugLogging.print_chain("[CATENA] #%d %s (%s): finito '%s', prende subito '%s' tenendo %s." % [
+			individual.id, individual.name, mode, kind if kind != "" else "?",
+			received.get_activity_description() if received != null else "?", _kept_gear_text(individual)])
+		return true
+	if towing:
+		DebugLogging.print_chain("[CATENA] #%d %s (travois): nessun lavoro in lista che usi il travois, lo ripone." % [
+			individual.id, individual.name])
+	else:
+		var no_tools := int(stats.get("no_tools", 0))
+		var gear := _kept_gear_text(individual)
+		DebugLogging.print_chain("[CATENA] #%d %s: nessun altro '%s' adatto in lista%s, %s." % [
+			individual.id, individual.name, kind,
+			(" (%d scartati: dovrebbe prendere attrezzi che non ha in mano)" % no_tools) if no_tools > 0 else "",
+			"niente da riporre, giro normale (cerchio)" if gear == "niente" else "ripone %s, poi giro normale (cerchio)" % gear])
+	individual.last_job_kind = ""
+	return false
+
+
+# Per il log della catena: travois e attrezzi in prestito, cioè quelli che altrimenti si riporrebbero ("niente" senza).
+# La sacca e gli attrezzi propri restano addosso comunque, non si contano (2026-11-30, correzione utente).
+static func _kept_gear_text(individual: HumanIndividual) -> String:
+	var gear: Array[String] = []
+	if individual.is_towing():
+		gear.append(individual.towed_resource)
+	for entry in individual.borrowed_tools:
+		var tool_name := String(entry.get("tool_name", ""))
+		if tool_name != "" and not gear.has(tool_name):
+			gear.append(tool_name)
+	return ", ".join(gear) if not gear.is_empty() else "niente"
 
 
 # Toglie le voci dei lavori che non esistono più (`existing_keys`: chiave -> true dei lavori ancora da fare, assegnati
@@ -811,6 +874,9 @@ static func take_job(worker: HumanIndividual, game_data: GameData, found: Dictio
 	if taken:
 		# Lavoro preso: le risposte in memoria di job_available_checker non valgono più (2026-10-23).
 		take_revision += 1
+		# Stesso lavoro di fila (2026-11-30): il tipo per la prossima catena (try_chain_same_kind).
+		var taken_kind := priority_kind(String(best.get("kind", "")))
+		worker.last_job_kind = "" if CHAIN_EXCLUDED_KINDS.has(taken_kind) else taken_kind
 		# "key" (2026-10-24, assegnatore fase 2): la scena toglie solo questo lavoro dalla lista in memoria.
 		return {"taken": true, "key": String(best["key"]), "log":"%s — preso %s — %s." % [found_text, job_text, String(pick["reason"])]}
 	return {"taken": false, "log": "%s — scelto %s — %s, ma rifiutato: passa alle attività di ripiego." % [found_text, job_text, String(pick["reason"])]}

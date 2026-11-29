@@ -116,5 +116,44 @@ static func _collect_resources(idea_id: String) -> Array[Dictionary]:
 	for resource_name in CaloricCalculator.list_secondary_resource_names():
 		var rules := CaloricCalculator.get_caloric_source_rules(resource_name)
 		if rules != null and rules.required_idea_id == idea_id:
-			entries.append({"id": resource_name, "display_name": IconRegistry.get_resource_display_name(resource_name)})
+			var display_name := IconRegistry.get_resource_display_name(resource_name)
+			var workstations := _missing_workstation_names(idea_id, rules)
+			if not workstations.is_empty():
+				display_name = TranslationServer.translate("unlock_resource_needs_workstation").format({
+					"resource": display_name, "workstation": " / ".join(workstations)})
+			entries.append({"id": resource_name, "display_name": display_name})
 	return entries
+
+
+# Banco di lavoro non garantito dall'idea (2026-11-28, richiesta utente — cesto a caduta sbloccato da Addomesticazione
+# degli animali ma fatto alla capanna del trappoliere): nomi dei banchi della ricetta se NESSUNO è disponibile quando
+# l'idea si completa, cioè senza idea richiesta, sbloccato dalla stessa idea o da un suo antenato nei prerequisiti.
+# Vuoto se la risorsa non ha ricetta o un banco è già garantito.
+static func _missing_workstation_names(idea_id: String, rules: SecondaryResourceRules) -> Array[String]:
+	var names: Array[String] = []
+	if rules.recipe_workstation_types.is_empty():
+		return names
+	var guaranteed_ideas := _idea_with_ancestors(idea_id)
+	for workstation_type in rules.recipe_workstation_types:
+		var building := BuildingCalculator.get_building_rules(workstation_type)
+		if building == null:
+			continue
+		if building.required_idea_id == "" or guaranteed_ideas.has(building.required_idea_id):
+			return [] as Array[String]
+		names.append(TranslationServer.translate(building.building_name))
+	return names
+
+
+# L'idea e tutti i suoi prerequisiti, risalendo l'albero: id -> true.
+static func _idea_with_ancestors(idea_id: String) -> Dictionary:
+	var found := {}
+	var pending: Array[String] = [idea_id]
+	while not pending.is_empty():
+		var current: String = pending.pop_back()
+		if found.has(current):
+			continue
+		found[current] = true
+		var idea := IdeaCalculator.get_idea(current)
+		if idea != null:
+			pending.append_array(idea.prerequisites)
+	return found

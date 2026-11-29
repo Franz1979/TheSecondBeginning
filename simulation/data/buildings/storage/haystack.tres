@@ -7,11 +7,13 @@
 ; campo), uno per trespolo; conservazione x1,5 sui Materiali grezzi (240 giorni -> 360, fino al raccolto dopo). Solo
 ; paglia e fieno (storage_accepted_resources; la paglia accetta solo questo tipo, SecondaryResourceRules.
 ; storage_building_types). Sulla mappa un trespolo pieno ogni 200 (HaystackShape.racks_full). Senza porta.
+; Sblocco spostato su Allevamento il 2026-11-28 (richiesta utente): arriva col fieno selvatico (falciato nelle aree di
+; raccolta), prima del campo; la paglia resta di Agricoltura.
 [resource]
 script = ExtResource("1_haystack")
 building_name = "building_haystack"
 category = 2
-required_idea_id = "agriculture"
+required_idea_id = "animal_husbandry"
 required_labor = 800
 lifespan_years = 20
 max_durability = 40

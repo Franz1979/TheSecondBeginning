@@ -7,7 +7,7 @@ extends RefCounted
 # ordine; la scena li prova in quell'ordine e il primo che consuma il clic vince (un comando può ancora rinunciare, per
 # esempio il trasporto da un edificio vuoto). Nessun comando = movimento verso il punto. Senza stato.
 
-enum Command { BURY, HUNT, BUTCHER, CUT, QUARRY, PICKUP, BUILD, TRANSPORT, FISH, CLAY, FILL_JAR, TRAP }
+enum Command { BURY, HUNT, BUTCHER, CUT, QUARRY, PICKUP, BUILD, TRANSPORT, FISH, CLAY, FILL_JAR, TRAP, MOW }
 
 
 # Comandi possibili per `targets`, in ordine di priorità:
@@ -16,6 +16,8 @@ enum Command { BURY, HUNT, BUTCHER, CUT, QUARRY, PICKUP, BUILD, TRANSPORT, FISH,
 #   - taglio e cava solo con l'attrezzo (CHOPPING / DIGGING, in cintura o nello zaino), con la pianta o la roccia
 #     visibile in dettaglio e mai su un edificio con un lavoro da riprendere (è per Costruisci/Demolisci/Ripara);
 #   - argilla (2026-11-04) con l'attrezzo DIGGING, come la cava: `targets.clay` c'è solo dopo l'idea Vasellame;
+#   - falciatura (2026-11-29) col falcetto (REAPING) su una microcella d'erba con fieno (`targets.hay`), visibile in
+#     dettaglio: anche nel popup delle trappole;
 #   - pesca (2026-10-31) su un punto del ruscello con pesci visibile in dettaglio. Senza la lenza (FISHING, in cintura o
 #     nello zaino) resta il comando, come la caccia senza arma: lo rifiuta FishCommandService con l'avviso (2026-11-01,
 #     richiesta utente — prima diventava un "vai lì" muto), a meno che lì ci sia altro da fare (raccolta, edificio);
@@ -60,6 +62,8 @@ static func candidates(ctx: GameContext, worker: HumanIndividual, targets: Right
 			and ToolGateService.has_tool_for(worker, TaskTypes.ToolCategory.DIGGING):
 		if FogOfWarVerificationService.is_detail_visible(ctx.live_cells, targets.clay["macro_coords"], targets.clay["position"], day):
 			commands.append(Command.CLAY)
+	if can_mow(ctx, worker, targets, on_resumable_building):
+		commands.append(Command.MOW)
 	if not targets.stream_fish.is_empty() and (ToolGateService.has_tool_for(worker, TaskTypes.ToolCategory.FISHING) 			or (targets.pickup_candidates.is_empty() and targets.building == null)):
 		if FogOfWarVerificationService.is_detail_visible(ctx.live_cells, targets.stream_fish["macro_coords"], targets.stream_fish["position"], day):
 			commands.append(Command.FISH)
@@ -72,6 +76,15 @@ static func candidates(ctx: GameContext, worker: HumanIndividual, targets: Right
 		commands.append(Command.BUILD)
 		commands.append(Command.TRANSPORT)
 	return commands
+
+
+# Falcia (2026-11-29): fieno sotto il mouse, falcetto in cintura o nello zaino, microcella visibile in dettaglio.
+static func can_mow(ctx: GameContext, worker: HumanIndividual, targets: RightClickTargets, on_resumable_building: bool = false) -> bool:
+	if on_resumable_building or targets.hay.is_empty() or not ToolGateService.has_tool_for(worker, TaskTypes.ToolCategory.REAPING):
+		return false
+	return FogOfWarVerificationService.is_detail_visible(
+		ctx.live_cells, targets.hay["macro_coords"], targets.hay["position"], ctx.game_data.get_absolute_day()
+	)
 
 
 # Nassa con pesci su un punto del ruscello con pesci, e il lavoratore ha la lenza: due lavori possibili, si sceglie.

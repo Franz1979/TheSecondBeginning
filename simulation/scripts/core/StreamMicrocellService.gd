@@ -78,6 +78,92 @@ static func is_ford_site(positions: Dictionary, pos: Vector2i) -> bool:
 	return neighbors == 1 and (pos.x == 0 or pos.y == 0 or pos.x == World.WIDTH - 1 or pos.y == World.HEIGHT - 1)
 
 
+# Guado sul gradino diagonale (2026-11-28, richiesta utente): dove il ruscello, disegnato in diagonale, nella logica fa un
+# gradino a Z, le due microcelle d'angolo affiancate si attraversano insieme come un tratto solo. Compagne possibili di
+# `pos`: i vicini di ruscello B tali che `pos` e B sono passaggi normali (is_ford_site con due vicini) e l'altro vicino di
+# ciascuno va da parti opposte, di traverso al passo pos→B (la Z; una U, con i due che girano dallo stesso lato, no). In
+# una scaletta lunga le compagne sono due: sceglie il cursore (pick_ford_partner).
+static func ford_partner_candidates(positions: Dictionary, pos: Vector2i) -> Array[Vector2i]:
+	var result: Array[Vector2i] = []
+	var pos_dirs := _stream_directions(positions, pos)
+	if pos_dirs.size() != 2 or not is_ford_site(positions, pos):
+		return result
+	for step: Vector2i in pos_dirs:
+		var partner: Vector2i = pos + step
+		var partner_dirs := _stream_directions(positions, partner)
+		if partner_dirs.size() != 2 or not is_ford_site(positions, partner):
+			continue
+		var pos_other: Vector2i = pos_dirs[0] if pos_dirs[1] == step else pos_dirs[1]
+		var partner_other: Vector2i = partner_dirs[0] if partner_dirs[1] == -step else partner_dirs[1]
+		if pos_other == -partner_other and pos_other.x * step.x + pos_other.y * step.y == 0:
+			result.append(partner)
+	return result
+
+
+# Compagna scelta col cursore (2026-11-28): `cursor_offset` = mouse rispetto al centro della microcella `pos`, in microcelle.
+# Una sola candidata: quella; due: la più vicina alla direzione del cursore. Nessuna: Building.NO_FORD_PARTNER.
+static func pick_ford_partner(positions: Dictionary, pos: Vector2i, cursor_offset: Vector2) -> Vector2i:
+	var best := Building.NO_FORD_PARTNER
+	var best_score := -INF
+	for partner in ford_partner_candidates(positions, pos):
+		var score := Vector2(partner - pos).dot(cursor_offset)
+		if score > best_score:
+			best_score = score
+			best = partner
+	return best
+
+
+# Fila di pietre del guado sul gradino (2026-11-28, solo disegno): dal bordo esterno di `anchor` a quello di `partner`,
+# [inizio, fine] in microcelle della cella (continue). Ogni microcella della Z ha due lati di terra: quello in linea col
+# passo anchor→partner (la fila dritta, di regola) e quello di traverso; vince quello di traverso solo se lì c'è un pezzo
+# di sentiero (`linked`: Vector2i -> true) e in linea no, così la fila arriva dove il sentiero si attacca. Vuoto se
+# `partner` non è una compagna di `anchor`.
+const FORD_SPAN_BANK_MARGIN := 0.12
+
+
+static func ford_span(positions: Dictionary, anchor: Vector2i, partner: Vector2i, linked: Dictionary) -> PackedVector2Array:
+	if not ford_partner_candidates(positions, anchor).has(partner):
+		return PackedVector2Array()
+	var step := partner - anchor
+	var anchor_dirs := _stream_directions(positions, anchor)
+	var anchor_other: Vector2i = anchor_dirs[0] if anchor_dirs[1] == step else anchor_dirs[1]
+	# Lati di terra: anchor -step (in linea) o -anchor_other (di traverso); partner +step o +anchor_other.
+	var anchor_side := _ford_bank_side(anchor, -step, -anchor_other, linked)
+	var partner_side := _ford_bank_side(partner, step, anchor_other, linked)
+	var start := Vector2(anchor) + Vector2(0.5, 0.5) + Vector2(anchor_side) * 0.5
+	var end := Vector2(partner) + Vector2(0.5, 0.5) + Vector2(partner_side) * 0.5
+	return PackedVector2Array([start, end])
+
+
+# Mezza lunghezza utile della fila (dal centro all'ultima pietra), in microcelle: la fila meno un margine sulle rive.
+static func ford_span_half_length(span: PackedVector2Array) -> float:
+	if span.size() != 2:
+		return 0.0
+	return maxf(span[0].distance_to(span[1]) * 0.5 - FORD_SPAN_BANK_MARGIN, 0.1)
+
+
+# Angolo della fila (stessa convenzione di ford_angle: la fila, disegnata lungo Y, ruotata di quell'angolo).
+static func ford_span_angle(span: PackedVector2Array) -> float:
+	if span.size() != 2:
+		return 0.0
+	var along := span[1] - span[0]
+	return atan2(-along.x, along.y)
+
+
+static func _ford_bank_side(pos: Vector2i, in_line: Vector2i, across: Vector2i, linked: Dictionary) -> Vector2i:
+	if linked.has(pos + across) and not linked.has(pos + in_line):
+		return across
+	return in_line
+
+
+static func _stream_directions(positions: Dictionary, pos: Vector2i) -> Array[Vector2i]:
+	var result: Array[Vector2i] = []
+	for direction: Vector2i in _DIRECTIONS:
+		if positions.has(pos + direction):
+			result.append(direction)
+	return result
+
+
 # Angolo del guado (2026-11-04, richiesta utente): la fila di pietre, disegnata lungo Y, attraversa il ruscello. Tratto
 # dritto o bordo: perpendicolare al corso. Curva: in diagonale, dalla riva esterna a quella interna. Fuori dal ruscello: 0.
 static func ford_angle(positions: Dictionary, pos: Vector2i) -> float:

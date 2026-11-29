@@ -131,7 +131,8 @@ static func known_workstation_display_name(resource_name: String, folk: Folk) ->
 # Capanna del vasellaio (2026-11-07, richiesta utente): fuma mentre cuoce giare e ciotole (ricette a combustibile).
 # Focolare (2026-11-19, richiesta utente — vista 3D): acceso mentre ci si fa una ricetta a combustibile (carne e pesce
 # cotti, lancia indurita al fuoco…). Il 2D del focolare non lo legge (disegna sempre la fiamma); lo usa la vista 3D.
-const SMOKING_TYPES: Array[String] = ["smokehouse", "healer_hut", "potter_hut", "campfire"]
+# Forno d'argilla (2026-11-28, incendio negli edifici): acceso mentre cuoce, così FireStateService lo vede come fiamma.
+const SMOKING_TYPES: Array[String] = ["smokehouse", "healer_hut", "potter_hut", "campfire", "clay_oven"]
 
 static func refresh_smoking(world: World, individuals: Array[HumanIndividual]) -> Array[Building]:
 	var changed: Array[Building] = []

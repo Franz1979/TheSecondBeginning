@@ -76,6 +76,20 @@ static func set_beaten(material: ShaderMaterial, beaten_image: Image) -> void:
 	_set_mask(material, "beaten_mask", beaten_image)
 
 
+# Striscia di terra sotto il sentiero nell'erba (PathStrip3D, null = nessuna): una texture sola, aggiornata sul posto.
+static func set_path_strip(material: ShaderMaterial, path_image: Image) -> void:
+	if path_image == null:
+		material.set_shader_parameter("use_path_mask", false)
+		return
+	_set_mask(material, "path_mask", path_image)
+	material.set_shader_parameter("use_path_mask", true)
+
+
+# Maschera dell'erba calpestata dei pascoli della cella (GameStateReader.trampled_grass_image).
+static func set_trampled(material: ShaderMaterial, trampled_image: Image) -> void:
+	_set_mask(material, "trampled_mask", trampled_image)
+
+
 # Pesi dei bordi cotti da TerrainWeightsBaker3D (immagini con le mipmap): da qui lo shader li legge al posto dei rumori.
 static func set_baked_weights(material: ShaderMaterial, weights_a: Image, weights_b: Image) -> void:
 	_set_mask(material, "baked_weights_a", weights_a)

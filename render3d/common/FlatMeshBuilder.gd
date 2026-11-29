@@ -77,3 +77,12 @@ static func vertex_color_material() -> StandardMaterial3D:
 	material.roughness = 1.0
 	material.metallic_specular = 0.2
 	return material
+
+
+# Come vertex_color_material ma per i modelli esportati da Blender (.glb, 2026-11-28): lì i colori dei vertici sono già
+# lineari (il glTF li salva così), e trattarli come sRGB li scuriva una seconda volta (animali quasi neri, erba, frutti,
+# mucchi e trappole più scuri che in Blender).
+static func vertex_color_linear_material() -> StandardMaterial3D:
+	var material := vertex_color_material()
+	material.vertex_color_is_srgb = false
+	return material

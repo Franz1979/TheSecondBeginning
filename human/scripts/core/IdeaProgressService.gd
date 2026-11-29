@@ -31,6 +31,8 @@ static func add_thoughts(folk: Folk, amount: int) -> bool:
 	# (GameSaveService/GameLoadService, invariati — il campo esisteva già), nessuna modifica lì
 	# necessaria.
 	folk.thoughts_count += amount
+	# Consigli strategici (2026-11-27): giorni senza pensieri azzerati.
+	StrategicHintService.note_thought_deposited(GameSettings.active_game_data)
 	if folk.active_idea_id == "":
 		# Nessuna Idea attiva (2026-09-21, richiesta utente — la scelta è del giocatore, vedi
 		# select_idea sotto, non più automatica): il pensiero depositato è PERSO ai fini della

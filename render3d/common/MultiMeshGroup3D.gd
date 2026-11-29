@@ -43,9 +43,15 @@ const LOD_FAR := 2
 const LOD_SWITCH_GROUP := &"lod_switch_3d"
 
 
+# previous (2026-11-28, scatto camminando: a ogni passo che cambia la nebbia si rifacevano tutti i cespugli, 30-65 ms):
+# il gruppo costruito la volta prima con gli stessi argomenti. Un blocco con le stesse copie di allora (stesse
+# trasformazioni e colori, nello stesso ordine, stessa forma) si sposta qui così com'è invece di rifarlo; si rifanno solo
+# i blocchi cambiati. Chi modifica poi le copie di un blocco (out_slots, _set_slot di Shrubs3D) lo segna con
+# mark_chunk_changed, così la volta dopo non viene riusato con le copie vecchie. reusable: segna i blocchi anche quando
+# previous manca (prima costruzione), così la volta dopo si possono già riusare.
 static func build(node_name: String, meshes: Array, transforms_by_mesh: Array, material: Material, colors_by_mesh: Array = [],
 		cast_shadows := true, out_slots: Array = [], shadows_only := false, lod_role := LOD_NONE,
-		lod_pixels := 0.0) -> Node3D:
+		lod_pixels := 0.0, previous: Node3D = null, reusable := false) -> Node3D:
 	var node := Node3D.new()
 	node.name = node_name
 	for i in range(meshes.size()):
@@ -68,6 +74,26 @@ static func build(node_name: String, meshes: Array, transforms_by_mesh: Array, m
 		var mesh_size: float = (meshes[i] as Mesh).get_aabb().get_longest_axis_size()
 		for key in chunks:
 			var indices: Array = chunks[key]
+			var instance_name := "%d_%d_%d" % [i, key.x, key.y]
+			var content_hash := 0
+			if reusable or previous != null:
+				var content: Array = [meshes[i]]
+				for n in range(indices.size()):
+					content.append(transforms[indices[n]])
+					if not colors.is_empty():
+						content.append(colors[indices[n]])
+				content_hash = content.hash()
+				var old_instance: MultiMeshInstance3D = null
+				if previous != null:
+					old_instance = previous.get_node_or_null(instance_name) as MultiMeshInstance3D
+				if old_instance != null and old_instance.multimesh != null \
+						and old_instance.multimesh.get_meta(&"content_hash", 0) == content_hash:
+					previous.remove_child(old_instance)
+					node.add_child(old_instance)
+					if i < out_slots.size():
+						for n in range(indices.size()):
+							slots[indices[n]] = [old_instance.multimesh, n]
+					continue
 			var largest_scale := 0.0
 			var multimesh := MultiMesh.new()
 			multimesh.transform_format = MultiMesh.TRANSFORM_3D
@@ -83,8 +109,10 @@ static func build(node_name: String, meshes: Array, transforms_by_mesh: Array, m
 					slots[indices[n]] = [multimesh, n]
 				if not colors.is_empty():
 					multimesh.set_instance_color(n, colors[indices[n]])
+			if content_hash != 0:
+				multimesh.set_meta(&"content_hash", content_hash)
 			var instance := MultiMeshInstance3D.new()
-			instance.name = "%d_%d_%d" % [i, key.x, key.y]
+			instance.name = instance_name
 			instance.multimesh = multimesh
 			instance.material_override = material
 			if shadows_only:
@@ -105,6 +133,11 @@ static func build(node_name: String, meshes: Array, transforms_by_mesh: Array, m
 				_apply_lod_pixels(instance, lod_pixels)
 			node.add_child(instance)
 	return node
+
+
+# Blocco le cui copie sono state cambiate dopo la costruzione: non va più riusato (vedi previous in build).
+static func mark_chunk_changed(multimesh: MultiMesh) -> void:
+	multimesh.set_meta(&"content_hash", 0)
 
 
 # Nuovi pixel di cambio per tutti i blocchi vicini/lontani già costruiti (vedi lod_role).

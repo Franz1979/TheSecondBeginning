@@ -107,8 +107,51 @@ func _draw() -> void:
 		_rebuild_free_grass()
 	var pastures := pastures_of_cell(game_data, _macro_coords)
 	_has_pastures = not pastures.is_empty()
+	var strengths := trampled_strengths(_cell, pastures, _drawn_day, _free_grass)
+	for lot in strengths:
+		var color := TRAMPLED_COLOR
+		color.a = TRAMPLED_MAX_ALPHA * float(strengths[lot])
+		draw_rect(Rect2(Vector2(lot) * CELL_SIZE, Vector2(CELL_SIZE, CELL_SIZE)), color)
+
+
+# Erba calpestata dei pascoli `pastures` della cella: microcella -> forza tra 0 e 1 (più forte al centro, con una piccola
+# variazione fissa per cella così il bordo non è un cerchio perfetto). Solo erba libera (`free_grass`, free_grass_of) e
+# terreno ancora ricordato. La stessa per il 2D (_draw) e per il terreno 3D (GameStateReader.trampled_grass, 2026-11-28).
+static func trampled_strengths(cell: LiveMacroCell, pastures: Array[Vector2], day: int, free_grass: Dictionary) -> Dictionary:
+	var result := {}
+	var radius := AnimalGroupRenderer.HABIT_DWELL_RADIUS
+	var reach := int(ceil(radius))
 	for point in pastures:
-		_draw_trampled(point, _drawn_day)
+		var origin := Vector2i(floori(point.x), floori(point.y))
+		for dy in range(-reach, reach + 1):
+			for dx in range(-reach, reach + 1):
+				var lot := origin + Vector2i(dx, dy)
+				if lot.x < 0 or lot.y < 0 or lot.x >= GRID_SIZE or lot.y >= GRID_SIZE or not free_grass.has(lot):
+					continue
+				if not _is_terrain_remembered(cell, lot, day):
+					continue
+				var distance := (Vector2(lot) + Vector2(0.5, 0.5)).distance_to(point)
+				var jitter := float(hash([lot, point]) % 1000) / 1000.0 # 0..1, fisso
+				var strength := clampf(1.0 - distance / radius + (jitter - 0.5) * 0.35, 0.0, 1.0)
+				if strength > float(result.get(lot, 0.0)):
+					result[lot] = strength
+	return result
+
+
+# Erba senza alberi, arbusti né rocce del renderer: microcella -> true.
+static func free_grass_of(renderer: MicroCellRenderer) -> Dictionary:
+	var result := {}
+	if renderer == null:
+		return result
+	var veg: Dictionary = renderer.vegetation_positions
+	for lot in veg.get(GameTypes.WorldObjectType.GRASS, []):
+		result[Vector2i(lot.x, lot.y)] = true
+	for type in [GameTypes.WorldObjectType.TREE, GameTypes.WorldObjectType.SHRUB]:
+		for individual in veg.get(type, []):
+			result.erase(Vector2i(individual.x, individual.y))
+	for rock in renderer.stone_positions:
+		result.erase(Vector2i(rock.x, rock.y))
+	return result
 
 
 func _fog_version() -> int:
@@ -141,36 +184,4 @@ func _sources_unchanged() -> bool:
 
 func _rebuild_free_grass() -> void:
 	_seen_sources = _sources()
-	_free_grass.clear()
-	if _seen_sources.is_empty():
-		return
-	for lot in _seen_sources[0]:
-		_free_grass[Vector2i(lot.x, lot.y)] = true
-	for index in [1, 2]:
-		for individual in _seen_sources[index]:
-			_free_grass.erase(Vector2i(individual.x, individual.y))
-	for rock in _seen_sources[3]:
-		_free_grass.erase(Vector2i(rock.x, rock.y))
-
-
-# Chiazza di erba calpestata: una tinta per microcella d'erba libera, più forte al centro, con un po' di variazione fissa
-# per cella così il bordo non è un cerchio perfetto.
-func _draw_trampled(point: Vector2, day: int) -> void:
-	var radius := AnimalGroupRenderer.HABIT_DWELL_RADIUS
-	var reach := int(ceil(radius))
-	var origin := Vector2i(floori(point.x), floori(point.y))
-	for dy in range(-reach, reach + 1):
-		for dx in range(-reach, reach + 1):
-			var lot := origin + Vector2i(dx, dy)
-			if lot.x < 0 or lot.y < 0 or lot.x >= GRID_SIZE or lot.y >= GRID_SIZE or not _free_grass.has(lot):
-				continue
-			if not _is_terrain_remembered(_cell, lot, day):
-				continue
-			var distance := (Vector2(lot) + Vector2(0.5, 0.5)).distance_to(point)
-			var jitter := float(hash([lot, point]) % 1000) / 1000.0 # 0..1, fisso
-			var strength := 1.0 - distance / radius + (jitter - 0.5) * 0.35
-			if strength <= 0.0:
-				continue
-			var color := TRAMPLED_COLOR
-			color.a = TRAMPLED_MAX_ALPHA * clampf(strength, 0.0, 1.0)
-			draw_rect(Rect2(Vector2(lot) * CELL_SIZE, Vector2(CELL_SIZE, CELL_SIZE)), color)
+	_free_grass = free_grass_of(_renderer)

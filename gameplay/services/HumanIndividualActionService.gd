@@ -1308,6 +1308,9 @@ func _continue_work_area_haul(individual: HumanIndividual, task: Task, world: Wo
 					continue
 				if TerrainScatteredResourceService.is_resource_locked(candidate):
 					continue
+				# Senza un magazzino che la accetti finirebbe in un mucchio a terra (2026-11-27).
+				if not WarehouseSelectionService.any_accepts(world, candidate):
+					continue
 				fill_names.append(candidate)
 			var fill_fitting := HaulZoneService.fitting_names(individual, fill_names)
 			var fill_found: Variant = HaulZoneService.find_work_area_target_cell(area, macro_state, fill_fitting, individual) \
@@ -1326,7 +1329,7 @@ func _continue_work_area_haul(individual: HumanIndividual, task: Task, world: Wo
 				task.step_descriptions[fill_count - 2] = "task_haul_resource_step_walk"
 				task.step_descriptions[fill_count - 1] = "task_haul_resource_step_pickup"
 				return
-	_end_work_area_trip(individual, task, zone, area, macro_state, names)
+	_end_work_area_trip(individual, task, world, zone, area, macro_state, names)
 
 
 # Fine di un viaggio di raccolta in una WorkArea: ricerca del magazzino per le risorse raccolte nel viaggio (stessa
@@ -1335,7 +1338,7 @@ func _continue_work_area_haul(individual: HumanIndividual, task: Task, world: Wo
 # ripetizione passa dal segnale repeat_requested del PickUp che ha appena concluso (GameScene accoda la Task). Nessuna
 # raccolta nel viaggio = nessuno scarico e nessuna ripetizione: la Task si chiude.
 func _end_work_area_trip(
-	individual: HumanIndividual, task: Task, zone: Dictionary, area: WorkArea, macro_state: MacroCellState, names: Array[String]
+	individual: HumanIndividual, task: Task, world: World, zone: Dictionary, area: WorkArea, macro_state: MacroCellState, names: Array[String]
 ) -> void:
 	var trip_resources: Array = task.context.get(HaulZoneService.CONTEXT_TRIP_RESOURCES, [])
 	task.context.erase(HaulZoneService.CONTEXT_TRIP_RESOURCES)
@@ -1350,6 +1353,17 @@ func _end_work_area_trip(
 		return
 	task.context["pending_warehouse_search"] = {"searches": searches, "excluded_building_ids": []}
 	if not TaskRepeatRules.is_enabled(task.context) or area == null:
+		return
+	# Nessun magazzino accetta niente di quello raccolto (2026-11-27): niente viaggio successivo, finirebbe in un altro
+	# mucchio a terra. Al più resta il mucchio di questo viaggio.
+	var any_storable := false
+	for search in searches:
+		if WarehouseSelectionService.any_accepts(world, String(search["resource_name"])):
+			any_storable = true
+			break
+	if not any_storable:
+		if DebugLogging.ENABLED and DebugLogging.SHOW_PICKUP_LOGS:
+			print("[PICKUP] #%d %s: ripetizione nella zona fermata — nessun magazzino accetta il raccolto." % [individual.id, individual.name])
 		return
 	var repeats_done: int = TaskRepeatRules.get_count(task.context)
 	var max_repeats: int = HaulZoneService.get_max_repeats(zone)
@@ -2171,7 +2185,7 @@ func _continue_quarry_zone_series(individual: HumanIndividual, task: Task, game_
 		# Consegna non riuscita: la serie si chiude, col motivo scritto dalla consegna (deposito, spazio) se c'è.
 		if task.context.has(CONTEXT_SERIES_STOP_REASON) and not QuarryZoneService.is_series_complete(series):
 			task_message_requested.emit(individual, series_stopped_message(
-				individual, QuarryZoneService.SERIES_STOPPED_KEY, series, String(task.context[CONTEXT_SERIES_STOP_REASON])
+				individual, QuarryZoneService.series_stopped_key(series), series, String(task.context[CONTEXT_SERIES_STOP_REASON])
 			))
 		return
 	if QuarryZoneService.is_series_complete(series):
@@ -2756,6 +2770,11 @@ static func resolve_idle_individual(individual: HumanIndividual, age_band: Human
 	# PRIMA della lista dei lavori (con la coda sempre piena non ci si arrivava mai). Solo una verifica: partono solo con
 	# uno slot vuoto e un capo/sacca libero in deposito, altrimenti si prosegue con la lista. Non all'arrivo al punto di
 	# assegnazione (già verificato alla partenza) né dopo un annullo con H del giocatore.
+	# Stesso lavoro di fila (2026-11-30, richiesta utente — JobBoardService.SAME_KIND_CHAIN_ENABLED): dopo bisogni, coda e
+	# carico, PRIMA di riporre travois e attrezzi, un altro lavoro della lista dello stesso tipo, preso da dove si trova.
+	if not individual.skip_job_board_once and not arrived_at_assignment_point \
+			and JobBoardService.try_chain_same_kind(individual):
+		return
 	if not individual.skip_job_board_once and not arrived_at_assignment_point:
 		# Travois (2026-10-24): riportato appena libero, prima di cercare altro.
 		if ToolFetchService.try_return_towed(individual, age_band, world):

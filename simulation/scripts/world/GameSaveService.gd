@@ -123,6 +123,9 @@ func save_game_to_json(
 			# Ultimo giorno di pulizia periodica del fog of war (vedi GameData) — deve
 			# sopravvivere a save/load per non sfasare la cadenza reale.
 			"fog_of_war_last_prune_absolute_day": game_data.fog_of_war_last_prune_absolute_day,
+			# Consigli strategici (2026-11-27, vedi GameData).
+			"last_thought_day": game_data.last_thought_day,
+			"strategic_hint_last_shown": game_data.strategic_hint_last_shown,
 			# Individui animali delle celle vive + prossimo id (individui animali step 2, vedi
 			# GameData) — già soli tipi JSON-nativi, scritti da GameScene prima del salvataggio.
 			"animal_individuals_by_cell": game_data.animal_individuals_by_cell,
@@ -167,6 +170,8 @@ func save_game_to_json(
 			"next_ground_pile_id": game_data.next_ground_pile_id,
 			# Eventi casuali programmati (2026-09-26): già JSON-nativi.
 			"scheduled_random_events": game_data.scheduled_random_events,
+			# Incendio in attesa di un edificio acceso (2026-11-28).
+			"building_fire_pending": game_data.building_fire_pending,
 			# Raffreddamento per categoria di eventi (2026-09-27): id categoria -> anno, già JSON-nativo.
 			"random_event_category_last_year": game_data.random_event_category_last_year,
 			# Stato dei lavori senza nessuno assegnato (2026-10-07, JobBoardService): chiave -> stato, già JSON-nativo.
@@ -209,6 +214,7 @@ func save_game_to_json(
 			"real_seconds_playing": game_data.real_seconds_playing,
 			"job_board_single_builder": game_data.job_board_single_builder,
 			"inventory_interval_hours": game_data.inventory_interval_hours,
+			"stock_order_repeats_max": game_data.stock_order_repeats_max,
 			"last_inventory_end": game_data.last_inventory_end,
 			"last_inventory_by": game_data.last_inventory_by,
 			"stock_snapshot": game_data.stock_snapshot,
@@ -521,6 +527,8 @@ func save_game_to_json(
 			"crop_lots": building.crop_lots.map(func(lot: CropLot) -> Dictionary: return lot.to_dict()),
 			# Appezzamenti entrati nel campo (2026-11-15).
 			"field_extra_cells": building.field_extra_cells.map(func(cell: Vector2i) -> Array: return [cell.x, cell.y]),
+			# Guado sul gradino diagonale (2026-11-28): microcella compagna, [-1, -1] = nessuna.
+			"ford_partner": [building.ford_partner.x, building.ford_partner.y],
 			# Materiali davvero usati (2026-11-15, materiali con opzioni).
 			"built_materials": building.built_materials,
 			"crop_auto_mode": building.crop_auto_mode,
@@ -587,6 +595,12 @@ func save_game_to_json(
 			"soup_freshness": building.soup_freshness,
 			"soup_shares": building.soup_shares,
 			"soup_portions_total": building.soup_portions_total,
+			# Incendio (2026-11-28, BuildingFireService).
+			"fire_level": building.fire_level,
+			"fire_max_level": building.fire_max_level,
+			"fire_discovered": building.fire_discovered,
+			"fire_injured": building.fire_injured,
+			"fire_scorch": building.fire_scorch,
 		})
 
 	# Fog of war (vedi FogOfWarMemory.gd/GameScene.fog_of_war_memories) — una entry per macrocella

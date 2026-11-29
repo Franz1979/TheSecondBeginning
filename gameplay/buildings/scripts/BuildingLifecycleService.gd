@@ -379,7 +379,10 @@ static func collapse_ruined_buildings(ctx: GameContext, effects: GameEffects) ->
 # Attrezzeria) e materiali: tutto perso, nessun mucchio. Con BuildingRules.leaves_rubble al suo posto nascono le "Macerie"
 # (rubble, 1x1): una per ogni microcella dell'ingombro (2026-10-18, richiesta utente — sgomberabili una per una), con i
 # detriti dell'edificio divisi tra loro (split_debris); senza, le celle tornano libere. Avviso al giocatore e riga [COLLAPSE].
-static func collapse(ctx: GameContext, building: Building, effects: GameEffects) -> void:
+# Crollo per incendio (2026-11-28, BuildingFireService): `keep_contents` = il contenuto rimasto (quello non bruciato, già
+# tolto da chi chiama) cade a terra con demolish invece di andare perso; `rubble_origin` = origine delle macerie.
+static func collapse(ctx: GameContext, building: Building, effects: GameEffects, keep_contents: bool = false,
+		rubble_origin: String = Building.RUBBLE_ORIGIN_COLLAPSE) -> void:
 	var display_name := building.get_display_name()
 	var leaves_rubble: bool = building.rules.leaves_rubble
 	var source_type := building.building_type_name
@@ -389,9 +392,10 @@ static func collapse(ctx: GameContext, building: Building, effects: GameEffects)
 	var freed := close_tasks_on_building(ctx, building, COLLAPSE_CLOSED_TASK_NAMES, null)
 	building.repair_requested = false
 	# Tutto perso: demolish non trova nulla da far cadere a terra.
-	building.stored_resources.clear()
-	building.production_output.clear()
-	building.toolkit.clear()
+	if not keep_contents:
+		building.stored_resources.clear()
+		building.production_output.clear()
+		building.toolkit.clear()
 	# Materiali della riparazione persi anche loro (2026-10-10, passo 5); piano chiuso (la richiesta è già chiusa sopra).
 	building.repair_materials.clear()
 	building.repair_plan = {}
@@ -399,7 +403,7 @@ static func collapse(ctx: GameContext, building: Building, effects: GameEffects)
 	resolve_freed(ctx, freed)
 	var rubble_ids: Array[int] = []
 	if leaves_rubble:
-		for rubble in spawn_rubble_on_cells(ctx, source_type, macro_coords, rubble_cells, WasteDisposalService.rubble_debris_quantity(source_type), effects):
+		for rubble in spawn_rubble_on_cells(ctx, source_type, macro_coords, rubble_cells, WasteDisposalService.rubble_debris_quantity(source_type), effects, rubble_origin):
 			rubble_ids.append(rubble.id)
 	# Crollo con macerie (2026-10-10, evento di felicità): tutto il villaggio; chi ci abitava ha già perso la casa sopra.
 	if leaves_rubble:
@@ -413,7 +417,8 @@ static func collapse(ctx: GameContext, building: Building, effects: GameEffects)
 	])
 	effects.notify(
 		NotificationTypes.NotificationPopupType.BUILDING_COLLAPSED,
-		GameContext.tr_text("notification_building_collapsed" if leaves_rubble else "notification_building_lost").format({"building": display_name})
+		GameContext.tr_text("notification_building_burned_down" if rubble_origin == Building.RUBBLE_ORIGIN_FIRE
+			else ("notification_building_collapsed" if leaves_rubble else "notification_building_lost")).format({"building": display_name})
 	)
 	# Sgombero automatico (2026-10-10): le macerie appena nate si controllano subito.
 	BuildingMaintenanceService.request_rubble_check(ctx.game_data)

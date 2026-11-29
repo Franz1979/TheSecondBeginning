@@ -111,6 +111,34 @@ static func assign_dig_clay(
 	_assign_extraction(ctx, worker, task, macro_coords, position, "task_activity_clay", "quarry", ClayDepositService.RESOURCE_NAME, silent, effects)
 
 
+# Falciatura del fieno (2026-11-29, Falcia) sulla microcella d'erba `hay` ({"macro_coords", "position"}): la stessa
+# estrazione con la fonte SOURCE_HAY (falcetto, un giorno, 100 fieno a terra e consegna al pagliaio). Rifiuto se il lotto
+# non ha fieno adesso (già falciato, fuori estate) o è già nel lavoro di un pipottino; parametri come assign_dig_clay.
+static func assign_mow(
+	ctx: GameContext, worker: HumanIndividual, hay: Dictionary, effects: GameEffects, work_area_id: int = -1, series: Dictionary = {}, silent: bool = false
+) -> void:
+	if worker == null or hay.is_empty():
+		return
+	var macro_coords: Vector2i = hay["macro_coords"]
+	var position: Vector2i = hay["position"]
+	var cell: LiveMacroCell = ctx.live_cells.get(macro_coords)
+	if cell == null or ExtractionSourceService.get_remaining(ExtractionSourceService.SOURCE_HAY, cell.macro_state, position) <= 0:
+		return
+	var holder := find_target_holder(ctx.individuals, func(step: Action) -> bool:
+		return step is QuarryAction and (step as QuarryAction).is_same_rock(macro_coords, position, ExtractionSourceService.SOURCE_HAY)
+	)
+	if holder != null:
+		if silent:
+			return
+		effects.command_icon_at_microcell(macro_coords, position, "task_rejected")
+		CommandFeedback.reject(worker, GameContext.tr_text("mow_reject_reserved").format({"name": holder.name}), effects)
+		return
+	var task := TaskBuilderService.build_quarry_task(worker, macro_coords, position, work_area_id, series, ExtractionSourceService.SOURCE_HAY)
+	if task == null:
+		return
+	_assign_extraction(ctx, worker, task, macro_coords, position, "task_activity_mow", "mow", ExtractionSourceService.HAY_RESOURCE_NAME, silent, effects)
+
+
 # "Taglia tutto qui" (`all_plants`: {"macro_coords", "lot"}): serie sulle piante disponibili della microcella, la prima
 # scelta per `worker`. Nessuna pianta: messaggio.
 static func assign_cut_all_plants(ctx: GameContext, worker: HumanIndividual, all_plants: Dictionary, effects: GameEffects) -> void:

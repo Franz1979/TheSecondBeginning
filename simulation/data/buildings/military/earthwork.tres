@@ -18,3 +18,4 @@ upgrades_to = "palisade"
 required_space = 1
 has_door = false
 visibility_radius = 2
+non_flammable = true

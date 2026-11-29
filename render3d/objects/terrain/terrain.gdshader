@@ -40,6 +40,21 @@ uniform sampler2D baked_weights_b : filter_linear_mipmap, repeat_disable;
 // Terra battuta (una per microcella, DirtGround3D): R = 1 dove c'è, G = più scura (deposito), B = mattonella dell'edificio
 // "Terra battuta" (terra marrone scura); senza B = terra chiara sotto un altro edificio. Nero = niente.
 uniform sampler2D beaten_mask : hint_default_black, filter_linear, repeat_disable;
+// Striscia di terra sotto il sentiero di ciottoli nell'erba (2026-11-28, PathStrip3D, 8 pixel per microcella): R = 1 sulla
+// linea, 0,5 sul bordo. Solo nelle celle con un sentiero così (use_path_mask). Bordo mosso dal rumore e dal rilievo.
+uniform bool use_path_mask = false;
+uniform sampler2D path_mask : hint_default_black, filter_linear, repeat_disable;
+uniform float path_edge_noise = 0.35;
+// Sfumatura della striscia sopra la terra battuta: da path_soft_low (bordo esterno, scuro) a path_soft_high (chiaro pieno).
+uniform float path_soft_low = 0.02;
+uniform float path_soft_high = 0.9;
+// Erba calpestata dei pascoli delle mandrie (2026-11-28, come HerdSignLayer del 2D): R = forza, 1 al centro del pascolo.
+uniform sampler2D trampled_mask : hint_default_black, filter_linear, repeat_disable;
+// Quanto la tinta va verso la terra al centro del pascolo (il 2D: 0,45) e quanto la terra è scura (sotto, il prato resta).
+uniform float trampled_amount = 0.5;
+uniform float trampled_darkness = 0.8;
+// Bordo mosso dal rumore (microcelle), così la chiazza non segue i quadretti.
+uniform float trampled_edge_wiggle = 1.2;
 
 // Nebbia (la texture del 2D, FogOfWarRenderer, un pixel per microcella): l'alfa è il velo del 2D — 0 in vista, 0,1
 // dettaglio fresco, 0,25 risorse fresche, 0,5 solo terreno ricordato, 1 mai vista o dimenticata. Senza = niente nebbia.
@@ -372,9 +387,26 @@ void fragment() {
 	// coprono), e i due si sfumano ai bordi come gli altri suoli.
 	ground = mix(ground, mix(forest * shrub_tint, grass_color, shrub_grass_mix), shrub_w);
 	ground = mix(ground, mix(forest, grass_color, forest_grass_mix), forest_w);
+	// Erba calpestata: il prato si apre sulla terra, più forte al centro del pascolo, col bordo mosso dal rumore.
+	vec2 trampled_shift = (vec2(wiggle_a, wiggle_b) - 0.5) * trampled_edge_wiggle;
+	float trampled_w = texture(trampled_mask, cell_uv + trampled_shift / cell_size).r;
+	trampled_w = smoothstep(0.0, 1.0, trampled_w * (0.75 + edge_n * 0.5)) * trampled_amount;
+	ground = mix(ground, dirt * trampled_darkness, trampled_w);
 	// Terra chiara sotto gli edifici; sulle mattonelle dell'edificio "Terra battuta" (canale B) la terra marrone scura.
 	vec3 beaten_light = beaten_color * (1.0 - beaten_rg.g * beaten_dark_amount) * mix(vec3(1.0), dirt / max(dirt_average, vec3(0.01)), 0.6);
 	ground = mix(ground, mix(beaten_light, dirt, beaten_rg.b), beaten_w);
+	// Sentiero di ciottoli: la stessa terra chiara, solo sulla striscia sotto i sassi. Dopo la terra battuta (2026-11-28):
+	// anche sulla mattonella scura sotto i sassi resta chiaro e i ciottoli si vedono.
+	// Sulla terra battuta (2026-11-29, richiesta utente: il distacco chiaro/scuro sembrava innaturale) il bordo è molto più
+	// morbido: la striscia sfuma per tutta la sua larghezza invece di tagliare netto a metà (path_soft_*).
+	float path_w = 0.0;
+	if (use_path_mask) {
+		float path_v = texture(path_mask, cell_uv).r;
+		float path_hard = smoothstep(0.4, 0.62, path_v + (edge_n - 0.5) * path_edge_noise + dirt_relief * 0.12);
+		float path_soft = smoothstep(path_soft_low, path_soft_high, path_v + (edge_n - 0.5) * path_edge_noise * 0.5);
+		path_w = mix(path_hard, path_soft, beaten_w);
+		ground = mix(ground, beaten_color * mix(vec3(1.0), dirt / max(dirt_average, vec3(0.01)), 0.6), path_w);
+	}
 	ground = mix(ground, sand_color * dirt / max(dirt_average, vec3(0.01)), dirt_w);
 	ground = mix(ground, dirt * rim_darkness, rim_w);
 	// Argilla: dettaglio della sua texture appena accennato, mescolato alla grana della terra, così non è una tinta piatta.
@@ -388,7 +420,7 @@ void fragment() {
 
 	// Ruscello (letto qui: serve a sapere se occorrono normale e ruvidità della terra).
 	vec4 mask = texture(stream_mask, cell_uv);
-	bool need_dirt = beaten_w > 0.0 || dirt_w > 0.0 || rim_w > 0.0 || mask.g > 0.001
+	bool need_dirt = beaten_w > 0.0 || path_w > 0.0 || trampled_w > 0.0 || dirt_w > 0.0 || rim_w > 0.0 || mask.g > 0.001
 		|| (grass_season == 2 && resource_grass_w > 0.0);
 	vec3 n_dirt = vec3(0.5, 0.5, 1.0);
 	float r_dirt = 1.0;
@@ -415,8 +447,9 @@ void fragment() {
 	if (under_w > 0.0) {
 		normal_map = mix(normal_map, layer_grad(forest_normal, f_uv, dpx / forest_tile, dpy / forest_tile, vec4(0.5, 0.5, 1.0, 1.0)).rgb, under_w);
 	}
+	normal_map = mix(normal_map, mix(n_dirt, vec3(0.5, 0.5, 1.0), beaten_flatten), path_w);
 	normal_map = mix(normal_map, mix(n_dirt, vec3(0.5, 0.5, 1.0), beaten_flatten * (1.0 - beaten_rg.b)), beaten_w);
-	normal_map = mix(normal_map, n_dirt, max(dirt_w, rim_w));
+	normal_map = mix(normal_map, n_dirt, max(max(dirt_w, rim_w), trampled_w));
 	float r_clay = 0.0;
 	if (clay_w > 0.0) {
 		normal_map = mix(normal_map, layer_grad(clay_normal, c_uv, dpx / clay_tile, dpy / clay_tile, vec4(0.5, 0.5, 1.0, 1.0)).rgb, clay_w);
@@ -428,6 +461,7 @@ void fragment() {
 
 	float roughness = mix(r_dirt, r_meadow, meadow_w);
 	roughness = mix(roughness, forest_roughness, under_w);
+	roughness = mix(roughness, r_dirt * 0.9, path_w);
 	roughness = mix(roughness, r_dirt * 0.9, beaten_w);
 	roughness = mix(roughness, r_dirt, dirt_w);
 	roughness = mix(roughness, r_dirt * 0.7, rim_w);

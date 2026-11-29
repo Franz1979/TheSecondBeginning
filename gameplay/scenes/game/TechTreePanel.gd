@@ -91,6 +91,9 @@ var _game_data: GameData = null
 # Riquadro evidenziato e mostrato nel pannello di dettaglio (click su un riquadro, qualunque sia il
 # suo stato) — "" = nessuno. Non è l'idea attiva: la ricerca parte solo dal pulsante di dettaglio.
 var _selected_idea_id: String = ""
+# Posizione (angolo in alto a sinistra) di ogni riquadro nel tree_canvas, rifatta da refresh_content: serve a
+# centrare l'idea in ricerca all'apertura (_center_on_idea).
+var _card_positions: Dictionary = {}
 # Linee da disegnare, ricostruite ad ogni refresh_content: {"points": PackedVector2Array, "from_id", "to_id", "met"}
 # in coordinate locali di tree_canvas (vedi _build_edges e _on_tree_canvas_draw).
 var _edges: Array[Dictionary] = []
@@ -133,6 +136,20 @@ func open_dialog(human_folk: Folk, game_data: GameData) -> void:
 	tree_scroll.scroll_horizontal = 0
 	tree_scroll.scroll_vertical = 0
 	show()
+	# Idea in ricerca al centro dello schermo (2026-11-28, richiesta utente). Un fotogramma d'attesa: lo
+	# ScrollContainer aggiorna i limiti di scorrimento solo dopo aver preso la nuova misura del tree_canvas.
+	if _selected_idea_id != "":
+		await get_tree().process_frame
+		_center_on_idea(_selected_idea_id)
+
+
+func _center_on_idea(idea_id: String) -> void:
+	if not visible or not _card_positions.has(idea_id):
+		return
+	var card_center: Vector2 = _card_positions[idea_id] + CARD_SIZE * 0.5
+	var view_size := tree_scroll.size
+	tree_scroll.scroll_horizontal = maxi(int(card_center.x - view_size.x * 0.5), 0)
+	tree_scroll.scroll_vertical = maxi(int(card_center.y - view_size.y * 0.5), 0)
 
 
 # Pubblica e richiamabile anche a pannello già aperto (dal bottone di debug sotto, o da un vero
@@ -219,6 +236,7 @@ func refresh_content() -> void:
 
 	tree_canvas.custom_minimum_size = canvas_size
 	tree_canvas.queue_redraw()
+	_card_positions = positions
 	_update_detail(ideas)
 
 

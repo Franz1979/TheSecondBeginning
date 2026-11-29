@@ -27,9 +27,9 @@ const REQUIRED_IDEA_ID := "task_assignment"
 const DRAWER_CONTENT_ID := &"task_assignment"
 
 const SECTION_FONT_SIZE: int = 12
-const BUTTON_LABEL_FONT_SIZE: int = 10
-# Più bassi (2026-10-11, cassetto largo 300): restano circa quadrati.
-const BUTTON_HEIGHT: float = 46.0
+# Solo icona (2026-11-29, richiesta utente: i nomi non ci stavano più, "Produc", "Traspo"): bottoni circa quadrati, il
+# nome va in testa al tooltip (_set_command_tooltip).
+const BUTTON_HEIGHT: float = 34.0
 const BUTTON_ICON_SIDE: float = 24.0
 const BUTTON_SEPARATION: int = 4
 
@@ -89,6 +89,11 @@ const LIST_ICON_SIDE: float = 20.0
 const DISABLED_MODULATE := Color(1, 1, 1, 0.45)
 const LOCKED_MODULATE := Color(1, 1, 1, 0.55)
 const WAITING_MODULATE := Color(1, 1, 1, 0.7)
+# Prova 2026-11-26 (richiesta utente): nelle righe "In corso" il clic sul nome del lavoro centra il posto, quello sul nome
+# di chi lo fa (seconda riga, illuminata al passaggio) centra il pipottino. false = com'era prima: tutta la riga va sul
+# pipottino. Da togliere (o tenere solo la parte che resta) dopo la prova.
+const SPLIT_IN_PROGRESS_CLICK := true
+const WORKER_HOVER_MODULATE := Color(1.25, 1.25, 0.8, 1.0)
 # Stacco tra "Blocca"/"Sblocca" e la X della riga (2026-10-11: 2 px più le separazioni della riga, prima 10).
 const CANCEL_BUTTON_GAP: float = 2.0
 # Bottone di stato compatto (2026-10-11, cassetto largo 300): margine interno orizzontale e verticale (px).
@@ -192,6 +197,10 @@ const ZONE_KIND_HUNT := "hunt"
 # e la riga della destinazione con il solo pulsante del pesce (set_fish_mode).
 const ZONE_KIND_FISH := "fish"
 var _fish_button: Button = null
+# "Falcia" (2026-11-29, richiesta utente — fieno selvatico): stesso strato, solo il numero di microcelle; bottone col
+# falcetto dopo quelli della barra dei comandi (la barra non ha la Falcia).
+const ZONE_KIND_MOW := "mow"
+var _mow_button: Button = null
 var _hunt_destination_label: Label = null
 var _hunt_button: Button = null
 var _hunt_destination_row: HBoxContainer = null
@@ -278,12 +287,11 @@ func _build_new_task_section() -> void:
 			zone_kind = ZONE_KIND_FISH
 			_fish_button = command_button
 		if zone_kind != "":
-			command_button.pressed.connect(func() -> void:
-				if _cut_overlay != null and _cut_overlay.visible and _zone_kind == zone_kind:
-					close_cut_overlay()
-				else:
-					zone_order_requested.emit(zone_kind)
-			)
+			_connect_zone_button(command_button, zone_kind)
+	_mow_button = _build_command_button({"icon": "mow", "tooltip_key": "drawer_mow_button"})
+	_connect_zone_button(_mow_button, ZONE_KIND_MOW)
+	row.add_child(_mow_button)
+	_apply_zone_available(ZONE_KIND_MOW)
 	_apply_zone_available(ZONE_KIND_CUT)
 	_apply_zone_available(ZONE_KIND_QUARRY)
 	_apply_zone_available(ZONE_KIND_GATHER)
@@ -301,9 +309,19 @@ func _build_new_task_section() -> void:
 	_apply_produce_available()
 	# Settimo bottone "Trasporta" (2026-11-06): ordine da un edificio a un altro, scelti sulla mappa.
 	var transport_button := _build_command_button({"icon": "transport", "tooltip_key": "drawer_transport_button"})
-	transport_button.tooltip_text = TooltipText.wrap(tr("drawer_transport_button_tooltip"))
+	_set_command_tooltip(transport_button, tr("drawer_transport_button_tooltip"))
 	transport_button.pressed.connect(func() -> void: transport_order_requested.emit())
 	row.add_child(transport_button)
+
+
+# Un bottone d'ordine di zona apre il suo strato; un secondo clic sullo stesso bottone lo richiude.
+func _connect_zone_button(button: Button, zone_kind: String) -> void:
+	button.pressed.connect(func() -> void:
+		if _cut_overlay != null and _cut_overlay.visible and _zone_kind == zone_kind:
+			close_cut_overlay()
+		else:
+			zone_order_requested.emit(zone_kind)
+	)
 
 
 # Stato del bottone "Taglia" / "Estrai" (2026-10-09, `kind` ZONE_KIND_*): acceso con almeno una zona del lavoro e un
@@ -324,6 +342,8 @@ func _zone_button(kind: String) -> Button:
 			return _hunt_button
 		ZONE_KIND_FISH:
 			return _fish_button
+		ZONE_KIND_MOW:
+			return _mow_button
 	return _cut_button
 
 
@@ -333,8 +353,8 @@ func _apply_zone_available(kind: String) -> void:
 		return
 	var available := bool(_zone_available.get(kind, false))
 	button.disabled = not available
-	var button_tooltip_key: String = String({ZONE_KIND_QUARRY: "drawer_quarry_button_tooltip", ZONE_KIND_GATHER: "drawer_gather_button_tooltip", ZONE_KIND_HUNT: "drawer_hunt_button_tooltip", ZONE_KIND_FISH: "drawer_fish_button_tooltip"}.get(kind, "drawer_cut_button_tooltip"))
-	button.tooltip_text = TooltipText.wrap(tr(button_tooltip_key) if available else String(_zone_unavailable_reason.get(kind, "")))
+	var button_tooltip_key: String = String({ZONE_KIND_QUARRY: "drawer_quarry_button_tooltip", ZONE_KIND_GATHER: "drawer_gather_button_tooltip", ZONE_KIND_HUNT: "drawer_hunt_button_tooltip", ZONE_KIND_FISH: "drawer_fish_button_tooltip", ZONE_KIND_MOW: "drawer_mow_button_tooltip"}.get(kind, "drawer_cut_button_tooltip"))
+	_set_command_tooltip(button, tr(button_tooltip_key) if available else String(_zone_unavailable_reason.get(kind, "")))
 	if not available and _cut_overlay != null and _cut_overlay.visible and _zone_kind == kind:
 		close_cut_overlay()
 
@@ -351,36 +371,34 @@ func _apply_produce_available() -> void:
 	_produce_button.disabled = not _produce_available
 	if not _produce_available:
 		close_produce_overlay()
-	_produce_button.tooltip_text = TooltipText.wrap(tr("drawer_produce_button_tooltip") if _produce_available else tr("drawer_produce_no_building"))
+	_set_command_tooltip(_produce_button, tr("drawer_produce_button_tooltip") if _produce_available else tr("drawer_produce_no_building"))
 
 
-# Bottone di un comando: icona disegnata in alto, nome sotto. Senza effetto per ora (2026-10-07).
+# Bottone di un comando: solo l'icona disegnata, al centro (2026-11-29); il nome resta nel meta "command_name" per il
+# tooltip.
 func _build_command_button(action: Dictionary) -> Button:
 	var button := Button.new()
 	button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	button.custom_minimum_size = Vector2(0.0, BUTTON_HEIGHT)
 	button.focus_mode = Control.FOCUS_NONE
-	button.tooltip_text = TooltipText.wrap(tr("task_assignment_coming_soon"))
-	var box := VBoxContainer.new()
-	box.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	box.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	box.alignment = BoxContainer.ALIGNMENT_CENTER
-	box.add_theme_constant_override("separation", 2)
-	button.add_child(box)
+	button.set_meta("command_name", tr(String(action.get("tooltip_key", ""))))
+	_set_command_tooltip(button, tr("task_assignment_coming_soon"))
+	var center := CenterContainer.new()
+	center.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	button.add_child(center)
 	var icon := IconRegistry.get_command_button_icon_node(String(action.get("icon", "")))
 	icon.custom_minimum_size = Vector2(BUTTON_ICON_SIDE, BUTTON_ICON_SIDE)
-	icon.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	box.add_child(icon)
-	var label := Label.new()
-	label.text = tr(String(action.get("tooltip_key", "")))
-	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	label.clip_text = true
-	label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-	label.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	label.add_theme_font_size_override("font_size", BUTTON_LABEL_FONT_SIZE)
-	box.add_child(label)
+	center.add_child(icon)
 	return button
+
+
+# Tooltip di un bottone dei comandi: il nome sulla prima riga, poi la spiegazione o il motivo.
+func _set_command_tooltip(button: Button, body: String) -> void:
+	var command_name := String(button.get_meta("command_name", ""))
+	button.tooltip_text = TooltipText.wrap(body if command_name == "" or body == "" else "%s
+%s" % [command_name, body])
 
 
 # "In coda" e "In corso" ad altezza fissa (2026-10-07, richiesta utente): si dividono la zona tra i bottoni in alto e
@@ -714,6 +732,16 @@ func _build_list_row(entry: Dictionary, in_progress: bool) -> Control:
 		status_label.clip_text = true
 		status_label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 		status_label.modulate = WAITING_MODULATE
+		# Prova 2026-11-26: la seconda riga di un lavoro in corso (chi lo fa) ha il suo clic, che va sul pipottino; il
+		# resto della riga va sul posto (vedi SPLIT_IN_PROGRESS_CLICK e il ClickableRow in fondo).
+		if in_progress and SPLIT_IN_PROGRESS_CLICK and enabled:
+			status_label.mouse_entered.connect(func() -> void: status_label.modulate = WORKER_HOVER_MODULATE)
+			status_label.mouse_exited.connect(func() -> void: status_label.modulate = WAITING_MODULATE)
+			status_label.gui_input.connect(func(event: InputEvent) -> void:
+				if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
+					status_label.accept_event()
+					entry_activated.emit(_latest_entry(in_progress, entry))
+			)
 		name_box.add_child(status_label)
 	row.add_child(name_box)
 	if locked:
@@ -793,7 +821,14 @@ func _build_list_row(entry: Dictionary, in_progress: bool) -> Control:
 	var clickable_row := ClickableRow.new()
 	clickable_row.clickable = enabled
 	clickable_row.add_child(row)
-	clickable_row.clicked.connect(func() -> void: entry_activated.emit(_latest_entry(in_progress, entry)))
+	clickable_row.clicked.connect(func() -> void:
+		var latest := _latest_entry(in_progress, entry)
+		# Prova 2026-11-26: lavoro in corso → il posto (GameScene ripiega sul pipottino se il lavoro non ne ha uno).
+		if in_progress and SPLIT_IN_PROGRESS_CLICK:
+			latest = latest.duplicate()
+			latest["target_click"] = true
+		entry_activated.emit(latest)
+	)
 	if status_label_ref != null:
 		clickable_row.set_meta(STATUS_LABEL_META, status_label_ref)
 	return clickable_row

@@ -111,6 +111,8 @@ const RUBBLE_ORIGIN_STUMPS := "stumps"
 const RUBBLE_ORIGIN_DROPPED := "dropped"
 # Rifiuti del villaggio (2026-10-18): prodotti dagli abitanti quando nessuna Fossa ha posto.
 const RUBBLE_ORIGIN_VILLAGE := "village"
+# Incendio (2026-11-28): edificio bruciato fino al crollo.
+const RUBBLE_ORIGIN_FIRE := "fire"
 var rubble_origin: String = RUBBLE_ORIGIN_COLLAPSE
 
 # true quando questo cantiere (SetupSiteAction) è bloccato perché nessuna sorgente ha materiale da
@@ -136,6 +138,21 @@ var soup_portions_total: int = 0
 # Affumicatoio al lavoro adesso (2026-10-23, ProductionService.refresh_smoking): fumo sulla mappa. Non salvato: dopo il
 # caricamento si ricalcola entro un secondo.
 var smoking_now: bool = false
+# Incendio (2026-11-28, BuildingFireService): livello del fuoco 0..100 (0 = non brucia) e il massimo raggiunto in questo
+# incendio (merci perse e danno). Salvati. fire_last_update e fire_last_burning_day (momento di gioco in giorni) non si
+# salvano: il primo si riparte dal caricamento, il secondo serve solo alle braci dopo una cottura (FireStateService).
+var fire_level: float = 0.0
+var fire_max_level: float = 0.0
+# Qualcuno ha già visto questo incendio e dato l'allarme (2026-11-28, passo 2a). Salvato.
+var fire_discovered: bool = false
+# Persone ustionate da questo incendio (2026-11-28, passo 2c), per la notifica dell'esito. Salvato.
+var fire_injured: int = 0
+# Annerito (2026-11-28, passo 5): Integrità tolta dal fuoco e non ancora riparata (RepairAction la toglie per prima).
+# Salvato. Il gradino disegnato non si salva: dopo un caricamento il disegno parte già giusto.
+var fire_scorch: float = 0.0
+var fire_scorch_drawn_step: int = -1
+var fire_last_update: float = -1.0
+var fire_last_burning_day: float = -INF
 
 # true dal momento in cui SetupSiteAction completa per questo edificio (impostato da SetupSiteAction.
 # on_complete insieme al consumo del materiale di setup — 2026-09-24, bugfix: prima lo impostava solo
@@ -193,6 +210,8 @@ func get_rubble_origin_text() -> String:
 			key = "rubble_origin_demolition"
 		RUBBLE_ORIGIN_STUMPS:
 			key = "rubble_origin_stumps"
+		RUBBLE_ORIGIN_FIRE:
+			key = "rubble_origin_fire"
 		RUBBLE_ORIGIN_DROPPED:
 			return String(TranslationServer.translate("rubble_origin_dropped"))
 		RUBBLE_ORIGIN_VILLAGE:
@@ -312,6 +331,11 @@ var crop_lots: Array[CropLot] = []
 # Appezzamenti entrati nel campo (2026-11-15, richiesta utente — passo 2): microcelle in più oltre al 3×3, in coordinate di
 # griglia NON ruotate del campo ((0,0) = il capanno, FieldShape.base_cell_of). Vuoto per ogni altro edificio. Salvato.
 var field_extra_cells: Array[Vector2i] = []
+# Guado sul gradino diagonale (2026-11-28, richiesta utente): microcella compagna del guado di pietre quando il ruscello fa
+# un gradino a Z (StreamMicrocellService.ford_partner_candidates), scelta col cursore al piazzamento. Il guado vale su
+# tutte e due (BuildingFootprint.cells_of) e costa uno. NO_FORD_PARTNER = nessuna (tratto dritto, ogni altro edificio). Salvato.
+const NO_FORD_PARTNER := Vector2i(-1, -1)
+var ford_partner: Vector2i = NO_FORD_PARTNER
 # Materiali davvero usati per costruirlo (2026-11-15, materiali con opzioni): nome -> quantità consumata alla fine della
 # costruzione (es. corda di lino al posto di quella di fibre); vuoto = sconosciuti (salvataggi di prima, miglioramenti),
 # allora vale required_materials. Il recupero della demolizione ne rende metà. Salvato.

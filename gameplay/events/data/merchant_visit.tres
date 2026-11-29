@@ -1,0 +1,18 @@
+[gd_resource type="Resource" script_class="RandomEventRules" format=3]
+
+[ext_resource type="Script" path="res://gameplay/events/scripts/RandomEventRules.gd" id="1_rules"]
+[ext_resource type="Script" path="res://gameplay/events/scripts/events/MerchantVisitEvent.gd" id="2_event"]
+
+[resource]
+script = ExtResource("1_rules")
+id = "merchant_visit"
+display_name = "random_event_merchant_visit_name"
+annual_probability = 0.0
+event_script = ExtResource("2_event")
+population_band_upper_limits = Array[int]([20, 40, 60, 80, 100])
+population_band_probabilities = Array[float]([0.0, 0.1, 0.2, 0.3, 0.4])
+probability_above_last_band = 0.5
+requires_village_center = true
+required_building_type = "feast_ground"
+culture_sensitivity = 0.0
+category = "merchants"

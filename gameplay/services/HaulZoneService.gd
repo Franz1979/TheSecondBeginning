@@ -173,6 +173,23 @@ const WORK_AREA_MAX_TRIPS: int = 5
 const HEADING_CELL_DISTANCE_PENALTY: float = 6.0
 # Scelta della cella: a caso tra le migliori N.
 const CELL_CHOICE_TOP_COUNT: int = 3
+# Scelta della cella per calorie (2026-11-28, richiesta utente — si raccoglievano sempre le bacche, mai ghiande, frutta e
+# funghi: la cella era la più vicina con un cibo qualsiasi). Con almeno un cibo tra le risorse ammesse, punteggio = calorie
+# che entrano nello zaino da quella cella (cibi più densi prima, come il piano del PickUp) / (distanza +
+# CELL_CALORIE_DISTANCE_OFFSET), distanza con la stessa penalità HEADING_CELL_DISTANCE_PENALTY; a caso tra le migliori
+# CELL_CHOICE_TOP_COUNT. Senza cibo tra le risorse, la più vicina come prima. Più alto l'offset, più contano le calorie
+# rispetto al cammino (da tarare). GATHER_CELL_BY_CALORIES_ENABLED = false rimette esattamente la scelta di prima.
+const GATHER_CELL_BY_CALORIES_ENABLED := true
+const CELL_CALORIE_DISTANCE_OFFSET: float = 20.0
+# Scelta della zona per calorie (2026-11-28, richiesta utente — passo 2: contando le unità fino a 100, una zona di bacche
+# valeva quanto un bosco di querce e vinceva la più vicina). Quando le risorse ammesse di OGNI zona candidata sono tutte
+# cibo (es. "Raccogli tutto il cibo" dei giorni di cibo), il disponibile della zona si conta in calorie (unità ×
+# calorie_per_unit) fino a ZONE_CHOICE_CALORIE_CAP, al posto delle unità fino a ZONE_CHOICE_AVAILABLE_CAP; distanza e
+# affollamento come prima. Con non-cibo tra le risorse, unità come prima. Tetto = WORK_AREA_MAX_TRIPS zaini (~30 di
+# spazio) del cibo più denso (12 calorie/spazio, ghiande e funghi): oltre, conta di nuovo la vicinanza (da tarare).
+# GATHER_ZONE_BY_CALORIES_ENABLED = false rimette esattamente la scelta di prima.
+const GATHER_ZONE_BY_CALORIES_ENABLED := true
+const ZONE_CHOICE_CALORIE_CAP := 1800
 # Scelta della zona: punteggio = disponibile / (distanza + ZONE_DISTANCE_OFFSET) × ZONE_CROWDING_FACTOR^(pipottini che
 # già raccolgono lì).
 const ZONE_DISTANCE_OFFSET: float = 10.0
@@ -229,6 +246,9 @@ static func work_area_accepts(area: WorkArea, resource_name: String) -> bool:
 	if area == null or not area.enabled_jobs.has(HAUL_JOB):
 		return false
 	var rules := CaloricCalculator.get_caloric_source_rules(resource_name)
+	# Fieno (2026-11-28): non con la raccolta, solo col suo lavoro e l'attrezzo.
+	if rules != null and not rules.harvest_tool_categories.is_empty():
+		return false
 	if is_food_only_limit_active() and (rules == null or int(rules.category) != int(SecondaryResourceTypes.Category.FOOD)):
 		return false
 	# Risorsa da contenitore (2026-11-13, semi selvatici nei vasi): niente raccolta senza posto nei vasi montati di un
@@ -329,6 +349,10 @@ static func find_work_area_target_cell(area: WorkArea, macro_state: MacroCellSta
 		var other_cell: Variant = heading_cell(other, area.id)
 		if other_cell != null:
 			headed[other_cell] = int(headed.get(other_cell, 0)) + 1
+	if GATHER_CELL_BY_CALORIES_ENABLED:
+		var foods := _foods_by_density(names)
+		if not foods.is_empty():
+			return _find_cell_by_calories(area, macro_state, names, individual, headed, foods)
 	var offset := macro_offset_for(individual, area.macro_coords)
 	var scored: Array = []
 	for y in range(area.rect.position.y, area.rect.end.y):
@@ -344,6 +368,65 @@ static func find_work_area_target_cell(area: WorkArea, macro_state: MacroCellSta
 	if scored.is_empty():
 		return null
 	scored.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return float(a["distance"]) < float(b["distance"]))
+	return scored[randi() % mini(CELL_CHOICE_TOP_COUNT, scored.size())]["cell"]
+
+
+# Cibi tra `names` (categoria FOOD, calorie e spazio > 0), per calorie/spazio decrescente come il piano del PickUp
+# (FoodSelectionService.is_denser_food_first): [{"name", "space", "calories"}, ...]. Vuoto = nessun cibo.
+static func _foods_by_density(names: Array[String]) -> Array:
+	var foods: Array = []
+	for candidate_name in names:
+		var rules := CaloricCalculator.get_caloric_source_rules(candidate_name)
+		if rules == null or int(rules.category) != int(SecondaryResourceTypes.Category.FOOD):
+			continue
+		if rules.space_per_unit <= 0.0 or rules.calories_per_unit <= 0.0:
+			continue
+		foods.append({"name": candidate_name, "space": rules.space_per_unit, "calories": rules.calories_per_unit})
+	foods.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
+		return FoodSelectionService.is_denser_food_first(
+			float(a["calories"]) / float(a["space"]), String(a["name"]), float(b["calories"]) / float(b["space"]), String(b["name"])
+		)
+	)
+	return foods
+
+
+# Scelta della cella per calorie (vedi GATHER_CELL_BY_CALORIES_ENABLED): le stesse celle di find_work_area_target_cell
+# (lette dalla memoria _area_cell_totals, raggiungibili), punteggio = calorie che entrano / (distanza + penalità +
+# CELL_CALORIE_DISTANCE_OFFSET); a parità la più vicina. Una cella con solo non-cibo vale 0 (il PickUp mette comunque il
+# cibo prima). A caso tra le migliori CELL_CHOICE_TOP_COUNT.
+static func _find_cell_by_calories(
+	area: WorkArea, macro_state: MacroCellState, names: Array[String], individual: HumanIndividual, headed: Dictionary, foods: Array
+) -> Variant:
+	var offset := macro_offset_for(individual, area.macro_coords)
+	var free_space: float = individual.max_carry_capacity - individual.get_carried_space()
+	var scored: Array = []
+	for entry in _area_cell_totals(area, macro_state, names):
+		var cell: Vector2i = entry[0]
+		if not is_cell_reachable(individual, area.macro_coords, cell):
+			continue
+		var by_name: Dictionary = entry[2]
+		var room := free_space
+		var calories := 0.0
+		for food in foods:
+			var units := int(by_name.get(food["name"], 0))
+			if units <= 0:
+				continue
+			var space := float(food["space"])
+			var take := mini(units, int(floor(room / space + FoodSelectionService.UNIT_FIT_EPSILON)))
+			if take <= 0:
+				continue
+			calories += float(take) * float(food["calories"])
+			room -= float(take) * space
+		var distance := individual.position.distance_to(Vector2(cell) + Vector2(0.5, 0.5) + offset)
+		distance += HEADING_CELL_DISTANCE_PENALTY * float(headed.get(cell, 0))
+		scored.append({"cell": cell, "distance": distance, "score": calories / (distance + CELL_CALORIE_DISTANCE_OFFSET)})
+	if scored.is_empty():
+		return null
+	scored.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
+		if not is_equal_approx(float(a["score"]), float(b["score"])):
+			return float(a["score"]) > float(b["score"])
+		return float(a["distance"]) < float(b["distance"])
+	)
 	return scored[randi() % mini(CELL_CHOICE_TOP_COUNT, scored.size())]["cell"]
 
 
@@ -369,7 +452,7 @@ static func has_available_in_area(area: WorkArea, macro_state: MacroCellState, n
 	return false
 
 
-# Celle della WorkArea con qualcosa tra `names`: [[cell, unità], ...]; la raggiungibilità, che dipende dal pipottino,
+# Celle della WorkArea con qualcosa tra `names`: [[cell, unità, {nome: unità > 0}], ...]; la raggiungibilità, che dipende dal pipottino,
 # resta fuori. Tenute in memoria (2026-10-19 per fotogramma; 2026-10-22 tra un fotogramma e l'altro, scatti: la prima
 # scansione di ogni fotogramma costava ~40 ms, ~6000 letture) finché: non passano CELL_TOTALS_MAX_AGE_MSEC, non cambia
 # il giorno e nessuno raccoglie da terra (TerrainScatteredResourceService.consume_revision). Gli altri cambiamenti della
@@ -396,10 +479,14 @@ static func _area_cell_totals(area: WorkArea, macro_state: MacroCellState, names
 		for x in range(area.rect.position.x, area.rect.end.x):
 			var cell := Vector2i(x, y)
 			var cell_total := 0
+			var by_name: Dictionary = {}
 			for candidate_name in names:
-				cell_total += maxi(PickUpAction.get_source_available_at(macro_state, cell, PickUpAction.SourceKind.TERRAIN, candidate_name), 0)
+				var units := maxi(PickUpAction.get_source_available_at(macro_state, cell, PickUpAction.SourceKind.TERRAIN, candidate_name), 0)
+				if units > 0:
+					cell_total += units
+					by_name[candidate_name] = units
 			if cell_total > 0:
-				result.append([cell, cell_total])
+				result.append([cell, cell_total, by_name])
 	_cell_totals_cache[cache_key] = {"result": result, "time": now_msec, "day": day, "revision": revision}
 	return result
 
@@ -444,12 +531,21 @@ static func _choose_work_area(
 ) -> WorkArea:
 	var best: WorkArea = null
 	var best_score := -1.0
+	var area_names: Array = []
+	var by_calories := GATHER_ZONE_BY_CALORIES_ENABLED
 	for area in game_data.work_areas:
-		var names := allowed_names_for(area, criterion_kind, criterion_category, resource_name)
-		if names.is_empty():
+		var area_allowed := allowed_names_for(area, criterion_kind, criterion_category, resource_name)
+		if area_allowed.is_empty():
 			continue
+		if by_calories and not _is_food_only(area_allowed):
+			by_calories = false
+		area_names.append([area, area_allowed])
+	for pair in area_names:
+		var area: WorkArea = pair[0]
+		var names: Array[String] = pair[1]
 		var macro_state := world.get_cell_state_at(area.macro_coords.x, area.macro_coords.y)
-		var available := count_available(area, macro_state, names, individual)
+		var available := _zone_calories(area, macro_state, names, individual) if by_calories \
+			else count_available(area, macro_state, names, individual)
 		if available <= 0:
 			continue
 		var center := Vector2(area.rect.position) + Vector2(area.rect.size) * 0.5 + macro_offset_for(individual, area.macro_coords)
@@ -491,15 +587,21 @@ static func choose_work_area_from(
 				factor *= ZONE_CROWDING_FACTOR
 		candidates.append({"area": area, "names": names, "factor": factor})
 	candidates.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return float(a["factor"]) > float(b["factor"]))
+	var by_calories := GATHER_ZONE_BY_CALORIES_ENABLED and not candidates.is_empty()
+	for candidate in candidates:
+		if by_calories and not _is_food_only(candidate["names"]):
+			by_calories = false
+	var cap := ZONE_CHOICE_CALORIE_CAP if by_calories else ZONE_CHOICE_AVAILABLE_CAP
 	var best: WorkArea = null
 	var best_score := -1.0
 	for candidate in candidates:
 		var factor := float(candidate["factor"])
-		if ZONE_CHOICE_AVAILABLE_CAP * factor <= best_score:
+		if cap * factor <= best_score:
 			break
 		var area: WorkArea = candidate["area"]
 		var macro_state := world.get_cell_state_at(area.macro_coords.x, area.macro_coords.y)
-		var available := _count_available_capped(area, macro_state, candidate["names"], ZONE_CHOICE_AVAILABLE_CAP)
+		var available := _count_calories_capped(area, macro_state, candidate["names"], cap) if by_calories \
+			else _count_available_capped(area, macro_state, candidate["names"], cap)
 		if available <= 0:
 			continue
 		var score := available * factor
@@ -507,6 +609,55 @@ static func choose_work_area_from(
 			best_score = score
 			best = area
 	return best
+
+
+# --- Scelta della zona per calorie (GATHER_ZONE_BY_CALORIES_ENABLED) ---
+
+# true se `names` non è vuoto e sono tutti cibo con calorie (gli stessi di _foods_by_density).
+static func _is_food_only(names: Array[String]) -> bool:
+	return not names.is_empty() and _foods_by_density(names).size() == names.size()
+
+
+static func _calories_by_name(names: Array[String]) -> Dictionary:
+	var result: Dictionary = {}
+	for food in _foods_by_density(names):
+		result[food["name"]] = float(food["calories"])
+	return result
+
+
+# Calorie di `names` nelle celle della zona raggiungibili da `individual` (dalla memoria _area_cell_totals, come
+# count_available), fino a ZONE_CHOICE_CALORIE_CAP.
+static func _zone_calories(area: WorkArea, macro_state: MacroCellState, names: Array[String], individual: HumanIndividual) -> int:
+	if area == null or macro_state == null or names.is_empty():
+		return 0
+	var calories_by_name := _calories_by_name(names)
+	var total := 0.0
+	for entry in _area_cell_totals(area, macro_state, names):
+		if individual != null and not is_cell_reachable(individual, area.macro_coords, entry[0]):
+			continue
+		var by_name: Dictionary = entry[2]
+		for candidate_name in by_name:
+			total += float(by_name[candidate_name]) * float(calories_by_name.get(candidate_name, 0.0))
+		if total >= ZONE_CHOICE_CALORIE_CAP:
+			return ZONE_CHOICE_CALORIE_CAP
+	return int(total)
+
+
+# Calorie di `names` nella zona, lette direttamente e fermandosi a `cap` (come _count_available_capped).
+static func _count_calories_capped(area: WorkArea, macro_state: MacroCellState, names: Array[String], cap: int) -> int:
+	if macro_state == null:
+		return 0
+	var calories_by_name := _calories_by_name(names)
+	var total := 0.0
+	for y in range(area.rect.position.y, area.rect.end.y):
+		for x in range(area.rect.position.x, area.rect.end.x):
+			var cell := Vector2i(x, y)
+			for candidate_name in names:
+				var units := maxi(PickUpAction.get_source_available_at(macro_state, cell, PickUpAction.SourceKind.TERRAIN, candidate_name), 0)
+				total += float(units) * float(calories_by_name.get(candidate_name, 0.0))
+			if total >= cap:
+				return cap
+	return int(total)
 
 
 # Unità di `names` nella zona, lette direttamente e fermandosi a `cap`.

@@ -14,15 +14,25 @@ func _ready() -> void:
 	tooltip_text = "Vista 3D di prova (solo da guardare)"
 	focus_mode = Control.FOCUS_NONE
 	pressed.connect(_on_pressed)
+	# Collegato subito (2026-11-27): la partita può partire già in 3D (View3D.START_IN_3D) e la scritta deve dirlo.
+	_find_view.call_deferred()
+
+
+func _find_view() -> bool:
+	if _view != null:
+		return true
+	_view = get_tree().get_first_node_in_group(View3D.GROUP) as View3D
+	if _view == null:
+		return false
+	_view.active_changed.connect(_on_active_changed)
+	_on_active_changed(_view.active)
+	return true
 
 
 func _on_pressed() -> void:
-	if _view == null:
-		_view = get_tree().get_first_node_in_group(View3D.GROUP) as View3D
-		if _view == null:
-			push_warning("View3DToggleButton: nessuna View3D nella scena.")
-			return
-		_view.active_changed.connect(_on_active_changed)
+	if not _find_view():
+		push_warning("View3DToggleButton: nessuna View3D nella scena.")
+		return
 	_view.toggle()
 
 

@@ -18,6 +18,9 @@ var plant: Dictionary = {}
 var rock: Dictionary = {}
 # Microcella di argilla sotto il mouse, se l'idea è scoperta ({"macro_coords", "position"}), {} = nessuna (2026-11-04).
 var clay: Dictionary = {}
+# Microcella d'erba con fieno da falciare adesso ({"macro_coords", "position"}), {} = nessuna (2026-11-29): solo d'estate,
+# con l'idea Allevamento e il lotto non ancora falciato (ExtractionSourceService.get_remaining).
+var hay: Dictionary = {}
 # Microcella di ruscello con almeno un pesce sotto il mouse ({"macro_coords", "position"}), {} = nessuna (2026-10-31, pesca).
 var stream_fish: Dictionary = {}
 # Candidati della raccolta nel punto (GameScene._resolve_pickup_candidates), già filtrati dalla nebbia.

@@ -114,6 +114,128 @@ modifiche (fatte nello script) o lo ritocca a mano (diventa "a mano"). Si esport
 - feast_ground (spiazzo delle feste, 2x2) - buildings - script (feast_ground.py, pietre del fuoco da campfire.py) - 3
   modelli: 1 mucchi, 2 cerchio, 3 finito (soglie [0.0, 0.4] aggiunte a feast_ground.tres); il falò è un focolare
   (Hearth3D), acceso durante il banchetto (2026-11-23)
+- hut (capanna, Costruzioni paleolitiche avanzate) - buildings - script (hut.py) - 3 modelli: 1 struttura, 2 pareti,
+  3 finita (soglie [0.0, 0.4] aggiunte a hut.tres); pali, graticcio, tetto di pelli col foro del fumo, recinto col
+  cancello aperto come nel 2D; più grande della tenda di pelli (parete 3,6 m, cima 5,2 m). Riscaldata ("heated" del
+  2D): sbuffi di fumo dal foro (BuildingModels3D.HEATED_SMOKE_TOP, HearthFire3D.smoke_particles), niente fiamma né
+  luce (2026-11-25)
+- storage_hut (capanna magazzino) - buildings - script (storage_hut.py) - 3 modelli: 1 struttura, 2 pareti, 3 finita
+  (soglie [0.0, 0.4] aggiunte a storage_hut.tres); quadrata e chiusa, graticcio, tetto a due falde di 12 pelli (chiare a
+  est, scure a ovest come nel 2D), porta di assi, sassolini sotto le gronde; dentro non si vede niente (2026-11-25)
+- woodshed (legnaia, 2x1) - buildings - script (woodshed.py) - 3 modelli: 1 struttura, 2 tettoia, 3 finita (soglie
+  [0.0, 0.4] aggiunte a woodshed.tres); tettoia di assi a una falda con la catasta fissa (come nel 2D), spiazzo con
+  recinto, porta aperta, ceppo con l'ascia; il 2D specchiato in x (magazzino a +X di Blender) (2026-11-25)
+- trapper_hut (capanna del trappoliere) - buildings - script (trapper_hut.py) - 3 modelli: 1 struttura, 2 copertura,
+  3 finita (soglie [0.0, 0.4] aggiunte a trapper_hut.tres); riparo a spiovente di frasche con due pelli, rastrelliera
+  coi lacci e le matasse, due gabbie e la nassa fisse come nel 2D; coordinate del 2D usate così come sono (2026-11-25)
+- clothing_hut (capanna del vestiario) - buildings - script (clothing_hut.py) - 3 modelli: 1 struttura, 2 copertura,
+  3 finita (soglie [0.0, 0.4] aggiunte a clothing_hut.tres); capanna di pelli grigio-brune bassa a campana (12 pali,
+  tre punte lunghe come nel 2D), ingresso col lembo, telaio ritto con la pelle tesa (2026-11-26)
+- travois_rack (porta travois) - buildings - script (travois_rack.py) - 1 cantiere (fase 1, il .tres non ha
+  soglie), 2 finito (staccionata vuota), più il travois appoggiato (travois_rack_travois, diverso da quello in
+  magazzino): uno per travois presente ("travois_count" del 2D, 0-8), prima i 4 posti di un lato poi dell'altro
+  (BuildingModels3D._add_rack_travois, dato da GameStateReader._rack_travois_count) (2026-11-26)
+- pebble_path (sentiero di ciottoli, lineare) - buildings - script (pebble_path.py) - pezzi centro, braccio, angolo
+  (nord a -Z) composti come il vallo dalla maschera dei vicini (BuildingModels3D._path_mesh), più il cantiere (mucchio
+  di sassolini, uguale per ogni maschera; il .tres non ha soglie) (2026-11-26). Rifatto il 2026-11-28: sassi piatti
+  irregolari (tre taglie, alcuni allungati, grigi terrosi) messi a caso ma fitti, più radi verso il bordo frastagliato,
+  qualche sasso sparso fuori; striscia di ~2,5 m che ondeggia e torna al centro del lato ai capi; curva a quarto d'arco;
+  piegato sul terreno dallo shader path_drape (quattro quote d'angolo della microcella, BuildingModels3D._drape_path);
+  niente letto di ghiaia: sotto c'è il terreno, con la terra battuta solo coi vicini del 2D
+  (GameStateReader._add_path_ground_tiles: confina col fondo di un edificio, o due pezzi accanto che ce l'hanno)
+- palisade (palizzata, lineare) - buildings - script (palisade.py, riusa le funzioni dell'argine di earthwork.py) -
+  argine più basso a pezzi come il vallo, file di pali per braccio/angolo in due varianti (a/b) scelte con
+  PalisadeShape.lean_signature e la direzione dell'edificio, pezzo isolato girato verso la direzione; cantiere =
+  argine schiacciato + mucchio (BuildingModels3D._palisade_mesh; anteprima: PlacementGhostSnapshot3D.linear_outward)
+  (2026-11-26)
+- gate (cancello, lineare) - buildings - script (gate.py, argine dei capi come la palizzata) - modelli interi
+  gate_cantiere / gate_aperto / gate_chiuso, asse del varco lungo X e ante aperte verso -Z; Godot lo gira con -Z
+  verso GateShape.open_side e mette il chiuso se il 2D ha "gate_open" falso (BuildingModelsSnapshot3D.gate_open);
+  anteprima sempre aperta (2026-11-27)
+- teaching_stump (ceppo dell'insegnamento, Insegnamento orale) - buildings - script (teaching_stump.py) -
+  1_cantiere (ceppo grezzo, 12 pietre a mucchio; il .tres non ha soglie) / 2_finito (ceppo spianato con gli anelli,
+  sei banchi di due lastre); i ceppi d'albero veri della microcella non si disegnano
+  (GameStateReader.STUMP_COVERING_TYPES) (2026-11-27)
+- healer_hut (capanna del guaritore, Medicina d'erbe) - buildings - script (healer_hut.py) - parete di frasche a
+  ferro di cavallo aperta in cima, giaciglio, focolare con la pentola, ciotola, rastrelliera delle erbe; fasi
+  1_struttura/2_copertura/3_finita (soglie [0.0, 0.4] in healer_hut.tres); fuoco degli infusi = Hearth3D a metà
+  grandezza, stesse regole dei focolari (BuildingModels3D.MODEL_HEARTHS / MODEL_HEARTH_SCALES) (2026-11-27)
+- potter_hut (capanna del vasaio, Vasellame) - buildings - script (potter_hut.py) - muri d'argilla cruda a chiazze
+  su intreccio (tratto caduto sul fondo), tetto di paglia a due falde, tre vasi cotti, zoccolo di pietre, fossa di
+  cottura; fasi 1_struttura/2_pareti/3_finita (soglie [0.0, 0.4] in potter_hut.tres); fuoco della fossa = Hearth3D
+  all'80% (MODEL_HEARTHS) (2026-11-27)
+- water_shelter (tettoia dell'acqua, Vasellame) - buildings - script (water_shelter.py, x specchiate) - 1_cantiere /
+  2_finito senza giare; giara_piena / giara_vuota (la giara dei mucchi) messe da BuildingModels3D._add_shelter_jars una
+  per valore di "jar_waters" del 2D (WaterJarService.shelter_jar_waters, > 0 = piena), nei posti di JAR_ROWS
+  (BuildingModelsSnapshot3D.jar_waters) (2026-11-27)
+- trap_* (trappole montate sul territorio, Trappole) - props - script (traps.py, un modello per stato, in metri lungo +X)
+  - rete/rete_rotta, nassa/nassa_rotta, laccio/laccio_rotto, fossa/fossa_rotta (buca lunga nascosta, diversa dalla
+  fossa dei rifiuti), cesto/cesto_chiuso/cesto_rotto, imbuto_recinto(_rotto) + imbuto_palo e imbuto_corda ripetuti
+  lungo le braccia fino alla bocca (trap_fall_edge_cells); stessi angoli per id e stessa nassa sul punto d'acqua del
+  2D (PlacedTrapLayer), letti da GameStateReader.traps_snapshot (TrapsSnapshot3D), disegnati da objects/traps/Traps3D,
+  rifatti quando cambia GameData.placed_traps_revision (2026-11-27)
+- domestication_pen (recinto di addomesticazione, Trappole avanzate) - buildings - script (domestication_pen.py, 3x2,
+  x = -x del 2D) - 1_cantiere (nessuna soglia nel .tres) / 2_finito: steccato di pali con due giri di corda e pietre
+  alla base, cancello chiuso a sud, mangiatoia col fieno sempre piena come nel 2D (2026-11-27)
+- stable (stalla, Trappole avanzate) - buildings - script (stable.py, 4x3, x = -x del 2D) - diversa dal 2D per richiesta
+  dell'utente (troppo bella per il paleolitico, edificio piccolo rispetto allo spazio aperto): recinto di pali grezzi e
+  corda su tutta l'area col cancello a sud, tettoia rustica a una falda (10 x 5 m) contro il lato nord, mangiatoia di
+  tronco scavato; fasi 1_struttura/2_pareti/3_finita (soglie [0.0, 0.4] aggiunte a stable.tres); gli animali non sono
+  nel modello e oggi non si vedono (tenuti in un edificio non hanno corpo sulla mappa, DomesticAnimalBodyService, né nel
+  2D né nel 3D); manca la tavoletta della specie (2026-11-27)
+- cage_shelter (tettoia delle gabbie, Addomesticazione degli animali) - buildings - script (cage_shelter.py, x specchiate
+  come la tettoia dell'acqua) - 1_cantiere (nessuna soglia, 5 gabbie già legate) / 2_finito: tettoia di frasche su
+  quattro pali e 20 gabbiette di bastoni; dentro, un animale per ogni animale vero tenuto (sotto)
+  (2026-11-27)
+- rabbit_hutch (conigliera, Allevamento) - buildings - script (rabbit_hutch.py, x specchiate) - 1_cantiere (nessuna
+  soglia: paletti e mucchi) / 2_finito: steccato basso e fitto con le pietre alla base attorno a tutto l'edificio,
+  tana tonda piccola di graticcio e argilla col tetto a cono di paglia, lettiera e letame; il cassone del 2D era troppo
+  grande e troppo ben fatto (revisione utente). Gli animali non sono nel modello (2026-11-28)
+- chicken_coop (pollaio, Allevamento) - buildings - script (chicken_coop.py, x specchiate) - 1_cantiere (nessuna
+  soglia: pali, pianale e mucchi) / 2_finito: recinto alto di bastoni con la rete di corde di fibra sopra attorno a
+  tutto l'edificio, terra battuta, casetta piccola di graticcio su pali bassi col tetto di paglia, scaletta, tre nidi,
+  posatoio e chicchi; povera e dentro il recinto come la conigliera. Gli animali non sono nel modello (2026-11-28)
+- animali liberi (2026-11-28) - animals - script a coppie selvatico/domestico, una ricetta per coppia: caprines.py
+  (bezoar, goat), ovines.py (mouflon, sheep), suids.py (boar, pig), equids.py (tarpan, horse, wild_donkey, donkey),
+  bovines.py (aurochs, cattle), galliformes.py (partridge, chicken, più kept_chicken accucciata per le gabbie),
+  leporids.py (rabbit, domestic_rabbit), cervids.py (deer, deer_male, il maschio non ancora usato: gli animali non
+  sanno il sesso), canids.py (wolf, dog). Ogni .glb ha il corpo nell'origine (muso +X, metri) e una zampa
+  all'attacco anteriore sinistro ("<nome>_leg"; i conigli "_front_leg" e "_hind_leg"), da 120 a 340 triangoli in
+  tutto. Animals3D.USE_MODELS (true) li usa al posto dei pupazzi, portati alla lunghezza del pupazzo, zampe che
+  oscillano attorno all'anca; gli uccelli con due zampe. Domestici col loro modello: GameScene segna i renderer dei
+  domestici (meta domestic_species), GameStateReader lo passa in AnimalsSnapshot3D.models. Pupazzi tenuti
+  (USE_MODELS = false per tornare indietro). Animali coi modelli, tutti (prima solo i piccoli sotto 0,8 m; tutti dal
+  2026-11-28, scelta utente: sui grandi le zampe in movimento facevano sfarfallare l'ombra e costava) senza ombra vera
+  del sole, che sui piccoli si staccava (li faceva sembrare sollevati), con una macchia scura sfumata a terra
+  (common/BlobShadows3D.gd + common/blob_shadow.gdshader, 2026-11-28). Le persone (People3D) dallo stesso giorno: nessuna
+  ombra vera (si staccava dai piedi e cambiava forma col passo). La macchia parte dai piedi e si allunga dalla parte
+  opposta al sole (Lighting3D.SUN_ROTATION_DEG), lunga in proporzione all'altezza e alla stagione
+  (BlobShadows3D.LENGTH_BY_SEASON, set_season da View3D), più chiara in punta. Regola: ombra vera solo sulle cose ferme (alberi,
+  edifici, rocce), macchia per tutto ciò che si muove, a qualsiasi qualità. In Bassa, dove gli alberi non fanno ombra,
+  ogni albero vivo ha una macchia ferma più chiara (Trees3D.BLOB_GROUP, _add_blobs, 2026-11-28), stessa direzione del
+  sole, lunghezza della stagione dello snapshot; latifoglie spoglie d'inverno strette e più chiare
+  (BARE_BLOB_*); ceppi e alberi morti senza. Edifici invariati (ombra vera sempre).
+  Gli animali nelle gabbie non ce l'hanno: sono all'ombra del tetto.
+  COLORI DEI .glb (2026-11-28): Blender salva i colori dei vertici lineari; il materiale importato lo sa, ma un
+  material_override col materiale dei pupazzi (FlatMeshBuilder.vertex_color_material, sRGB) li scuriva una seconda
+  volta (animali quasi neri). Per i .glb nostri: nessun override, oppure Materials3D.vertex_color_linear /
+  FlatMeshBuilder.vertex_color_linear_material (usato da frutti a terra, mucchi delle scorte, trappole, rametti,
+  ciuffi d'erba). Il materiale sRGB resta per le forme fatte a codice (colori scritti nel codice). Animali tenuti negli edifici (recinto, stalla, conigliera, pollaio) e
+  kept_chicken / kept_domestic_rabbit nelle gabbie: passo 2, da fare
+- kept_rabbit (coniglio tenuto, animali tenuti negli edifici) - animals - script (kept_rabbit.py; dal 2026-11-28 la
+  sagoma del coniglio libero accucciata, leporids.build_body(crouch=True), 264 triangoli: la bolla di prima sembrava
+  grassa; selvatico bruno macchiettato, kept_domestic_rabbit tutto bianco come domestic_rabbit; prima 94 triangoli, muso
+  verso +X, in metri; occhi piatti) - uno per coniglio vero della tettoia delle gabbie (GameData.domestic_animals col suo
+  building_id, GameStateReader._kept_animals_by_building -> BuildingModelsSnapshot3D.kept_animals), uno per gabbia
+  nell'ordine del 2D, un MultiMesh per specie (BuildingModels3D._add_caged_animals); fermo, il movimento finto dopo.
+  Nel .blend anche la prima versione dettagliata (408 triangoli, build_rabbit_detailed), tenuta da parte e non
+  esportata (2026-11-27)
+- kept_partridge (pernice tenuta) - animals - script (kept_partridge.py, 77 triangoli, becco verso +X, in metri; occhi
+  piatti) - come il coniglio, una per ogni pernice vera e per ogni gallina (specie selvatica d'origine "partridge"),
+  una per gabbia (BuildingModels3D.KEPT_ANIMAL_MODELS) (2026-11-27)
+  Movimento finto degli animali in gabbia (2026-11-27): tutto nello shader objects/animals/kept_animals.gdshader, niente
+  lavoro per fotogramma in GDScript; per copia del MultiMesh un seme fisso per gabbia e il tipo (KEPT_ANIMAL_MOTION:
+  coniglio saltello sul posto, pernice becchettio); ognuno col suo ritmo, e ogni tanto si gira un poco nella gabbia.
 - wip_sign (cartello di cantiere) - buildings - script (wip_sign.py) - su ogni edificio piazzato e non allestito
   (fase 0), di qualsiasi tipo, come nel 2D (2026-11-19)
 - stacked_stones (pietre rituali) - buildings - script (stacked_stones.py) - 3 modelli: 1 base, 2 metà, 3 finita
@@ -129,7 +251,7 @@ modifiche (fatte nello script) o lo ritocca a mano (diventa "a mano"). Si esport
   (se ci sono bastoni) sul fianco (_add_fuel_piles) e i carichi dell'essiccatoio agli 8 posti (SMOKEHOUSE_SLOTS);
   fuoco/braci/fumo dal focolare HearthFire3D senza le sue pietre (2026-11-22)
 - stone_ford (guado di pietre) - buildings - nessun .glb: sassi Quaternius della vista 3D (rocks/pebble_*) ingranditi,
-  composti da BuildingModels3D._ford_mesh (FORD_STONES, FORD_HEAP); stone_ford.py è solo la scena di revisione con gli
+  composti da BuildingModels3D.ford_mesh (FORD_STONES, FORD_HEAP; posizione, verso e lunghezza dal ruscello disegnato: ford_fit); stone_ford.py è solo la scena di revisione con gli
   stessi numeri. 1 cantiere (pietre delle rive + mucchietto), 2 finito; girato di traverso al ruscello con
   StreamMicrocellService.ford_angle come il 2D, quota sulla riva scavata (_ford_ground) (2026-11-22)
 - earthwork (vallo di terra) - buildings - script (earthwork.py) - 3 pezzi: centro, braccio (verso nord), angolo
@@ -154,6 +276,15 @@ modifiche (fatte nello script) o lo ritocca a mano (diventa "a mano"). Si esport
   storage_<risorsa> per herbal_infusion, herbal_ointment, splint, fur_dress, fur_cap, worked_hide_dress,
   worked_hide_cap, hide_footwear: in metri (scala 0,1), 100-450 triangoli; in Piles3D.MODELS (2026-11-23).
   Granaglie: nessun mucchio (nei depositi non entrano: solo vasi della capanna magazzino e Casa delle granaglie).
+- tool_piles (mucchi degli attrezzi a mano, gruppo 1) - props - script (tool_piles.py) - storage_<risorsa> per bow,
+  arrow_bundle, stone_axe, bone_pick, hide_bag, dried_hide_bag, smoked_hide_bag, waterskin, digging_stick, flint_sickle,
+  bone_awl: 2-4 pezzi posati a terra, in metri (scala 0,1), 100-450 triangoli; in Piles3D.MODELS (2026-11-24).
+- tool_piles_2 (mucchi degli attrezzi, gruppo 2) - props - script (tool_piles_2.py, forme a tornio) - storage_<risorsa>
+  per clay_bowl, stone_bowl, seed_jar, clay_jar, saddle_quern, grain_mortar; in Piles3D.MODELS (2026-11-24).
+- tool_piles_3 (mucchi degli attrezzi, gruppo 3) - props - script (tool_piles_3.py) - storage_<risorsa> per travois
+  (solo riposto in magazzino: trainato e sul porta travois da fare a parte), stake_pit (pali a capanna), hunting_funnel
+  (fascina a terra + corda), snare, bird_net, fish_trap, drop_basket, halter, fishing_line; in Piles3D.MODELS (2026-11-24).
+  Con questo tutti gli attrezzi che entrano nei depositi hanno il loro mucchio.
 - rubble (macerie) - buildings - script (rubble.py) - un modello solo, anche sui cantieri coi detriti dei ceppi
   (site_debris); senza terra battuta sotto; in BuildingModels3D.MODELS (2026-11-23)
 - conifer (conifera) - vegetation - script (conifer.py) - 5 varianti in prova, non esportate né agganciate; superata
@@ -181,3 +312,9 @@ lavoro). Il 3D mostra il modello della fase se esiste (BuildingModels3D.MODELS);
 Terreno a texture con bordi sfumati; ruscello con acqua che scorre; argilla; rocce e sassi; alberi (latifoglie,
 conifere); cespugli (macchia, rovo da frutto, tagliati); focolare (acceso / braci / spento); sito di deposito
 (spiazzo + paletti; mucchi da fare); cerchio di sassi; terra battuta; griglia; spostamento al bordo dello schermo.
+
+Firme dei livelli (2026-11-28): Cell3D._same_value confronta elenchi e dizionari per IDENTITÀ. Un elenco fatto nuovo a
+ogni lettura (.keys(), duplicate(), un get(..., []) / get(..., {}) su una chiave assente) risulta sempre "cambiato" e il
+livello si rifà a ogni fotogramma: alberi ed edifici costavano così 20-27 ms a fotogramma. Regola: nella firma mettere un
+valore (hash(), testo, numero) o i vuoti fissi GameStateReader.NO_POSITIONS / NO_LOT_RATIOS. Più avanti, quando gli
+elenchi lasceranno il 2D: un contatore di modifiche per elenco al posto delle firme.

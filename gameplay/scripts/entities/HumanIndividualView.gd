@@ -649,13 +649,18 @@ const TRAVOIS_POLE_WIDTH: float = 0.22
 
 
 func _draw_towed_travois() -> void:
+	draw_towed_travois_on(self)
+
+
+# Lo stesso travois su un altro canvas con la sua trasformazione già impostata (2026-11-29: i mercanti di VisitorPartyView).
+static func draw_towed_travois_on(canvas: CanvasItem) -> void:
 	var length_per_unit := TRAVOIS_LENGTH / (TravoisIcon.LEFT_FOOT.y - TravoisIcon.CROSS.y)
 	var spread_per_unit := 2.0 * TRAVOIS_HALF_SPREAD / (TravoisIcon.RIGHT_FOOT.x - TravoisIcon.LEFT_FOOT.x)
 	var to_local := func(icon_point: Vector2) -> Vector2:
 		return Vector2(
 			TRAVOIS_SHOULDER_X + (TravoisIcon.CROSS.y - icon_point.y) * length_per_unit, (icon_point.x - 0.5) * spread_per_unit
 		)
-	TravoisIcon.draw_rustic(self, to_local, TRAVOIS_POLE_WIDTH)
+	TravoisIcon.draw_rustic(canvas, to_local, TRAVOIS_POLE_WIDTH)
 
 
 # Ampiezza di oscillazione di UN arto (gamba O braccio, vedi _draw()) dato il suo valore di fase

@@ -20,6 +20,7 @@ extends Node
 #   - "loop" (crowd): sorgente fissa sul centro del villaggio (VisitorService.find_village_center), in loop (import
 #     con loop), con dissolvenza in entrata e in uscita; solo con almeno CROWD_MIN_PEOPLE persone (neonati e bambini esclusi) entro
 #     CROWD_RADIUS_MICROCELLS dal centro, e con il centro nell'area visibile. Senza centro, nessun suono.
+#   - "kept" (kept_animals, 2026-11-27): versi ogni tanto dagli edifici con animali tenuti dentro (vedi la regola).
 #
 # Regole comuni: sorgente fuori (action finita, uscita dalle attive) o gioco in pausa = il suono sfuma ("fade_out_sec");
 # volume che cala dal centro dello schermo verso i bordi, con la distanza udibile (max_distance) che segue l'area
@@ -30,6 +31,7 @@ extends Node
 const KIND_REPEAT := "repeat"
 const KIND_ONESHOT := "oneshot"
 const KIND_LOOP := "loop"
+const KIND_KEPT := "kept"
 
 # id del suono (banco sfx_world) -> regola. "detect": metodo di questo nodo, (HumanIndividual, Task) -> bool, per i
 # suoni "repeat".
@@ -50,9 +52,23 @@ const SOUND_RULES := {
 	# Durata limitata (2026-10-10): parte normalmente, a max_duration_sec − end_fade_sec sfuma, a max_duration_sec è finito.
 	&"hunt": {"kind": KIND_ONESHOT, "group": "hunt", "fade_out_sec": 0.3, "max_duration_sec": 3.0, "end_fade_sec": 0.5},
 	&"crowd": {"kind": KIND_LOOP, "group": "crowd", "fade_in_sec": 1.0, "fade_out_sec": 1.0},
+	# Animali tenuti in un edificio (2026-11-27, tettoia delle gabbie, recinto, stalla): una sorgente per edificio con
+	# animali dentro, inquadrato e con lo zoom da KEPT_MIN_ZOOM in su. A ogni verso un animale a caso dell'edificio (più
+	# animali di una specie = più versi di quella), suono da SoundEventMap "kept_animals_call:<specie domestica>" (specie
+	# senza riga: non conta). Pausa "pause_min_sec"–"pause_max_sec" divisa per il numero di animali, mai sotto
+	# "pause_floor_min_sec"–"pause_floor_max_sec"; almeno KEPT_MIN_GAP_MSEC tra due versi su tutta la mappa. Il verso
+	# partito arriva in fondo anche se l'edificio esce.
+	&"kept_animals": {"kind": KIND_KEPT, "group": "kept", "fade_out_sec": 0.3, "pause_min_sec": 40.0,
+		"pause_max_sec": 80.0, "pause_floor_min_sec": 10.0, "pause_floor_max_sec": 20.0},
 }
 # Sorgenti attive al massimo per gruppo (cut e quarry insieme: "work").
-const GROUP_MAX_SOURCES := {"work": 4, "kids": 1, "hunt": 1, "crowd": 1}
+const GROUP_MAX_SOURCES := {"work": 4, "kids": 1, "hunt": 1, "crowd": 1, "kept": 2}
+
+# Animali tenuti: zoom minimo della camera per sentirli, tempo minimo tra due versi (ms reali), primo verso entro
+# KEPT_FIRST_MAX_DELAY_SEC da quando l'edificio entra.
+const KEPT_MIN_ZOOM: float = 3.0
+const KEPT_MIN_GAP_MSEC: int = 4000
+const KEPT_FIRST_MAX_DELAY_SEC: float = 10.0
 
 # Cadenza della ricerca delle sorgenti (secondi reali).
 const SCAN_INTERVAL_SEC: float = 0.5
@@ -86,6 +102,8 @@ var _sources: Dictionary = {}
 var _hunting_ids: Dictionary = {}
 var _hunt_initialized: bool = false
 var _last_hunt_msec: int = -1000000
+# Animali tenuti: ultimo verso su tutta la mappa (ms reali).
+var _last_kept_msec: int = -1000000
 # Suoni con la pausa per tutto il suono ("sound_pause"): id -> Time.get_ticks_msec() prima del quale nessuna sorgente
 # di quel suono può partire (durante una riproduzione: bloccato finché non finisce).
 var _sound_blocked_until_msec: Dictionary = {}
@@ -135,6 +153,11 @@ func _process(delta: float) -> void:
 		var linear := zoom_factor * float(source["gain"])
 		var def: SoundDef = source["def"]
 		player.volume_db = def.volume_db + _linear_to_db_safe(linear) if linear > 0.0 else SILENT_DB
+		if String(rule["kind"]) == KIND_KEPT and not bool(source["playing"]):
+			source["wait_left"] = float(source["wait_left"]) - delta
+			if float(source["wait_left"]) <= 0.0 and Time.get_ticks_msec() - _last_kept_msec >= KEPT_MIN_GAP_MSEC:
+				_play_kept_source(source)
+			continue
 		if String(rule["kind"]) != KIND_REPEAT or bool(source["playing"]):
 			continue
 		source["wait_left"] = float(source["wait_left"]) - delta
@@ -194,6 +217,7 @@ func _rescan() -> void:
 			_add_source(key, StringName(candidate["sound_id"]), candidate["position"], randf_range(0.0, FIRST_START_MAX_DELAY_SEC))
 	_scan_hunt(individuals, live_cells, visible)
 	_scan_crowd(individuals, live_cells, visible)
+	_scan_kept(live_cells, visible, center)
 
 
 # Hunt: chi passa da "non in caccia" a "in caccia" (la prima scansione registra senza suonare).
@@ -254,14 +278,123 @@ func _scan_crowd(individuals: Array, live_cells: Dictionary, visible: Rect2) -> 
 		_fade_out_source(CROWD_KEY)
 
 
+# Animali tenuti (2026-11-27): una sorgente per edificio con animali che hanno un verso, inquadrato, con lo zoom da
+# KEPT_MIN_ZOOM; le KEPT più vicine al centro dello schermo (GROUP_MAX_SOURCES "kept").
+func _scan_kept(live_cells: Dictionary, visible: Rect2, center: Vector2) -> void:
+	var game_data: GameData = _game_scene.get("game_data")
+	var world: World = _game_scene.get("macro_world")
+	var wanted: Dictionary = {}
+	if game_data != null and world != null and _camera_zoom() >= KEPT_MIN_ZOOM:
+		var by_building: Dictionary = {}
+		for animal in game_data.domestic_animals:
+			if animal.building_id < 0 or SoundEventMap.get_sound_id(_kept_call_event(animal.species)) == &"":
+				continue
+			(by_building.get_or_add(animal.building_id, []) as Array).append(animal)
+		var candidates: Array = []
+		for building in world.buildings:
+			if not by_building.has(building.id):
+				continue
+			var cell: Variant = live_cells.get(Vector2i(building.macro_x, building.macro_y))
+			if cell == null:
+				continue
+			var world_position: Vector2 = (cell.container as Node2D).to_global(
+				(Vector2(building.micro_x, building.micro_y) + Vector2(0.5, 0.5)) * MicroCellRenderer.CELL_SIZE
+			)
+			if not visible.has_point(world_position):
+				continue
+			candidates.append({"key": "kept:%d" % building.id, "position": world_position,
+				"animals": by_building[building.id], "distance": world_position.distance_squared_to(center)})
+		candidates.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return float(a["distance"]) < float(b["distance"]))
+		for candidate in candidates.slice(0, int(GROUP_MAX_SOURCES["kept"])):
+			wanted[String(candidate["key"])] = candidate
+	# Uscite: un verso partito arriva in fondo, le altre si tolgono.
+	for key in _sources.keys():
+		var source: Dictionary = _sources[key]
+		if String((source["rule"] as Dictionary)["kind"]) != KIND_KEPT or wanted.has(key):
+			continue
+		if bool(source["playing"]):
+			_sources.erase(key)
+			_detached_sources.append(source)
+		else:
+			_fade_out_source(key)
+	for key in wanted.keys():
+		var candidate: Dictionary = wanted[key]
+		if _sources.has(key):
+			var source: Dictionary = _sources[key]
+			source["animals"] = candidate["animals"]
+			source["position"] = candidate["position"]
+			(source["player"] as AudioStreamPlayer2D).global_position = candidate["position"]
+		else:
+			_add_kept_source(key, candidate)
+
+
+func _add_kept_source(key: String, candidate: Dictionary) -> void:
+	var animals: Array = candidate["animals"]
+	var sound_id := SoundEventMap.get_sound_id(_kept_call_event((animals[0] as DomesticAnimal).species))
+	var def := AudioManager.get_sound_def(sound_id)
+	if def == null or def.streams.is_empty():
+		return
+	var player := AudioStreamPlayer2D.new()
+	player.bus = def.bus
+	player.attenuation = DISTANCE_ATTENUATION
+	add_child(player)
+	player.global_position = candidate["position"]
+	var rule: Dictionary = SOUND_RULES[&"kept_animals"]
+	var source := {
+		"sound_id": sound_id, "rule": rule, "player": player, "def": def, "position": candidate["position"],
+		"playing": false, "wait_left": randf_range(1.0, KEPT_FIRST_MAX_DELAY_SEC), "gain": 1.0, "animals": animals,
+	}
+	player.finished.connect(func() -> void:
+		source["playing"] = false
+		source["wait_left"] = _kept_pause(rule, (source["animals"] as Array).size())
+		if _detached_sources.has(source):
+			_detached_sources.erase(source)
+			player.queue_free()
+	)
+	_sources[key] = source
+
+
+# Un verso: un animale a caso dell'edificio, il suono della sua specie.
+func _play_kept_source(source: Dictionary) -> void:
+	var animals: Array = source["animals"]
+	if animals.is_empty():
+		return
+	var animal: DomesticAnimal = animals[randi() % animals.size()]
+	var sound_id := SoundEventMap.get_sound_id(_kept_call_event(animal.species))
+	var def := AudioManager.get_sound_def(sound_id)
+	if def == null or def.streams.is_empty():
+		source["wait_left"] = _kept_pause(source["rule"], animals.size())
+		return
+	source["sound_id"] = sound_id
+	source["def"] = def
+	var player: AudioStreamPlayer2D = source["player"]
+	player.bus = def.bus
+	var linear := _zoom_volume_factor()
+	player.volume_db = def.volume_db + _linear_to_db_safe(linear) if linear > 0.0 else SILENT_DB
+	_last_kept_msec = Time.get_ticks_msec()
+	_play_source(source)
+
+
+# Pausa dopo un verso: più animali, più breve, mai sotto la soglia della regola.
+func _kept_pause(rule: Dictionary, animal_count: int) -> float:
+	var pause := randf_range(float(rule["pause_min_sec"]), float(rule["pause_max_sec"])) / float(maxi(animal_count, 1))
+	return maxf(pause, randf_range(float(rule["pause_floor_min_sec"]), float(rule["pause_floor_max_sec"])))
+
+
+static func _kept_call_event(species: String) -> StringName:
+	return StringName("kept_animals_call:" + species)
+
+
 # --- Riconoscimento delle sorgenti "repeat" (SOUND_RULES "detect") ---
 
 func _detect_cut(_member: HumanIndividual, task: Task) -> bool:
 	return task.get_current_action() is CutAction
 
 
+# Il fieno (2026-11-29, Falcia) usa la stessa QuarryAction: niente colpi di piccone.
 func _detect_quarry(_member: HumanIndividual, task: Task) -> bool:
-	return task.get_current_action() is QuarryAction
+	var quarry := task.get_current_action() as QuarryAction
+	return quarry != null and quarry.source != ExtractionSourceService.SOURCE_HAY
 
 
 # Scheggiatura (2026-10-10): la ProduceAction vera e propria presso un focolare — non il cammino né il rifornimento di
@@ -428,6 +561,11 @@ func _visible_world_rect() -> Rect2:
 # Distanza udibile dal centro dello schermo: metà diagonale dell'area visibile allargata (segue lo zoom).
 func _hearing_distance() -> float:
 	return maxf(_visible_world_rect().size.length() * 0.5, 1.0)
+
+
+func _camera_zoom() -> float:
+	var camera := get_viewport().get_camera_2d()
+	return camera.zoom.x if camera != null else ZOOM_FULL_VOLUME
 
 
 func _zoom_volume_factor() -> float:

@@ -35,9 +35,17 @@ extends RefCounted
 # almeno una giara d'acqua non già promessa ad altri viaggi (pick_water_source) — e la giara torna all'edificio, l'acqua
 # nella sua voce WATER. Un uso della giara per viaggio, da qualsiasi fonte (decisione utente). La tettoia si riempie solo
 # alla riva (niente giri tra tettoie).
-# Senza stato.
+# Fascia della tettoia (2026-11-29, richiesta utente): una tettoia finita, in servizio e con almeno un po' d'acqua dà la
+# stessa fascia senza calo della sete delle rive (ThirstService.WATER_BAND_RADIUS): l'impronta allargata di
+# WATER_BAND_RADIUS - 1 in ogni direzione, diagonali comprese, dentro la sua macrocella (come la fascia delle rive). La
+# fascia non consuma l'acqua delle giare: ferma solo il calo, come quella del ruscello. Le tettoie cambiano in partita
+# (si riempiono, si svuotano, si rompono), quindi i rettangoli di una macrocella si ricalcolano al massimo ogni
+# SHELTER_BAND_REFRESH_MSEC (_shelter_band_cache, l'unico stato del servizio, solo una cache).
+# Per il resto senza stato.
 
 const JAR := "clay_jar"
+const SHELTER_BAND_REFRESH_MSEC := 500
+static var _shelter_band_cache: Dictionary = {}
 const WATER := "water"
 const SHELTER_TYPE := "water_shelter"
 const TASK_DEFINITION_PATH := "res://gameplay/scripts/tasks/definitions/fill_jar.tres"
@@ -703,6 +711,42 @@ static func find_drink_shelter(individual: HumanIndividual, need: float) -> Dict
 	return best
 
 
+# Tettoia che dà da bere e la fascia (vedi in cima): finita, in servizio, non demolita, con acqua.
+static func is_drinkable_shelter(building: Building) -> bool:
+	return is_shelter(building) and building.is_complete and not building.is_demolished 		and not building.is_out_of_service() and shelter_water(building) > 0
+
+
+# Fascia della tettoia in microcelle della sua macrocella (vedi in cima), già tagliata ai bordi.
+static func shelter_band_rect(shelter: Building) -> Rect2i:
+	var grow := ThirstService.WATER_BAND_RADIUS - 1
+	var rect := Rect2i(Vector2i(shelter.micro_x, shelter.micro_y), BuildingFootprint.size_of(shelter)).grow(grow)
+	return rect.intersection(Rect2i(0, 0, World.WIDTH, World.HEIGHT))
+
+
+# Fasce delle tettoie che danno da bere nella macrocella `macro` (dalla cache, vedi in cima).
+static func shelter_band_rects(macro: Vector2i) -> Array[Rect2i]:
+	var now := Time.get_ticks_msec()
+	var cached: Dictionary = _shelter_band_cache.get(macro, {})
+	if not cached.is_empty() and now - int(cached["at"]) < SHELTER_BAND_REFRESH_MSEC:
+		return cached["rects"]
+	var rects: Array[Rect2i] = []
+	var world: World = GameSettings.active_world
+	if world != null:
+		for building in world.buildings:
+			if building.macro_x == macro.x and building.macro_y == macro.y and is_drinkable_shelter(building):
+				rects.append(shelter_band_rect(building))
+	_shelter_band_cache[macro] = {"at": now, "rects": rects}
+	return rects
+
+
+# true se `microcell` della macrocella `macro` è nella fascia di una tettoia (ThirstService.try_sip).
+static func in_shelter_band(macro: Vector2i, microcell: Vector2i) -> bool:
+	for rect in shelter_band_rects(macro):
+		if rect.has_point(microcell):
+			return true
+	return false
+
+
 # Bevuta alla tettoia (DrinkAction): il corpo torna pieno con l'acqua delle giare (prima la giara con meno acqua), poi
 # l'otre in cintura, come alla riva (un uso dell'otre per riempimento). Se non basta, beve quello che c'è. Ritorna la
 # tettoia (per ridisegnarla), null se non c'è più.
@@ -745,6 +789,12 @@ static func _take_shelter_water(shelter: Building, amount: float) -> float:
 	var taken := mini(current, int(ceil(amount)))
 	_set_shelter_water(shelter, current - taken)
 	return float(taken)
+
+
+# Prende fino a `amount` d'acqua dalle giare dell'edificio (tettoia o Attrezzeria) per spegnere un incendio (2026-11-28,
+# FirefightingService). Ritorna quanta ne ha presa.
+static func take_water(building: Building, amount: int) -> int:
+	return int(_take_shelter_water(building, float(amount)))
 
 
 # Chi porta giare con acqua beve da quelle quando ha sete (ThirstService.apply_drain, dopo l'otre): quanto manca al corpo,

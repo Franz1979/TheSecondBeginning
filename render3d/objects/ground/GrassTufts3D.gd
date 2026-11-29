@@ -31,7 +31,7 @@ static func build(snapshot: GrassSnapshot3D, base_global: Vector2) -> Node3D:
 	if _meshes.is_empty():
 		for model_name in MODELS:
 			_meshes.append(ModelMesh3D.load_mesh(MODEL_DIR + model_name + ".glb"))
-		_material = FlatMeshBuilder.vertex_color_material()
+		_material = FlatMeshBuilder.vertex_color_linear_material() # modelli Blender: colori lineari (2026-11-28)
 		_material.cull_mode = BaseMaterial3D.CULL_DISABLED
 	var tint := season_tint(snapshot.season)
 	var buckets: Array = [[], [], []]

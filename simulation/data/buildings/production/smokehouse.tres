@@ -33,3 +33,5 @@ storage_accepts_recipe_materials_only = true
 production_max_quantity = 10
 production_max_orders = 2
 production_concurrent_orders = 2
+fire_risk_per_year = 0.04
+fire_burn_days = 2.5

@@ -53,3 +53,4 @@ field_max_side = 5
 cultivation_domestic_only = true
 people_path_weight_scale = 8.0
 closed_to_animals = true
+non_flammable = true

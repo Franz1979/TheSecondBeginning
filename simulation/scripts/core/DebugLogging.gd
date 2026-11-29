@@ -45,6 +45,36 @@ static func print_event(text: String) -> void:
 	if SHOW_GAME_EVENT_LOGS:
 		print(text)
 
+# Righe [FIRE] dell'incendio negli edifici (2026-11-28, richiesta utente): accensione, fasi, allarme, crollo.
+const SHOW_FIRE_LOGS := true
+
+static func print_fire(text: String) -> void:
+	if SHOW_FIRE_LOGS:
+		print(text)
+
+# Righe [CATENA] dello stesso lavoro di fila (2026-11-30, richiesta utente — JobBoardService.try_chain_same_kind): catena
+# riuscita (con travois e attrezzi tenuti) o a vuoto.
+const SHOW_JOB_CHAIN_LOGS := false
+
+static func print_chain(text: String) -> void:
+	if SHOW_JOB_CHAIN_LOGS:
+		print(text)
+
+# Righe [WM CIBO] dei giorni di cibo del magazzino (2026-11-30, richiesta utente — FoodDaysAuditService): conti del WM
+# all'inventario e calorie entrate/uscite dall'inventario precedente.
+const SHOW_WM_FOOD_LOGS := false
+
+static func print_wm_food(text: String) -> void:
+	if SHOW_WM_FOOD_LOGS:
+		print(text)
+
+# Righe [MERCHANT] della visita del mercante (2026-11-29, richiesta utente): arrivo, permanenza, partenza.
+const SHOW_MERCHANT_LOGS := true
+
+static func print_merchant(text: String) -> void:
+	if SHOW_MERCHANT_LOGS:
+		print(text)
+
 # Filtro dedicato per [VEG REFRESH TIMING]/[VEG REFRESH TRIGGER]/[DEBUG INDIVIDUI]/[DEBUG SPAZIO]/
 # [DEBUG CELLE VIVE] (GameScene._refresh_resource_visuals e affini) — diagnostica per la Proposta 2
 # (evitare di costruire MultiMesh per individui coperti da FoW pieno): serve a capire se il costo
@@ -462,7 +492,7 @@ const SHOW_COORDINATOR_LOGS := false
 # Scelta del vestito (2026-10-25, richiesta utente — ToolFetchService): una riga [APPAREL CHOICE] per slot quando un
 # pipottino libero sceglie un capo per uno slot vuoto (candidati col punteggio di stagione, dove lo prende o perché
 # niente) e, nel cambio di stagione della Hut, quando esiste un capo migliore (scelto o perché no). Solo log.
-const SHOW_APPAREL_CHOICE_LOGS := true
+const SHOW_APPAREL_CHOICE_LOGS := false
 
 # Guardaroba (2026-10-22, Hut — ToolFetchService/UnloadAction): una riga [WARDROBE] al cambio di stagione (capo preso e
 # capo riposto, o tenuto perché il nuovo non è nello zaino). Solo log; spento su richiesta il 2026-10-25.

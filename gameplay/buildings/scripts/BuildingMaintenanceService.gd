@@ -55,7 +55,7 @@ static func settle_repair_requests(world: World) -> void:
 		building.repair_requested = false
 		if DebugLogging.ENABLED and DebugLogging.SHOW_JOB_BOARD_LOGS:
 			print("[JOB BOARD] Richiesta di riparazione dell'edificio #%d (%s) chiusa: %s." % [
-				building.id, building.get_display_name(), "Integrità piena" if full else "edificio demolito, da demolire o in miglioramento"
+				building.id, building.get_display_name(), "Integrità piena" if full else ("edificio in fiamme" if building.fire_level > 0.0 else "edificio demolito, da demolire o in miglioramento")
 			])
 
 

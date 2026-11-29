@@ -1,0 +1,12 @@
+[gd_resource type="Resource" script_class="DangerProfile" format=3]
+
+[ext_resource type="Script" path="res://gameplay/dangers/scripts/DangerProfile.gd" id="1_danger"]
+
+[resource]
+script = ExtResource("1_danger")
+danger_name = "danger_fire"
+flee_to_own_house = false
+flee_to_safe_points = false
+run_away_when_no_shelter = true
+run_away_distance = 12.0
+max_wait_days = 6.0

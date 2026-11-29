@@ -27,6 +27,20 @@ var _animal_shapes: Dictionary = {}
 const ANIMAL_VISIBILITY_TURNS := 6
 var _animal_lists: Dictionary = {}
 var _animal_turn := 0
+# Animali tenuti nei recinti che girano (2026-11-28, _walking_kept_animals): il loro giro, l'ultimo istante letto e
+# l'aspetto per specie.
+var _kept_wander := KeptAnimalWander3D.new()
+var _kept_wander_usec := 0
+var _kept_looks: Dictionary = {}
+# Un collo più lontano di così (microcelle) dal capo della corda non è il suo (un fotogramma di ritardo tra 2D e lettura).
+const ROPE_MATCH_DISTANCE := 0.5
+# Id delle prede dell'imbuto nel passo del 3D: lontani da quelli dei selvatici (positivi) e dei tenuti (-1 - id).
+const FUNNEL_PREY_ID_BASE := -1000000000
+const FUNNEL_PREY_ID_STRIDE := 64
+# Id dei membri dei gruppi di visitatori nel passo del 3D delle persone (_visitor_members): lontani da quelli degli abitanti
+# (positivi). Un posto ogni VISITOR_ID_STRIDE per gruppo.
+const VISITOR_ID_BASE := -2000000000
+const VISITOR_ID_STRIDE := 32
 
 
 # Braci del focolare (2026-11-21, richiesta utente), solo vista: dopo una cottura le braci restano accese per
@@ -111,7 +125,52 @@ func people(snapshot: PeopleSnapshot3D) -> void:
 		snapshot.females.append(1 if individual.sex == HumanTypes.Sex.FEMALE else 0)
 		snapshot.pregnant.append(1 if individual.is_pregnant else 0)
 		snapshot.selected.append(1 if individual.is_selected else 0)
+		var towing := 0
+		if individual.is_towing():
+			towing = 2 if not individual.carried_resources.is_empty() or individual.carried_body_id >= 0 else 1
+		snapshot.towing.append(towing)
+		snapshot.packs.append(0)
+	_visitor_members(snapshot, live)
 	_dead_bodies(snapshot, live)
+
+
+# Gruppi di visitatori in cammino o in attesa (2026-11-28, richiesta utente: la famiglia che arriva non si vedeva in 3D),
+# dalle stesse VisitorPartyView del 2D: posizione nella formazione, grandezza, colori e fase del passo come le calcola il
+# 2D. Stessi pupazzi delle persone, mai gravidi né selezionati; i mercanti col travois carico, gli schiavi col fagotto in
+# spalla (2026-11-29). Id negativi per il passo del 3D.
+func _visitor_members(snapshot: PeopleSnapshot3D, live: Dictionary) -> void:
+	var views: Dictionary = _game.get("_visitor_party_views")
+	for value in views.values():
+		if not is_instance_valid(value):
+			continue
+		var view := value as VisitorPartyView
+		if view == null or view.party == null:
+			continue
+		var party := view.party
+		var cell: LiveMacroCell = live.get(party.macro_coords)
+		if cell == null or cell.container == null:
+			continue
+		var origin := cell.container.position / float(MicroCellRenderer.CELL_SIZE)
+		for i in range(party.members.size()):
+			var member: Dictionary = party.members[i]
+			var position := VisitorService.get_member_position(party, i)
+			snapshot.ids.append(VISITOR_ID_BASE - party.id * VISITOR_ID_STRIDE - i)
+			snapshot.positions.append(origin + position)
+			snapshot.grounds.append(Vector2(party.macro_coords) * float(World.WIDTH) + position)
+			snapshot.facings.append(party.facing_direction)
+			var member_scale: float = view._member_scales[i] if i < view._member_scales.size() else HumanIndividualView.BASE_DRAW_SCALE
+			snapshot.sizes.append(member_scale / HumanIndividualView.BASE_DRAW_SCALE)
+			snapshot.walk_phases.append(view.walk_phase)
+			snapshot.body_colors.append(view._member_body_colors[i] if i < view._member_body_colors.size() else HumanIndividualView.SKIN_COLOR)
+			snapshot.hair_colors.append(HumanIndividualView.HAIR_COLOR_BY_TRAIT.get(member.get("hair_color", HumanTypes.HairColor.BROWN),
+				HumanIndividualView.HAIR_COLOR_BY_TRAIT[HumanTypes.HairColor.BROWN]))
+			snapshot.cap_colors.append(view._member_cap_colors[i] if i < view._member_cap_colors.size() else Color(0, 0, 0, 0))
+			snapshot.females.append(1 if member.get("sex", HumanTypes.Sex.MALE) == HumanTypes.Sex.FEMALE else 0)
+			snapshot.pregnant.append(0)
+			snapshot.selected.append(0)
+			var role: int = member.get("role", VisitorTypes.MemberRole.ADULT)
+			snapshot.towing.append(2 if role == VisitorTypes.MemberRole.MERCHANT else 0)
+			snapshot.packs.append(1 if role == VisitorTypes.MemberRole.SLAVE else 0)
 
 
 # Armi scagliate a terra in attesa di recupero (2026-11-21): i DroppedWeaponMarker del 2D (GameScene.
@@ -200,20 +259,209 @@ func animals(snapshot: AnimalsSnapshot3D) -> void:
 			if shape.is_empty():
 				continue
 			var ages: Array = renderer.size_multiplier_by_age
+			var ropes := _visible_ropes(renderer)
 			for value in _visible_animals(renderer):
 				var individual := value as AnimalVisualGroup
+				if not ropes.is_empty():
+					_match_rope(ropes, individual, snapshot.size())
 				var age_scale := 1.0
 				if individual.age_band >= 0 and individual.age_band < ages.size():
 					age_scale = float(ages[individual.age_band])
 				var position := renderer.position / float(MicroCellRenderer.CELL_SIZE) + individual.position
 				snapshot.ids.append(individual.id)
 				snapshot.species.append(renderer.species_name)
+				# Specie domestica segnata dal gioco sul renderer dei domestici (GameScene, 2026-11-28); sennò la selvatica.
+				snapshot.models.append(String(renderer.get_meta(&"domestic_species", renderer.species_name)))
 				snapshot.positions.append(origin + position)
 				snapshot.grounds.append(ground + position)
 				snapshot.facings.append(individual.direction)
 				snapshot.lengths.append(float(shape["length"]) * age_scale)
 				snapshot.colors.append(shape["color"])
 				snapshot.selected.append(1 if renderer._selected_individual_id == individual.id else 0)
+			for rope in ropes:
+				if int(rope["animal"]) < 0:
+					continue
+				var hand := renderer.position / float(MicroCellRenderer.CELL_SIZE) + (rope["hand"] as Vector2)
+				snapshot.leash_animals.append(int(rope["animal"]))
+				snapshot.leash_hands.append(origin + hand)
+				snapshot.leash_grounds.append(ground + hand)
+				snapshot.leash_tied.append(1 if rope["tied"] else 0)
+	_walking_kept_animals(snapshot, live)
+
+
+# Corde della cavezza (2026-11-28): quelle che il 2D disegna, figlie del renderer del corpo condotto
+# (LedAnimalBodyService.RopeDrawer). Voci {"hand": mano o paletto in microcelle del renderer, "neck": collo, "tied",
+# "animal": indice nello snapshot del corpo col collo più vicino (-1 = nessuno), "distance"}. Di solito nessuna: [].
+static func _visible_ropes(renderer: AnimalGroupRenderer) -> Array:
+	var ropes: Array = []
+	if renderer.get_child_count() == 0:
+		return ropes
+	for child in renderer.get_children():
+		var rope := child as LedAnimalBodyService.RopeDrawer
+		if rope == null or not rope.visible:
+			continue
+		ropes.append({"hand": rope.hand_point / float(MicroCellRenderer.CELL_SIZE),
+				"neck": rope.neck_point / float(MicroCellRenderer.CELL_SIZE), "tied": rope.tied, "animal": -1,
+				"distance": ROPE_MATCH_DISTANCE})
+	return ropes
+
+
+# La corda va all'animale il cui collo (come lo calcola LedAnimalBodyService) è più vicino al capo della corda.
+static func _match_rope(ropes: Array, individual: AnimalVisualGroup, index: int) -> void:
+	var direction := individual.direction.normalized() if individual.direction.length_squared() > 0.000001 else Vector2.ZERO
+	var neck := individual.position + direction * LedAnimalBodyService.NECK_OFFSET
+	for rope in ropes:
+		var distance := neck.distance_to(rope["neck"] as Vector2)
+		if distance < float(rope["distance"]):
+			rope["distance"] = distance
+			rope["animal"] = index
+
+
+# Animali tenuti in recinto, stalla, conigliera e pollaio finiti (2026-11-28, passo 2): nel gioco non hanno corpo, il 3D li
+# fa girare dentro lo steccato (KeptAnimalWander3D), contati davvero. Punto e direzione in metri del modello Blender, portati
+# nel mondo come il modello dell'edificio (BuildingModels3D.build: centro, porta, MODEL_SCALE). Lunghezza e colore come i
+# domestici liberi (DomesticAnimalBodyService.build_renderer_config: sagoma della selvatica × body_size_scale, per età).
+# Id negativi (-1 - id), per non confondersi coi selvatici nel passo (WalkSteps3D).
+# Anche le prede vive dell'imbuto di caccia (2026-11-28): nel 2D un puntino per bestia nel recinto tondo in fondo, qui la
+# bestia che gira nel recinto (KeptAnimalWander3D.FUNNEL_AREA); le morte (oltre i giorni senza cibo) non si mostrano.
+func _walking_kept_animals(snapshot: AnimalsSnapshot3D, live: Dictionary) -> void:
+	var now := Time.get_ticks_usec()
+	var real_delta := clampf((now - _kept_wander_usec) / 1000000.0, 0.0, 0.1) if _kept_wander_usec > 0 else 0.0
+	_kept_wander_usec = now
+	var clock: GameClockController = _game.get("clock")
+	var dt := real_delta
+	if clock != null:
+		dt = clock.get_game_day_delta(real_delta) * float(GameClockController.SECONDS_PER_DAY_BY_SPEED[GameClockController.Speed.X1])
+	var game_data: GameData = GameSettings.active_game_data
+	if game_data == null:
+		return
+	var animals_by_building := {}
+	for animal in game_data.domestic_animals:
+		if animal.building_id < 0:
+			continue
+		if not animals_by_building.has(animal.building_id):
+			animals_by_building[animal.building_id] = []
+		(animals_by_building[animal.building_id] as Array).append(animal)
+	var day := game_data.get_absolute_day()
+	_kept_wander.begin()
+	for coords in live:
+		var cell: LiveMacroCell = live[coords]
+		if cell == null or cell.container == null or cell.renderer == null:
+			continue
+		var origin := cell.container.position / float(MicroCellRenderer.CELL_SIZE)
+		var ground := Vector2(coords) * float(World.WIDTH)
+		if animals_by_building.is_empty():
+			break
+		for entry in cell.renderer.buildings:
+			var type_name := String(entry.get("building_type_name", ""))
+			var building_id := int(entry.get("id", -1))
+			if not KeptAnimalWander3D.has_area(type_name) or not entry.get("is_complete", true) \
+					or not animals_by_building.has(building_id):
+				continue
+			var center := MicroCellRenderer._building_entry_center(entry) / float(MicroCellRenderer.CELL_SIZE)
+			var door := _model_door(entry, cell)
+			var basis := Basis.looking_at(Vector3(door.x, 0.0, door.y), Vector3.UP)
+			for value in animals_by_building[building_id]:
+				var animal := value as DomesticAnimal
+				var look := _kept_animal_look(animal.species)
+				if look.is_empty():
+					continue
+				var wild_rules: AnimalRules = look["wild_rules"]
+				var band := int(animal.get_age_band(day, wild_rules)) if wild_rules != null else int(GameTypes.AgeBand.ADULT)
+				var length: float = float(look["length"]) * _kept_age_scale(look, band)
+				var walk := _kept_wander.step(animal.id, building_id, type_name, _model_length(look, length), dt)
+				var offset := basis * Vector3(walk.x, 0.0, -walk.y) * BuildingModels3D.MODEL_SCALE
+				var facing := basis * Vector3(walk.z, 0.0, -walk.w)
+				_append_kept(snapshot, -1 - animal.id, look, center + Vector2(offset.x, offset.z), origin, ground,
+					Vector2(facing.x, facing.z), length)
+	_kept_wander.end()
+
+
+# Prede vive negli imbuti di caccia delle celle accese: girano nel recinto tondo sulla microcella della trappola. Il recinto
+# è tondo, quindi il verso dell'imbuto non conta: i metri del modello vanno dritti in microcelle (× MODEL_SCALE).
+func _walking_funnel_prey(snapshot: AnimalsSnapshot3D, game_data: GameData, live: Dictionary, dt: float) -> void:
+	for trap in game_data.placed_traps:
+		if trap.catch_species.is_empty():
+			continue
+		var cell: LiveMacroCell = live.get(trap.macro_coords)
+		if cell == null or cell.container == null:
+			continue
+		var rules := TrapService.get_rules(trap.trap_name)
+		if rules == null or rules.trap_quarry != TrapService.QUARRY_LIVE_BIG_GAME:
+			continue
+		var origin := cell.container.position / float(MicroCellRenderer.CELL_SIZE)
+		var ground := Vector2(trap.macro_coords) * float(World.WIDTH)
+		var center := Vector2(trap.lot) + Vector2(0.5, 0.5)
+		for i in range(mini(trap.catch_species.size(), trap.get_caught())):
+			if not trap.is_catch_alive(i):
+				continue
+			var look := _kept_animal_look(trap.catch_species[i])
+			if look.is_empty():
+				continue
+			var band := trap.catch_ages[i] if i < trap.catch_ages.size() else int(GameTypes.AgeBand.ADULT)
+			var length: float = float(look["length"]) * _kept_age_scale(look, band)
+			var id := FUNNEL_PREY_ID_BASE - trap.id * FUNNEL_PREY_ID_STRIDE - i
+			var walk := _kept_wander.step(id, trap.id, KeptAnimalWander3D.FUNNEL_AREA, _model_length(look, length), dt)
+			_append_kept(snapshot, id, look, center + Vector2(walk.x, walk.y) * BuildingModels3D.MODEL_SCALE, origin, ground,
+				Vector2(walk.z, walk.w), length)
+
+
+# Lunghezza in metri del modello come la disegna Animals3D (microcelle × 10, SIZE_3D, LARGE_SIZE_3D).
+static func _model_length(look: Dictionary, length: float) -> float:
+	var model_length := length * 10.0 * Animals3D.SIZE_3D
+	if not String(look["wild"]) in Animals3D.FULL_SIZE_SPECIES:
+		model_length *= Animals3D.LARGE_SIZE_3D
+	return model_length
+
+
+# Un animale tenuto (o preda dell'imbuto) nello snapshot: `position` in microcelle locali della cella.
+static func _append_kept(snapshot: AnimalsSnapshot3D, id: int, look: Dictionary, position: Vector2, origin: Vector2,
+		ground: Vector2, facing: Vector2, length: float) -> void:
+	snapshot.ids.append(id)
+	snapshot.species.append(String(look["wild"]))
+	snapshot.models.append(String(look["model"]))
+	snapshot.positions.append(origin + position)
+	snapshot.grounds.append(ground + position)
+	snapshot.facings.append(facing)
+	snapshot.lengths.append(length)
+	snapshot.colors.append(look["color"])
+	snapshot.selected.append(0)
+
+
+# Aspetto di una specie tenuta (domestica o selvatica): {"wild": specie selvatica (forma), "model": specie del modello (la
+# domestica se c'è), "length": lunghezza in microcelle da adulto, "color", "wild_rules"}; {} se la specie non ha una sagoma.
+# Tenuto da parte per specie (_kept_looks).
+func _kept_animal_look(species: String) -> Dictionary:
+	var base: Dictionary = _kept_looks.get(species, {})
+	if base.is_empty():
+		var rules := DomesticAnimalCalculator.get_rules(species)
+		var wild := species
+		if rules != null and rules.wild_species_name != "":
+			wild = rules.wild_species_name
+		var mesh := AnimalGroupRenderer.build_domestic_mesh(wild, rules.body_color) if rules != null \
+				else AnimalGroupRenderer.build_species_mesh(wild)
+		if mesh == null or mesh.get_surface_count() == 0:
+			_kept_looks[species] = {"none": true}
+			return {}
+		var colors: PackedColorArray = mesh.surface_get_arrays(0)[Mesh.ARRAY_COLOR]
+		var color: Color = colors[0] if not colors.is_empty() else Color.GRAY
+		color.a = 1.0
+		base = {"wild": wild, "model": species, "color": color,
+				"length": mesh.get_aabb().size.x / float(MicroCellRenderer.CELL_SIZE) * (rules.body_size_scale if rules != null else 1.0),
+				"wild_rules": AnimalCalculator.get_animal_rules(wild)}
+		_kept_looks[species] = base
+	if base.has("none"):
+		return {}
+	return base
+
+
+# Grandezza per fascia d'età (size_multiplier_by_age della selvatica, come nel 2D).
+static func _kept_age_scale(look: Dictionary, band: int) -> float:
+	var wild_rules: AnimalRules = look["wild_rules"]
+	if wild_rules == null:
+		return 1.0
+	var ages: Array = wild_rules.size_multiplier_by_age
+	return float(ages[band]) if band >= 0 and band < ages.size() else 1.0
 
 
 # Lista dei visibili rifatta a turni (2026-11-21, misura [3D TIME]: scorrere a ogni fotogramma tutti gli animali della
@@ -451,7 +699,7 @@ func ground_fruit_signature(coords: Vector2i) -> Array:
 	var cell: LiveMacroCell = (_game.get("live_cells") as Dictionary).get(coords)
 	if cell == null or cell.renderer == null or cell.macro_state == null:
 		return []
-	var positions: Array = cell.renderer.vegetation_positions.get(GameTypes.WorldObjectType.TREE, [])
+	var positions: Array = cell.renderer.vegetation_positions.get(GameTypes.WorldObjectType.TREE, NO_POSITIONS)
 	var signature: Array = [cell.renderer.vegetation_positions, positions, positions.size()]
 	for resource_name: String in GroundFruit3D.MODELS_BY_RESOURCE:
 		signature.append_array(LotCapacityService.get_visual_ratio_signature(cell.macro_state, resource_name))
@@ -474,9 +722,10 @@ func tree_snapshot(coords: Vector2i) -> TreeSnapshot3D:
 	snapshot.season = renderer.current_season
 	var lot_counts: Dictionary = renderer._lot_extent_counts(GameTypes.WorldObjectType.TREE)
 	var cell_size := float(MicroCellRenderer.CELL_SIZE)
+	var covered := _stump_covering_cells(renderer)
 	for entry in cut:
 		var key: Vector3i = entry["key"]
-		if _is_under_black_fog(cell, Vector2i(key.x, key.y)):
+		if _is_under_black_fog(cell, Vector2i(key.x, key.y)) or covered.has(Vector2i(key.x, key.y)):
 			continue
 		var t: Transform2D = renderer._build_tree_stump_transform(key, float(entry["size_multiplier"]), lot_counts)
 		var width := t.x.length()
@@ -492,8 +741,16 @@ func tree_snapshot(coords: Vector2i) -> TreeSnapshot3D:
 		snapshot.dead_grounds.append((t.origin + t.x * 0.5 + t.y) / cell_size)
 		snapshot.dead_heights.append(t.y.length() / cell_size)
 		snapshot.dead_seeds.append(hash(key))
+	var memory := _read_memory(_tree_read_memory, coords, renderer, [renderer.tree_current_year, renderer.tree_age_params.hash()])
+	var items: Dictionary = memory["items"]
+	var kept := {}
 	for key in positions:
-		var visual: Dictionary = renderer._compute_tree_visual(key, lot_counts)
+		var signature: Array = renderer._tree_geometry_signature(key, lot_counts)
+		var visual: Dictionary = items.get(key, NO_LOT_RATIOS)
+		if visual.is_empty() or visual["read_signature"] != signature:
+			visual = renderer._compute_tree_visual(key, lot_counts)
+			visual["read_signature"] = signature
+		kept[key] = visual
 		snapshot.grounds.append(visual["ground"] / cell_size)
 		snapshot.trunk_heights.append(float(visual["trunk_height"]) / cell_size)
 		snapshot.trunk_widths.append(float(visual["trunk_width"]) / cell_size)
@@ -503,7 +760,30 @@ func tree_snapshot(coords: Vector2i) -> TreeSnapshot3D:
 		snapshot.fruit_bearing.append(1 if visual["is_fruit_bearing"] else 0)
 		snapshot.domesticable.append(1 if visual["is_domesticable"] else 0)
 		snapshot.fruit_shown.append(1 if _tree_fruit_shown(renderer, key, visual) else 0)
+	memory["items"] = kept
 	return snapshot
+
+
+# Memoria della lettura per individuo (2026-11-28, scatto camminando): a ogni passo di 3 microcelle che cambia la nebbia
+# il 2D riceve elenchi nuovi e il 3D rifaceva la lettura di TUTTI gli alberi e i cespugli (100-170 ms), anche per uno
+# solo in più. Ora si ricalcola solo l'individuo nuovo o cambiato, con le stesse regole della memoria del 2D
+# (_tree/_shrub_geometry_cache): firma dell'individuo (sottotipo, anno di nascita, quanti nel lotto) e, per la cella,
+# anno corrente e parametri d'età (se cambiano, memoria svuotata). Stagione e frutti si rileggono sempre.
+# Per cella: {"renderer", "globals", "items": {Vector3i: dati letti}}; renderer nuovo o cella spenta = memoria via.
+var _tree_read_memory: Dictionary = {}
+var _shrub_read_memory: Dictionary = {}
+
+
+func _read_memory(store: Dictionary, coords: Vector2i, renderer: MicroCellRenderer, globals: Array) -> Dictionary:
+	var live: Dictionary = _game.get("live_cells")
+	for old_coords in store.keys():
+		if not live.has(old_coords):
+			store.erase(old_coords)
+	var memory: Dictionary = store.get(coords, {})
+	if memory.is_empty() or not is_same(memory["renderer"], renderer) or memory["globals"] != globals:
+		memory = {"renderer": renderer, "globals": globals, "items": {}}
+		store[coords] = memory
+	return memory
 
 
 # Frutti di un albero in vista con le regole del 2D (_compute_tree_geometry e _draw): niente sui giovani e sulle conifere,
@@ -524,13 +804,34 @@ func tree_signature(coords: Vector2i) -> Array:
 	if cell == null or cell.renderer == null:
 		return []
 	var renderer := cell.renderer
-	var positions: Array = renderer.vegetation_positions.get(GameTypes.WorldObjectType.TREE, [])
-	var cut: Array = renderer.cut_positions.get(GameTypes.WorldObjectType.TREE, [])
-	var dead: Array = renderer.dead_positions.get(GameTypes.WorldObjectType.TREE, [])
+	var positions: Array = renderer.vegetation_positions.get(GameTypes.WorldObjectType.TREE, NO_POSITIONS)
+	var cut: Array = renderer.cut_positions.get(GameTypes.WorldObjectType.TREE, NO_POSITIONS)
+	var dead: Array = renderer.dead_positions.get(GameTypes.WorldObjectType.TREE, NO_POSITIONS)
 	return [renderer.vegetation_positions, positions, positions.size(), renderer.tree_current_year,
 		renderer.cut_positions, cut, cut.size(), renderer.dead_positions, dead, dead.size(), renderer.current_season,
-		renderer.fruit_stock_available_ratio_by_lot.get("acorn", {}), renderer.fruit_stock_available_ratio_by_lot.get("fruit", {}),
-		_hidden_remains_hash(cell, cut, dead)]
+		renderer.fruit_stock_available_ratio_by_lot.get("acorn", NO_LOT_RATIOS),
+		renderer.fruit_stock_available_ratio_by_lot.get("fruit", NO_LOT_RATIOS),
+		_hidden_remains_hash(cell, cut, dead), _stump_covering_cells(renderer).keys().hash()]
+
+
+# Nelle firme elenchi e dizionari si confrontano per identità (Cell3D._same_value): un elenco fatto nuovo a ogni lettura
+# risulta "cambiato" a ogni fotogramma e fa rifare il livello ogni volta (2026-11-28: alberi ed edifici rifatti di
+# continuo, 20-27 ms a fotogramma). Lì si mette un valore (hash, testo, numero) o, se manca, questo vuoto fisso.
+const NO_LOT_RATIOS := {}
+const NO_POSITIONS := []
+
+
+# Microcelle dove un edificio ha il suo ceppo nel modello (STUMP_COVERING_TYPES, dal piazzamento in poi): lì i ceppi
+# d'albero veri, tutti quelli della microcella, non si disegnano (nel 2D li copre il disegno dell'edificio).
+const STUMP_COVERING_TYPES: Array[String] = ["teaching_stump"]
+
+
+static func _stump_covering_cells(renderer: MicroCellRenderer) -> Dictionary:
+	var cells := {}
+	for entry in renderer.buildings:
+		if String(entry.get("building_type_name", "")) in STUMP_COVERING_TYPES:
+			cells[entry.get("position", Vector2i(-1, -1))] = true
+	return cells
 
 
 # Cespugli vivi, tagliati e morti della cella, con le stesse bolle (posizione, taglia, colore) del 2D: riusa le sue formule,
@@ -543,9 +844,26 @@ func shrub_snapshot(coords: Vector2i) -> ShrubSnapshot3D:
 	var renderer := cell.renderer
 	var cell_size := float(MicroCellRenderer.CELL_SIZE)
 	var lot_counts: Dictionary = renderer._lot_extent_counts(GameTypes.WorldObjectType.SHRUB)
+	var memory := _read_memory(_shrub_read_memory, coords, renderer, [renderer.shrub_current_year, renderer.shrub_age_params.hash()])
+	var items: Dictionary = memory["items"]
+	var kept := {}
 	for key in renderer.vegetation_positions.get(GameTypes.WorldObjectType.SHRUB, []):
-		var visual: Dictionary = renderer._compute_shrub_visual(key, lot_counts)
-		var geometry: Dictionary = renderer._compute_shrub_geometry(key, lot_counts, false)
+		var signature: Array = renderer._shrub_geometry_signature(key, lot_counts)
+		var visual: Dictionary = items.get(key, NO_LOT_RATIOS)
+		if visual.is_empty() or visual["read_signature"] != signature:
+			visual = renderer._compute_shrub_visual(key, lot_counts)
+			visual["read_signature"] = signature
+			var geometry: Dictionary = renderer._compute_shrub_geometry(key, lot_counts, false)
+			var transforms: Array = geometry["blob_transforms"]
+			var blob_centers := PackedVector2Array()
+			var blob_radii := PackedFloat32Array()
+			for t: Transform2D in transforms:
+				blob_centers.append(t.origin / cell_size)
+				blob_radii.append(t.x.length() / cell_size)
+			visual["blob_centers"] = blob_centers
+			visual["blob_radii"] = blob_radii
+			visual["blob_colors"] = PackedColorArray(geometry["blob_colors"])
+		kept[key] = visual
 		snapshot.centers.append(visual["center"] / cell_size)
 		snapshot.seeds.append(hash(visual["jitter_pos"]))
 		snapshot.fruit_bearing.append(1 if visual["is_fruit_bearing"] else 0)
@@ -555,14 +873,11 @@ func shrub_snapshot(coords: Vector2i) -> ShrubSnapshot3D:
 			snapshot.berry_keys.append(key)
 			snapshot.berry_jitters.append(visual["jitter_pos"])
 		snapshot.blob_starts.append(snapshot.blob_centers.size())
-		var transforms: Array = geometry["blob_transforms"]
-		var colors: Array = geometry["blob_colors"]
-		for i in range(transforms.size()):
-			var t: Transform2D = transforms[i]
-			snapshot.blob_centers.append(t.origin / cell_size)
-			snapshot.blob_radii.append(t.x.length() / cell_size)
-			snapshot.blob_colors.append(colors[i])
+		snapshot.blob_centers.append_array(visual["blob_centers"])
+		snapshot.blob_radii.append_array(visual["blob_radii"])
+		snapshot.blob_colors.append_array(visual["blob_colors"])
 	snapshot.blob_starts.append(snapshot.blob_centers.size())
+	memory["items"] = kept
 	for entry in renderer.cut_positions.get(GameTypes.WorldObjectType.SHRUB, []):
 		var key: Vector3i = entry["key"]
 		if _is_under_black_fog(cell, Vector2i(key.x, key.y)):
@@ -622,7 +937,7 @@ func shrub_berry_signature(coords: Vector2i) -> Array:
 	var cell: LiveMacroCell = (_game.get("live_cells") as Dictionary).get(coords)
 	if cell == null or cell.renderer == null:
 		return []
-	return [cell.renderer.fruit_stock_available_ratio_by_lot.get("berry", {})]
+	return [cell.renderer.fruit_stock_available_ratio_by_lot.get("berry", NO_LOT_RATIOS)]
 
 
 # "Impronta" dei cespugli: cambia quando il 2D riceve elenchi nuovi (nascite, tagli, nebbia) o cambia l'anno (età), la
@@ -632,9 +947,9 @@ func shrub_signature(coords: Vector2i) -> Array:
 	if cell == null or cell.renderer == null:
 		return []
 	var renderer := cell.renderer
-	var positions: Array = renderer.vegetation_positions.get(GameTypes.WorldObjectType.SHRUB, [])
-	var cut: Array = renderer.cut_positions.get(GameTypes.WorldObjectType.SHRUB, [])
-	var dead: Array = renderer.dead_positions.get(GameTypes.WorldObjectType.SHRUB, [])
+	var positions: Array = renderer.vegetation_positions.get(GameTypes.WorldObjectType.SHRUB, NO_POSITIONS)
+	var cut: Array = renderer.cut_positions.get(GameTypes.WorldObjectType.SHRUB, NO_POSITIONS)
+	var dead: Array = renderer.dead_positions.get(GameTypes.WorldObjectType.SHRUB, NO_POSITIONS)
 	return [renderer.vegetation_positions, positions, positions.size(), renderer.shrub_current_year,
 		renderer.cut_positions, cut, cut.size(), renderer.dead_positions, dead, dead.size(), renderer.current_season,
 		_hidden_remains_hash(cell, cut, dead)]
@@ -662,15 +977,51 @@ func hearth_snapshot(coords: Vector2i) -> HearthSnapshot3D:
 		return snapshot
 	for entry in _hearth_entries(cell.renderer):
 		var center := MicroCellRenderer._building_entry_center(entry) / float(MicroCellRenderer.CELL_SIZE)
-		# Affumicatoio (2026-11-22): il focolare sta davanti, dentro l'anello di pietre del suo modello.
-		var smokehouse := String(entry.get("building_type_name", "")) == BuildingModels3D.SMOKEHOUSE_TYPE
-		if smokehouse:
-			center += BuildingModels3D.smokehouse_hearth_offset(TentShapes.direction_vector(entry.get("rotation", GameTypes.Direction.SOUTH)))
+		# Affumicatoio (2026-11-22), capanne del guaritore e del vasaio (2026-11-27): il focolare sta dentro l'anello di
+		# pietre del loro modello (BuildingModels3D.MODEL_HEARTHS).
+		var type_name := String(entry.get("building_type_name", ""))
+		var in_model := BuildingModels3D.MODEL_HEARTHS.has(type_name)
+		if in_model:
+			center += BuildingModels3D.model_hearth_offset(type_name, TentShapes.direction_vector(entry.get("rotation", GameTypes.Direction.SOUTH)))
 		snapshot.centers.append(center)
 		snapshot.states.append(_hearth_state(int(entry.get("id", -1))))
 		snapshot.seeds.append(hash(int(entry.get("id", -1))))
-		snapshot.with_stones.append(0 if smokehouse else 1)
+		snapshot.with_stones.append(0 if in_model else 1)
+		snapshot.scales.append(float(BuildingModels3D.MODEL_HEARTH_SCALES.get(type_name, 1.0)))
 	return snapshot
+
+
+# Edifici in fiamme della cella (2026-11-28, incendio negli edifici): dallo stesso elenco di edifici del 2D ("fire_level"),
+# con la fase del fuoco.
+func building_fire_snapshot(coords: Vector2i) -> BuildingFireSnapshot3D:
+	var snapshot := BuildingFireSnapshot3D.new()
+	var cell: LiveMacroCell = (_game.get("live_cells") as Dictionary).get(coords)
+	if cell == null or cell.renderer == null:
+		return snapshot
+	for entry in cell.renderer.buildings:
+		var fire_level := float(entry.get("fire_level", 0.0))
+		if fire_level <= 0.0 or not entry.get("is_complete", true):
+			continue
+		snapshot.centers.append(MicroCellRenderer._building_entry_center(entry) / float(MicroCellRenderer.CELL_SIZE))
+		snapshot.sizes.append(Vector2(entry.get("size", Vector2i(1, 1))))
+		snapshot.phases.append(BuildingFireService.phase_of(fire_level))
+		snapshot.seeds.append(hash(int(entry.get("id", -1))))
+	return snapshot
+
+
+# "Impronta" degli edifici in fiamme: l'elenco degli edifici del 2D (rifatto quando il fuoco passa una decina,
+# BuildingFireService.REDRAW_STEP) e la fase di ciascuno, così si rifà solo al cambio di fase o d'elenco.
+func building_fire_signature(coords: Vector2i) -> Array:
+	var cell: LiveMacroCell = (_game.get("live_cells") as Dictionary).get(coords)
+	if cell == null or cell.renderer == null:
+		return []
+	var signature: Array = []
+	for entry in cell.renderer.buildings:
+		var fire_level := float(entry.get("fire_level", 0.0))
+		if fire_level > 0.0:
+			signature.append(int(entry.get("id", -1)))
+			signature.append(BuildingFireService.phase_of(fire_level))
+	return signature
 
 
 # "Impronta" dei focolari: cambia con l'elenco degli edifici del 2D o con lo stato di un focolare (letto a ogni frame:
@@ -687,7 +1038,7 @@ func hearth_signature(coords: Vector2i) -> Array:
 
 
 func _hearth_entries(renderer: MicroCellRenderer) -> Array:
-	return _complete_entries_of_type(renderer, "campfire") + _complete_entries_of_type(renderer, BuildingModels3D.SMOKEHOUSE_TYPE) 		+ _complete_entries_of_type(renderer, BuildingModels3D.FEAST_GROUND_TYPE)
+	return _complete_entries_of_type(renderer, "campfire") + _complete_entries_of_type(renderer, BuildingModels3D.SMOKEHOUSE_TYPE) 		+ _complete_entries_of_type(renderer, "healer_hut") 		+ _complete_entries_of_type(renderer, "potter_hut") 		+ _complete_entries_of_type(renderer, BuildingModels3D.FEAST_GROUND_TYPE)
 
 
 # Edifici con modello Blender (BuildingModels3D.MODELS), finiti o in cantiere, più ogni cantiere non ancora allestito
@@ -698,6 +1049,7 @@ func building_models(coords: Vector2i) -> BuildingModelsSnapshot3D:
 	if cell == null or cell.renderer == null:
 		return snapshot
 	var by_id := _buildings_by_id()
+	var kept := _kept_animals_by_building()
 	for entry in _model_entries(cell.renderer):
 		snapshot.type_names.append(String(entry.get("building_type_name", "")))
 		snapshot.ids.append(int(entry.get("id", -1)))
@@ -709,6 +1061,15 @@ func building_models(coords: Vector2i) -> BuildingModelsSnapshot3D:
 		snapshot.fuel_piles.append(_fuel_piles(entry, by_id))
 		snapshot.linear_masks.append(int(entry.get("linear_neighbors", 0)))
 		snapshot.site_debris.append(_has_site_debris(entry))
+		snapshot.heated.append(bool(entry.get("heated", false)))
+		snapshot.travois_counts.append(_rack_travois_count(entry))
+		snapshot.gate_open.append(bool(entry.get("gate_open", true)))
+		snapshot.jar_waters.append(_shelter_jar_waters(entry))
+		snapshot.kept_animals.append(_kept_animals(entry, kept))
+		snapshot.field_cells.append(entry.get("field_cells", []))
+		snapshot.scorch.append(float(entry.get("scorch", 0.0)))
+		snapshot.ford_spans.append(entry.get("ford_span", PackedVector2Array()))
+	snapshot.ford_links = ford_links(cell.renderer.buildings)
 	return snapshot
 
 
@@ -722,6 +1083,7 @@ func building_models_signature(coords: Vector2i) -> Array:
 	if entries.is_empty():
 		return signature
 	var by_id := _buildings_by_id()
+	var kept := _kept_animals_by_building()
 	for entry in entries:
 		signature.append(_stage_of_entry(entry, by_id))
 		signature.append(_pit_fill(entry, by_id))
@@ -729,7 +1091,58 @@ func building_models_signature(coords: Vector2i) -> Array:
 		signature.append(",".join(_fuel_piles(entry, by_id)))
 		signature.append(int(entry.get("linear_neighbors", 0)))
 		signature.append(_has_site_debris(entry))
+		signature.append(bool(entry.get("heated", false)))
+		signature.append(_rack_travois_count(entry))
+		signature.append(bool(entry.get("gate_open", true)))
+		signature.append(_shelter_jar_waters(entry).hash())
+		signature.append(",".join(_kept_animals(entry, kept)))
+		signature.append(BuildingModels3D.scorch_step(float(entry.get("scorch", 0.0))))
 	return signature
+
+
+# Animali tenuti negli edifici (2026-11-27): id dell'edificio -> specie di ognuno (la domestica se ha un modello accucciato in
+# BuildingModels3D.KEPT_ANIMAL_MODELS, se no la selvatica d'origine, DomesticAnimalRules.
+# wild_species_name), nell'ordine del gioco. Solo vista: nel gioco non hanno corpo
+# (DomesticAnimalBodyService). Un giro solo sugli animali per chiamata.
+static func _kept_animals_by_building() -> Dictionary:
+	var out := {}
+	var game_data: GameData = GameSettings.active_game_data
+	if game_data == null:
+		return out
+	for animal in game_data.domestic_animals:
+		if animal.building_id < 0:
+			continue
+		var wild := animal.species
+		# Il domestico col suo modello accucciato se c'è (2026-11-28: coniglio domestico, gallina), se no la selvatica.
+		if not BuildingModels3D.KEPT_ANIMAL_MODELS.has(animal.species):
+			var rules := DomesticAnimalCalculator.get_rules(animal.species)
+			if rules != null and rules.wild_species_name != "":
+				wild = rules.wild_species_name
+		if not out.has(animal.building_id):
+			out[animal.building_id] = PackedStringArray()
+		(out[animal.building_id] as PackedStringArray).append(wild)
+	return out
+
+
+# Gli animali da mostrare in un edificio: per ora solo nella tettoia delle gabbie finita.
+static func _kept_animals(entry: Dictionary, kept: Dictionary) -> PackedStringArray:
+	if String(entry.get("building_type_name", "")) != BuildingModels3D.CAGE_SHELTER_TYPE or not entry.get("is_complete", true):
+		return PackedStringArray()
+	return kept.get(int(entry.get("id", -1)), PackedStringArray())
+
+
+# Giare sotto una tettoia dell'acqua finita: lo stesso elenco con cui il 2D le disegna (WaterShelterShape).
+static func _shelter_jar_waters(entry: Dictionary) -> Array:
+	if String(entry.get("building_type_name", "")) != BuildingModels3D.WATER_SHELTER_TYPE or not entry.get("is_complete", true):
+		return []
+	return (entry.get("jar_waters", []) as Array).duplicate()
+
+
+# Travois appoggiati a un porta travois finito: lo stesso numero con cui il 2D li disegna (TravoisRackShape).
+static func _rack_travois_count(entry: Dictionary) -> int:
+	if String(entry.get("building_type_name", "")) != BuildingModels3D.TRAVOIS_RACK_TYPE or not entry.get("is_complete", true):
+		return 0
+	return int(entry.get("travois_count", 0))
 
 
 # Verso dove si gira il modello: la porta come nel 2D; il guado di pietre (2026-11-22) invece di traverso al ruscello,
@@ -809,21 +1222,28 @@ static func _sized_load(item: String, space_used: float, space_capacity: float) 
 
 
 # Catasta dell'affumicatoio finito: ceppi se ha legna da ardere, fascine se ha bastoni (nel deposito).
-# Attrezzeria finita (2026-11-23): un attrezzo per tipo pronto nei Prodotti finiti (production_output), attorno alla
-# rastrelliera. Vuota per gli altri edifici.
+# Attrezzeria finita (2026-11-23) e capanna degli attrezzi agricoli (2026-11-28): un attrezzo per tipo pronto nei Prodotti
+# finiti (production_output), al suo posto (BuildingModels3D.TOOL_SHOWCASES). Pagliaio (2026-11-28): un covone per posto
+# pieno (HaystackShape.racks_full, come il 2D). Vuota per gli altri edifici.
 func _fuel_piles(entry: Dictionary, by_id: Dictionary) -> PackedStringArray:
 	var piles := PackedStringArray()
 	var type_name := String(entry.get("building_type_name", ""))
-	var toolmaker := type_name == BuildingModels3D.TOOLMAKER_TYPE
-	if (type_name != BuildingModels3D.SMOKEHOUSE_TYPE and not toolmaker) or not entry.get("is_complete", true):
+	var tools: Dictionary = BuildingModels3D.TOOL_SHOWCASES.get(type_name, {})
+	var haystack := type_name == HaystackShape.TYPE
+	var shows_piles := type_name == BuildingModels3D.SMOKEHOUSE_TYPE or not tools.is_empty() or haystack
+	if not shows_piles or not entry.get("is_complete", true):
 		return piles
 	var building: Building = by_id.get(int(entry.get("id", -1)))
 	if building == null:
 		return piles
-	if toolmaker:
-		for resource_name in BuildingModels3D.TOOLMAKER_TOOL_BY_RESOURCE:
+	if haystack:
+		for i in range(HaystackShape.racks_full(building)):
+			piles.append(BuildingModels3D.HAYSTACK_STACKS[i])
+		return piles
+	if not tools.is_empty():
+		for resource_name in tools:
 			if int(building.production_output.get(resource_name, 0)) > 0:
-				piles.append(String(BuildingModels3D.TOOLMAKER_TOOL_BY_RESOURCE[resource_name]))
+				piles.append(String(tools[resource_name]))
 		return piles
 	for resource_name in BuildingModels3D.SMOKEHOUSE_FUEL_PILES:
 		if int((building.stored_resources.get(resource_name, {}) as Dictionary).get("quantity", 0)) > 0:
@@ -893,9 +1313,14 @@ func dirt_ground_tiles(coords: Vector2i) -> DirtGroundSnapshot3D:
 		snapshot.strengths.append(strength)
 		snapshot.shades.append(0.0)
 		snapshot.tiles.append(1)
+	snapshot.ford_links = ford_links(cell.renderer.buildings)
 	if BEATEN_UNDER_BUILDINGS:
+		_add_path_ground_tiles(snapshot, cell.renderer.buildings)
 		for entry in cell.renderer.buildings:
 			if String(entry.get("building_type_name", "")) in NO_BEATEN_UNDER_TYPES:
+				continue
+			# Il sentiero ha la sua regola, quella del 2D (_add_path_ground_tiles).
+			if String(entry.get("building_type_name", "")) == "pebble_path":
 				continue
 			# Cantieri: terra battuta già da quando l'allestimento è partito (2026-11-19, richiesta utente: non scura
 			# durante i lavori e chiara alla fine).
@@ -912,6 +1337,137 @@ func dirt_ground_tiles(coords: Vector2i) -> DirtGroundSnapshot3D:
 					snapshot.shades.append(shade)
 					snapshot.tiles.append(0)
 	return snapshot
+
+
+# Terra battuta sotto il sentiero di ciottoli (2026-11-28, richiesta utente: "come nel 2D, stesse regole"), copiata da
+# MicroCellRenderer: solo i pezzi finiti che confinano con il fondo di un edificio ("linear_ground_fill"), più quelli
+# con almeno due pezzi accanto che ce l'hanno (incroci e buchi, un passaggio solo: non si propaga lungo il sentiero
+# nell'erba). Mattonella coi lati dritti verso il fondo e verso i pezzi col fondo; gli altri pezzi restano sull'erba.
+static func _add_path_ground_tiles(snapshot: DirtGroundSnapshot3D, buildings: Array) -> void:
+	var paths := _finished_paths(buildings)
+	var grounded := _grounded_paths(paths)
+	for entry in paths:
+		var pos: Vector2i = entry["position"]
+		# Striscia di terra chiara sotto i sassi (PathStrip3D): nell'erba è tutto il fondo del pezzo; sulla terra battuta
+		# (2026-11-28, richiesta utente: i ciottoli sul marrone scuro risaltavano poco) passa sopra la mattonella scura,
+		# così sotto i sassi resta chiaro e attorno la terra battuta (terrain.gdshader: striscia dopo la terra battuta).
+		snapshot.path_positions.append(pos)
+		snapshot.path_masks.append(int(entry.get("linear_neighbors", 0)))
+		if not grounded.has(pos):
+			continue
+		var mask := int(entry.get("linear_ground_fill", 0))
+		for side in range(4):
+			if int(entry.get("linear_neighbors", 0)) & (1 << side) 					and grounded.has(pos + Vector2i(LinearShape.SIDE_DIRECTIONS[side])):
+				mask |= 1 << side
+		snapshot.positions.append(pos)
+		snapshot.neighbor_masks.append(mask)
+		snapshot.strengths.append(1.0)
+		snapshot.shades.append(0.0)
+		# Più chiara della terra battuta piena (DirtGround3D.PATH_TILE): passaggio verso la striscia sotto i sassi.
+		snapshot.tiles.append(DirtGround3D.PATH_TILE)
+
+
+# Raccordi tra sentiero e guado (2026-11-28, richiesta utente: "ciottoli della strada anche dove è disegnato il guado, e
+# niente verde del confine"): per ogni pezzo di sentiero finito che tocca per un lato una microcella di un guado finito,
+# un segmento dal bordo tra sentiero e guado verso il centro della fila (sul gradino il mezzo di "ford_span", su un tratto
+# solo il centro della microcella): la parte asciutta è la terra tra il sentiero e l'acqua, dove la fila non arriva
+# (BuildingModels3D.ford_span_fit la tiene sull'acqua). Coppie [inizio, fine] in microcelle della cella. Solo disegno: la
+# striscia di terra (PathStrip3D, che parte già dal centro del pezzo di sentiero) e i ciottolini (BuildingModels3D, solo
+# sull'asciutto).
+
+
+static func ford_links(buildings: Array) -> PackedVector2Array:
+	var links := PackedVector2Array()
+	var paths := {}
+	for entry in _finished_paths(buildings):
+		paths[entry["position"]] = true
+	if paths.is_empty():
+		return links
+	for entry in buildings:
+		if String(entry.get("building_type_name", "")) != BuildingModels3D.FORD_TYPE or not entry.get("is_complete", true):
+			continue
+		var cells: Array[Vector2i] = [entry["position"]]
+		var partner: Vector2i = entry.get("ford_partner", Building.NO_FORD_PARTNER)
+		if partner != Building.NO_FORD_PARTNER:
+			cells.append(partner)
+		var span: PackedVector2Array = entry.get("ford_span", PackedVector2Array())
+		for ford_cell in cells:
+			for side in LinearShape.SIDE_DIRECTIONS:
+				var step := Vector2i(side)
+				if cells.has(ford_cell + step) or not paths.has(ford_cell + step):
+					continue
+				var edge := Vector2(ford_cell) + Vector2(0.5, 0.5) + Vector2(step) * 0.5
+				var target := Vector2(ford_cell) + Vector2(0.5, 0.5)
+				if span.size() == 2:
+					target = (span[0] + span[1]) * 0.5
+				links.append(edge)
+				links.append(target)
+	return links
+
+
+# Pezzi di sentiero di ciottoli finiti della cella (voci del 2D).
+static func _finished_paths(buildings: Array) -> Array:
+	var paths: Array = []
+	for entry in buildings:
+		if String(entry.get("building_type_name", "")) == "pebble_path" and entry.get("is_complete", true):
+			paths.append(entry)
+	return paths
+
+
+# Pezzi di sentiero con la terra battuta sotto, regola del 2D (MicroCellRenderer): confinano col fondo di un edificio
+# ("linear_ground_fill"), o hanno almeno due pezzi accanto che ce l'hanno (un passaggio solo). Vector2i -> true.
+static func _grounded_paths(paths: Array) -> Dictionary:
+	var grounded := {}
+	for entry in paths:
+		if int(entry.get("linear_ground_fill", 0)) != 0:
+			grounded[entry["position"]] = true
+	var filled := {}
+	for entry in paths:
+		var pos: Vector2i = entry["position"]
+		if grounded.has(pos):
+			continue
+		var count := 0
+		for side in range(4):
+			if int(entry.get("linear_neighbors", 0)) & (1 << side) 					and grounded.has(pos + Vector2i(LinearShape.SIDE_DIRECTIONS[side])):
+				count += 1
+		if count >= 2:
+			filled[pos] = true
+	grounded.merge(filled)
+	return grounded
+
+
+# Erba sotto il sentiero, solo nel 3D (2026-11-28, richiesta utente): il gioco toglie l'erba dalla microcella di ogni
+# edificio, sentiero compreso, e lì il 3D mostrava il fondo della cella vuota. Un pezzo finito senza terra battuta, con
+# l'erba in almeno PATH_GRASS_NEIGHBORS delle quattro microcelle accanto, entra nell'elenco dell'erba del fondo del 3D (niente
+# ciuffo: finirebbe sui sassi); sotto i sassi la striscia di terra di PathStrip3D. Il gioco non cambia: l'erba-risorsa resta fuori. Ritorna l'elenco del 2D com'è se non c'è nulla
+# da aggiungere, altrimenti una copia allungata.
+const PATH_GRASS_NEIGHBORS := 2
+
+
+static func _grass_with_paths(grass: Array, buildings: Array) -> Array:
+	var paths := _finished_paths(buildings)
+	if paths.is_empty() or grass.is_empty():
+		return grass
+	var grounded := _grounded_paths(paths)
+	var grass_set := {}
+	for pos in grass:
+		grass_set[pos] = true
+	var added: Array = []
+	for entry in paths:
+		var pos: Vector2i = entry["position"]
+		if grounded.has(pos) or grass_set.has(pos):
+			continue
+		var count := 0
+		for direction in LinearShape.SIDE_DIRECTIONS:
+			if grass_set.has(pos + Vector2i(direction)):
+				count += 1
+		if count >= PATH_GRASS_NEIGHBORS:
+			added.append(pos)
+	if added.is_empty():
+		return grass
+	var result := grass.duplicate()
+	result.append_array(added)
+	return result
 
 
 # Impronta della terra battuta: elenco del 2D + avanzamento dei cantieri a passi (non a ogni briciola di lavoro).
@@ -934,6 +1490,54 @@ func dirt_ground_signature(coords: Vector2i) -> Array:
 
 
 # Cantiere con l'allestimento partito (BuildingConstructionStage.occupies_ground). by_id si riempie alla prima richiesta.
+# Erba calpestata dei pascoli delle mandrie (2026-11-28, richiesta utente): la stessa del 2D (HerdSignLayer), come maschera
+# del terreno: un byte per microcella, 255 = centro del pascolo. I pascoli della cella si rileggono dal registro solo
+# quando cambia il numero delle sue voci (_pasture_cache: coords -> [numero voci, pascoli]).
+var _pasture_cache: Dictionary = {}
+
+
+func _cell_pastures(coords: Vector2i) -> Array[Vector2]:
+	var game_data: GameData = GameSettings.active_game_data
+	if game_data == null:
+		return [] as Array[Vector2]
+	var cached: Array = _pasture_cache.get(coords, [])
+	if cached.is_empty() or int(cached[0]) != game_data.herd_habit_goals.size():
+		cached = [game_data.herd_habit_goals.size(), HerdSignLayer.pastures_of_cell(game_data, coords)]
+		_pasture_cache[coords] = cached
+	return cached[1]
+
+
+# Impronta: senza pascoli solo il numero delle voci del registro; con pascoli anche erba/alberi/arbusti/rocce del 2D
+# (stessi elenchi finché il renderer non li sostituisce), il giorno e la nebbia, come i ridisegni del 2D.
+func trampled_grass_signature(coords: Vector2i) -> Array:
+	var cell: LiveMacroCell = (_game.get("live_cells") as Dictionary).get(coords)
+	var game_data: GameData = GameSettings.active_game_data
+	if cell == null or cell.renderer == null or game_data == null:
+		return []
+	if _cell_pastures(coords).is_empty():
+		return [game_data.herd_habit_goals.size()]
+	var veg: Dictionary = cell.renderer.vegetation_positions
+	return [game_data.herd_habit_goals.size(), veg.get(GameTypes.WorldObjectType.GRASS, NO_POSITIONS),
+		veg.get(GameTypes.WorldObjectType.TREE, NO_POSITIONS), veg.get(GameTypes.WorldObjectType.SHRUB, NO_POSITIONS),
+		cell.renderer.stone_positions, game_data.get_absolute_day(),
+		cell.fog_of_war_renderer.visible_set_version if cell.fog_of_war_renderer != null else -1]
+
+
+func trampled_grass_image(coords: Vector2i) -> Image:
+	var size := World.WIDTH
+	var bytes := PackedByteArray()
+	bytes.resize(size * size)
+	var cell: LiveMacroCell = (_game.get("live_cells") as Dictionary).get(coords)
+	var game_data: GameData = GameSettings.active_game_data
+	var pastures := _cell_pastures(coords)
+	if cell != null and cell.renderer != null and game_data != null and not pastures.is_empty():
+		var strengths := HerdSignLayer.trampled_strengths(cell, pastures, game_data.get_absolute_day(),
+			HerdSignLayer.free_grass_of(cell.renderer))
+		for lot in strengths:
+			bytes[lot.y * size + lot.x] = int(round(255.0 * float(strengths[lot])))
+	return Image.create_from_data(size, size, false, Image.FORMAT_R8, bytes)
+
+
 func _occupies_ground(entry: Dictionary, by_id: Dictionary) -> bool:
 	if by_id.is_empty():
 		by_id.merge(_buildings_by_id())
@@ -953,6 +1557,83 @@ func buildings_signature(coords: Vector2i) -> Array:
 	if cell == null or cell.renderer == null:
 		return []
 	return [cell.renderer.buildings, cell.renderer.buildings.size()]
+
+
+# Trappole montate della cella (2026-11-27), le stesse del 2D (PlacedTrapLayer): armate e rotte (posti a riposo), sul
+# centro della loro microcella e con lo stesso verso per trappola (dal suo id); la nassa sul punto d'acqua del ruscello e
+# lungo la corrente; l'imbuto col recinto e le due braccia di pali e corde fino alla bocca (trap_fall_edge_cells).
+func traps_snapshot(coords: Vector2i) -> TrapsSnapshot3D:
+	var snapshot := TrapsSnapshot3D.new()
+	var game_data: GameData = GameSettings.active_game_data
+	var cell: LiveMacroCell = (_game.get("live_cells") as Dictionary).get(coords)
+	if game_data == null or cell == null:
+		return snapshot
+	for trap in TrapService.traps_in_macro_cell(game_data, coords):
+		var rules := TrapService.get_rules(trap.trap_name)
+		if rules != null:
+			_add_trap(snapshot, cell, rules, trap.lot, trap.id, false, trap.get_caught() > 0)
+	for broken in TrapService.broken_in_macro_cell(game_data, coords):
+		var rules := TrapService.get_rules(String(broken.get("trap_name", "")))
+		if rules != null:
+			var lot := Vector2i(int(broken.get("lot_x", 0)), int(broken.get("lot_y", 0)))
+			_add_trap(snapshot, cell, rules, lot, int(broken.get("id", 0)), true, false)
+	return snapshot
+
+
+# "Impronta" delle trappole: il 2D le ridisegna solo quando cambia GameData.placed_traps_revision.
+func traps_signature(coords: Vector2i) -> Array:
+	var game_data: GameData = GameSettings.active_game_data
+	return [game_data.placed_traps_revision if game_data != null else -1]
+
+
+# Una trappola: modello e verso come PlacedTrapLayer (stessi angoli per id).
+static func _add_trap(snapshot: TrapsSnapshot3D, cell: LiveMacroCell, rules: SecondaryResourceRules, lot: Vector2i, trap_id: int,
+		broken: bool, closed: bool) -> void:
+	var center := Vector2(lot) + Vector2(0.5, 0.5)
+	var even := trap_id % 2 == 0
+	var quarry := rules.trap_quarry
+	if quarry == TrapService.QUARRY_BIRDS:
+		snapshot.add("rete_rotta" if broken else "rete", center, deg_to_rad(-25.0 if even else 20.0))
+	elif quarry == TrapService.QUARRY_FISH:
+		var flow := Vector2.RIGHT
+		if cell.renderer != null:
+			var water: Dictionary = cell.renderer.get_stream_water_point(lot)
+			if water.has("point"):
+				center = (water["point"] as Vector2) / float(MicroCellRenderer.CELL_SIZE)
+			flow = water.get("flow", flow)
+		snapshot.add("nassa_rotta" if broken else "nassa", center, flow.angle(), 0.0, true)
+	elif quarry == TrapService.QUARRY_SMALL_GAME:
+		snapshot.add("laccio_rotto" if broken else "laccio", center, deg_to_rad(35.0 if even else -30.0))
+	elif quarry == TrapService.QUARRY_BIG_GAME:
+		snapshot.add("fossa_rotta" if broken else "fossa", center, deg_to_rad(30.0 if even else -25.0))
+	elif quarry == TrapService.QUARRY_LIVE_SMALL_GAME:
+		var model := "cesto_rotto" if broken else ("cesto_chiuso" if closed else "cesto")
+		snapshot.add(model, center, deg_to_rad(40.0 if even else -35.0))
+	elif quarry == TrapService.QUARRY_LIVE_BIG_GAME:
+		_add_funnel(snapshot, center, trap_id, rules.trap_fall_edge_cells, broken)
+
+
+# Imbuto di caccia: recinto aperto verso le braccia e, per braccio, 7 pali dalla gola alla bocca con la corda tra l'uno
+# e l'altro (PlacedTrapLayer._draw_hunting_funnel); rotto: recinto rotto e un palo su due, senza corda.
+static func _add_funnel(snapshot: TrapsSnapshot3D, center: Vector2, trap_id: int, edge_cells: int, broken: bool) -> void:
+	var angle := deg_to_rad(float((trap_id * 67) % 360))
+	var along := Vector2(cos(angle), sin(angle))
+	var across := Vector2(-along.y, along.x)
+	var reach := float(maxi(edge_cells, 1)) + 0.4
+	var pen_radius := 0.38
+	var posts := 6
+	snapshot.add("imbuto_recinto_rotto" if broken else "imbuto_recinto", center, angle)
+	for side in [-1.0, 1.0]:
+		var mouth: Vector2 = center + along * reach + across * reach * 0.8 * float(side)
+		var throat: Vector2 = center + along * pen_radius * 0.9 + across * pen_radius * 0.6 * float(side)
+		for i in range(posts + 1):
+			if broken and i % 2 == 1:
+				continue
+			var point: Vector2 = throat.lerp(mouth, float(i) / float(posts))
+			snapshot.add("imbuto_palo", point, float(trap_id % 7))
+			if not broken and i < posts:
+				var step: Vector2 = throat.lerp(mouth, float(i + 1) / float(posts)) - point
+				snapshot.add("imbuto_corda", point, step.angle(), step.length())
 
 
 # Mucchietti dei magazzini della cella: uno per posto occupato del sito di deposito e del deposito coperto, nella stessa
@@ -1092,7 +1773,7 @@ func ground_cover_snapshot(coords: Vector2i) -> GroundCoverSnapshot3D:
 	if cell == null or cell.renderer == null:
 		return snapshot
 	var renderer := cell.renderer
-	snapshot.grass = renderer.vegetation_positions.get(GameTypes.WorldObjectType.GRASS, [])
+	snapshot.grass = _grass_with_paths(renderer.vegetation_positions.get(GameTypes.WorldObjectType.GRASS, []), renderer.buildings)
 	snapshot.trees = renderer.vegetation_positions.get(GameTypes.WorldObjectType.TREE, [])
 	snapshot.shrubs = renderer.vegetation_positions.get(GameTypes.WorldObjectType.SHRUB, [])
 	for pos in renderer.stone_positions:
@@ -1107,9 +1788,10 @@ func ground_cover_signature(coords: Vector2i) -> Array:
 	if cell == null or cell.renderer == null:
 		return []
 	var renderer := cell.renderer
-	var signature: Array = [renderer.vegetation_positions]
+	# Gli edifici per l'erba sotto il sentiero (_grass_with_paths).
+	var signature: Array = [renderer.vegetation_positions, renderer.buildings, renderer.buildings.size()]
 	for object_type in [GameTypes.WorldObjectType.GRASS, GameTypes.WorldObjectType.TREE, GameTypes.WorldObjectType.SHRUB]:
-		var positions: Array = renderer.vegetation_positions.get(object_type, [])
+		var positions: Array = renderer.vegetation_positions.get(object_type, NO_POSITIONS)
 		signature.append(positions)
 		signature.append(positions.size())
 	signature.append_array([renderer.stone_positions, renderer.stone_positions.size(),
@@ -1123,6 +1805,7 @@ func grass_snapshot(coords: Vector2i) -> GrassSnapshot3D:
 	var snapshot := GrassSnapshot3D.new()
 	if cell == null or cell.renderer == null:
 		return snapshot
+	# Senza le microcelle del sentiero (_grass_with_paths vale solo per il fondo): un ciuffo finirebbe sui sassi.
 	snapshot.positions = cell.renderer.vegetation_positions.get(GameTypes.WorldObjectType.GRASS, [])
 	snapshot.season = cell.renderer.current_season
 	return snapshot
@@ -1133,7 +1816,7 @@ func grass_signature(coords: Vector2i) -> Array:
 	var cell: LiveMacroCell = (_game.get("live_cells") as Dictionary).get(coords)
 	if cell == null or cell.renderer == null:
 		return []
-	var positions: Array = cell.renderer.vegetation_positions.get(GameTypes.WorldObjectType.GRASS, [])
+	var positions: Array = cell.renderer.vegetation_positions.get(GameTypes.WorldObjectType.GRASS, NO_POSITIONS)
 	return [cell.renderer.vegetation_positions, positions, positions.size(), cell.renderer.current_season]
 
 
@@ -1199,6 +1882,47 @@ func ground_patch_signature(coords: Vector2i) -> Array:
 	for resource in availability:
 		signature.append(availability[resource])
 		signature.append((availability[resource] as Dictionary).size())
+	return signature
+
+
+# Piantine coltivate (2026-11-28, CropPlants3D): le voci "crop" del 2D (CultivationService.crop_visual) di ogni campo e
+# orto della cella, con la specie dell'edificio (il lino ha il suo disegno), se è l'orto e i quarti di giro del campo.
+func crop_snapshot(coords: Vector2i) -> Array:
+	var items: Array = []
+	var cell: LiveMacroCell = (_game.get("live_cells") as Dictionary).get(coords)
+	if cell == null or cell.renderer == null:
+		return items
+	var by_id := _buildings_by_id()
+	for entry in cell.renderer.buildings:
+		var crops: Array = entry.get("crop", [])
+		if crops.is_empty():
+			continue
+		var building: Building = by_id.get(int(entry.get("id", -1)))
+		var species := building.crop_species if building != null else ""
+		var garden := String(entry.get("building_type_name", "")) != FieldShape.TYPE
+		var turns := posmod(int(entry.get("rotation", GameTypes.Direction.SOUTH)) - int(GameTypes.Direction.SOUTH), 4)
+		for crop: Dictionary in crops:
+			var item := crop.duplicate()
+			item["species"] = species
+			item["garden"] = garden
+			item["turns"] = turns
+			items.append(item)
+	return items
+
+
+# Impronta delle piantine coltivate: solo valori, uno per campo del 2D (_crop_signature), niente elenchi nuovi.
+func crop_signature(coords: Vector2i) -> Array:
+	var cell: LiveMacroCell = (_game.get("live_cells") as Dictionary).get(coords)
+	if cell == null or cell.renderer == null:
+		return []
+	var signature: Array = []
+	for entry in cell.renderer.buildings:
+		for crop: Dictionary in entry.get("crop", []):
+			signature.append(int(entry.get("id", -1)))
+			signature.append(crop.get("cell", Vector2i.ZERO))
+			signature.append(int(crop.get("phase", 0)))
+			signature.append(float(crop.get("ratio", 0.0)))
+			signature.append(crop.get("color", Color.WHITE))
 	return signature
 
 
@@ -1394,6 +2118,86 @@ func work_areas(coords: Vector2i) -> WorkAreasSnapshot3D:
 	return snapshot
 
 
+# Cerchi di influenza mostrati dal 2D nella cella (InfluenceLayerOverlay e InfluenceFootprintOverlay nel container della
+# cella), con gli stessi colori e trasparenze. La dissolvenza dell'impronta va a scatti di 1/FADE_STEPS: l'impronta
+# della firma cambia una ventina di volte in 3 secondi, non a ogni fotogramma.
+const INFLUENCE_FADE_STEPS := 20
+
+func influence(coords: Vector2i) -> InfluenceSnapshot3D:
+	var snapshot := InfluenceSnapshot3D.new()
+	var cell: LiveMacroCell = (_game.get("live_cells") as Dictionary).get(coords)
+	if cell == null or cell.container == null:
+		return snapshot
+	var px := float(MicroCellRenderer.CELL_SIZE)
+	for child in cell.container.get_children():
+		if child.is_queued_for_deletion():
+			continue
+		if child is InfluenceLayerOverlay:
+			var layer := child as InfluenceLayerOverlay
+			var group := PackedVector3Array()
+			for circle in (layer.get("_circles") as Array):
+				var center: Vector2 = circle[0]
+				group.append(Vector3(center.x / px, center.y / px, float(circle[1]) / px))
+			snapshot.add(InfluenceFootprintOverlay.COLORS.get(layer.influence_type, Color.WHITE),
+				InfluenceFootprintOverlay.FILL_ALPHA, 1.0, true, group)
+		elif child is InfluenceFootprintOverlay:
+			var footprint := child as InfluenceFootprintOverlay
+			var fade := 1.0
+			if not footprint.persistent:
+				fade = clampf(float(footprint.get("_remaining")) / InfluenceFootprintOverlay.DURATION, 0.0, 1.0)
+				fade = ceilf(fade * INFLUENCE_FADE_STEPS) / INFLUENCE_FADE_STEPS
+			var center: Vector2 = footprint.get("_center")
+			var radii: Dictionary = footprint.get("_radii_px")
+			for influence_type in radii:
+				snapshot.add(InfluenceFootprintOverlay.COLORS.get(influence_type, Color.WHITE),
+					InfluenceFootprintOverlay.FILL_ALPHA * fade, fade, false,
+					PackedVector3Array([Vector3(center.x / px, center.y / px, float(radii[influence_type]) / px)]))
+	return snapshot
+
+
+# Layer "Percorribilità" 🚧 (PathfindingDebugOverlay nel container della cella): impronta = versione della griglia del
+# pathfinding se il layer è acceso nella cella, vuota se spento. Così i tratti si ricalcolano solo quando cambia.
+func walkability_signature(coords: Vector2i) -> Array:
+	var cell: LiveMacroCell = (_game.get("live_cells") as Dictionary).get(coords)
+	if cell == null or cell.container == null or cell.path_grid == null:
+		return []
+	for child in cell.container.get_children():
+		if child is PathfindingDebugOverlay and not child.is_queued_for_deletion():
+			return [cell.path_grid_version]
+	return []
+
+
+# Microcelle bloccate della cella, unite per riga come PathfindingDebugOverlay._draw (rettangoli alti una microcella).
+func walkability_runs(coords: Vector2i) -> Array[Rect2i]:
+	var runs: Array[Rect2i] = []
+	var cell: LiveMacroCell = (_game.get("live_cells") as Dictionary).get(coords)
+	if cell == null or cell.path_grid == null:
+		return runs
+	for y in range(World.HEIGHT):
+		var run_start := -1
+		for x in range(World.WIDTH + 1):
+			var blocked := x < World.WIDTH and cell.path_grid.is_point_solid(Vector2i(x, y))
+			if blocked and run_start == -1:
+				run_start = x
+			elif not blocked and run_start != -1:
+				runs.append(Rect2i(run_start, y, x - run_start, 1))
+				run_start = -1
+	return runs
+
+
+# Layer 🪤 Trappole e 💧 Copertura acqua (2026-11-29): l'overlay 2D acceso nella cella (TrapLayerOverlay o
+# WaterCoverageOverlay, riconosciuti da layer_rects) tiene già i suoi rettangoli e la loro impronta; null se nessuno dei
+# due è acceso lì.
+func map_layer_rects_overlay(coords: Vector2i) -> Node2D:
+	var cell: LiveMacroCell = (_game.get("live_cells") as Dictionary).get(coords)
+	if cell == null or cell.container == null:
+		return null
+	for child in cell.container.get_children():
+		if child.has_method("layer_rects") and not child.is_queued_for_deletion():
+			return child
+	return null
+
+
 func _hide_screen_labels(owner: Node) -> void:
 	var labels: Node = owner.get("_screen_labels")
 	if labels is CanvasLayer and (labels as CanvasLayer).visible:
@@ -1437,15 +2241,38 @@ func building_at(point: Vector2) -> Dictionary:
 # di gioco, quindi la sua posizione su CELL_SIZE è già in coordinate della vista.
 func placement_ghost() -> PlacementGhostSnapshot3D:
 	var snapshot := PlacementGhostSnapshot3D.new()
-	var ghost := _game.get("_building_ghost") as BuildingGhost
-	if ghost == null or not is_instance_valid(ghost):
-		return snapshot
 	var px := float(MicroCellRenderer.CELL_SIZE)
-	var center := ghost.position / px
-	var size := ghost._footprint_rect_px / px
+	var ghost := _game.get("_building_ghost") as BuildingGhost
+	var upgrade_coords := Vector2i(-1, -1)
+	var center := Vector2.ZERO
+	var size := Vector2.ZERO
+	var door_offset := Vector2.INF
+	if ghost != null and is_instance_valid(ghost):
+		center = ghost.position / px
+		size = ghost._footprint_rect_px / px
+		if ghost._footprint_door_px != Vector2.INF:
+			door_offset = ghost._footprint_door_px / px
+	else:
+		# Migliora (GameScene._upgrade_orientation_ghost): ferma sull'edificio di partenza, senza ingombro impostato;
+		# il rettangolo si ricava dalle regole della destinazione con l'orientamento scelto, ancorato all'angolo
+		# dell'edificio come in GameScene._is_upgrade_door_blocked.
+		ghost = _game.get("_upgrade_orientation_ghost") as BuildingGhost
+		var building := _game.get("_upgrade_orientation_building") as Building
+		if ghost == null or not is_instance_valid(ghost) or building == null:
+			return snapshot
+		var target := BuildingUpgradeService.get_upgrade_rules(building)
+		upgrade_coords = Vector2i(building.macro_x, building.macro_y)
+		if target == null or not (_game.get("live_cells") as Dictionary).has(upgrade_coords):
+			return snapshot
+		size = Vector2(BuildingFootprint.size(target, ghost.rotation_dir))
+		center = cell_origin(upgrade_coords) + Vector2(building.micro_x, building.micro_y) + size / 2.0
+		if target.has_door:
+			door_offset = BuildingFootprint.door_edge_offset(target, ghost.rotation_dir)
 	if size.x <= 0.0 or size.y <= 0.0:
 		size = Vector2.ONE
 	for coords in (_game.get("live_cells") as Dictionary):
+		if upgrade_coords.x >= 0 and coords != upgrade_coords:
+			continue
 		var origin := cell_origin(coords)
 		var local := center - origin
 		if local.x < 0.0 or local.y < 0.0 or local.x >= World.WIDTH or local.y >= World.HEIGHT:
@@ -1459,12 +2286,18 @@ func placement_ghost() -> PlacementGhostSnapshot3D:
 		# Guado di pietre: di traverso al ruscello sotto il mouse, come l'anteprima 2D (BuildingGhost).
 		if ghost.building_type_name == BuildingModels3D.FORD_TYPE:
 			snapshot.door_direction = ford_door(ghost._stream_crossing_angle)
-		# Vallo: la forma dai vicini dell'anteprima 2D; i pezzi sono già girati per lato (nord a -Z).
-		if ghost.building_type_name == BuildingModels3D.EARTHWORK_TYPE:
+			snapshot.ford_span = ghost._ford_span
+		# Vallo e sentiero: la forma dai vicini dell'anteprima 2D; i pezzi sono già girati per lato (nord a -Z).
+		if BuildingModels3D.is_composed_linear(ghost.building_type_name):
 			snapshot.linear_mask = ghost._linear_mask
+			snapshot.linear_outward = snapshot.door_direction
 			snapshot.door_direction = Vector2(0.0, -1.0)
-		if ghost._footprint_door_px != Vector2.INF:
-			snapshot.door_offset = ghost._footprint_door_px / px
+		# Cancello: sempre aperto come l'anteprima 2D, girato come in BuildingModels3D.build (GateShape.open_side).
+		if ghost.building_type_name == BuildingModels3D.GATE_TYPE:
+			snapshot.linear_mask = ghost._linear_mask
+			snapshot.door_direction = GateShape.open_side(ghost._linear_mask, snapshot.door_direction)
+		if door_offset != Vector2.INF:
+			snapshot.door_offset = door_offset
 		snapshot.buildable = ghost.is_buildable
 		return snapshot
 	return snapshot

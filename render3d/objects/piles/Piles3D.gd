@@ -74,6 +74,35 @@ const MODELS := {
 	"worked_hide_dress": {"models": ["storage_worked_hide_dress.glb"], "scale": 0.1},
 	"worked_hide_cap": {"models": ["storage_worked_hide_cap.glb"], "scale": 0.1},
 	"hide_footwear": {"models": ["storage_hide_footwear.glb"], "scale": 0.1},
+	# Attrezzi a mano (SOURCES_PER_GIOCO/blender/scripts/tool_piles.py, 2026-11-24): 100-450 triangoli.
+	"bow": {"models": ["storage_bow.glb"], "scale": 0.1},
+	"arrow_bundle": {"models": ["storage_arrow_bundle.glb"], "scale": 0.1},
+	"stone_axe": {"models": ["storage_stone_axe.glb"], "scale": 0.1},
+	"bone_pick": {"models": ["storage_bone_pick.glb"], "scale": 0.1},
+	"hide_bag": {"models": ["storage_hide_bag.glb"], "scale": 0.1},
+	"dried_hide_bag": {"models": ["storage_dried_hide_bag.glb"], "scale": 0.1},
+	"smoked_hide_bag": {"models": ["storage_smoked_hide_bag.glb"], "scale": 0.1},
+	"waterskin": {"models": ["storage_waterskin.glb"], "scale": 0.1},
+	"digging_stick": {"models": ["storage_digging_stick.glb"], "scale": 0.1},
+	"flint_sickle": {"models": ["storage_flint_sickle.glb"], "scale": 0.1},
+	"bone_awl": {"models": ["storage_bone_awl.glb"], "scale": 0.1},
+	# Ciotole, vasi, macine (SOURCES_PER_GIOCO/blender/scripts/tool_piles_2.py, 2026-11-24): 100-450 triangoli.
+	"clay_bowl": {"models": ["storage_clay_bowl.glb"], "scale": 0.1},
+	"stone_bowl": {"models": ["storage_stone_bowl.glb"], "scale": 0.1},
+	"seed_jar": {"models": ["storage_seed_jar.glb"], "scale": 0.1},
+	"clay_jar": {"models": ["storage_clay_jar.glb"], "scale": 0.1},
+	"saddle_quern": {"models": ["storage_saddle_quern.glb"], "scale": 0.1},
+	"grain_mortar": {"models": ["storage_grain_mortar.glb"], "scale": 0.1},
+	# Travois riposto, trappole, reti, cavezza, lenza (SOURCES_PER_GIOCO/blender/scripts/tool_piles_3.py, 2026-11-24).
+	"travois": {"models": ["storage_travois.glb"], "scale": 0.1},
+	"stake_pit": {"models": ["storage_stake_pit.glb"], "scale": 0.1},
+	"hunting_funnel": {"models": ["storage_hunting_funnel.glb"], "scale": 0.1},
+	"snare": {"models": ["storage_snare.glb"], "scale": 0.1},
+	"bird_net": {"models": ["storage_bird_net.glb"], "scale": 0.1},
+	"fish_trap": {"models": ["storage_fish_trap.glb"], "scale": 0.1},
+	"drop_basket": {"models": ["storage_drop_basket.glb"], "scale": 0.1},
+	"halter": {"models": ["storage_halter.glb"], "scale": 0.1},
+	"fishing_line": {"models": ["storage_fishing_line.glb"], "scale": 0.1},
 }
 # Distesi in diagonale nella casella, tutti nello stesso verso: il magazzino resta ordinato.
 const MODEL_YAW := PI * 0.25

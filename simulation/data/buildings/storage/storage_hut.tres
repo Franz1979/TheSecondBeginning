@@ -10,6 +10,7 @@ defense = 40
 building_name = "building_storage_hut"
 category = 2
 required_idea_id = "advanced_paleolithic_constructions"
+construction_stage_thresholds = Array[float]([0.0, 0.4])
 required_labor = 4000
 storage_slot_count = 12
 storage_space_per_slot = 300

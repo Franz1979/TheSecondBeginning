@@ -410,6 +410,14 @@ func can_be_village_center() -> bool:
 # stagione (GameTypes.Season: WINTER, SPRING, SUMMER, AUTUMN). Vuoto o tutti 0 = casa non riscaldabile (le tende). Vedi
 # HouseHeatingService; il minimo di combustibile della casa per il gestore scorte è fuel_stock_min.
 @export var heating_fuel_per_day_by_season: Array[float] = []
+# Incendio negli edifici (2026-11-28, evento casuale building_fire — gameplay/fire/): rischio annuale che QUESTO edificio,
+# acceso (brace o fiamma, FireStateService), prenda fuoco. Sommato su tutti gli edifici (FireRiskIndex) dà la probabilità
+# dell'anno; l'acqua vicina lo riduce. 0 = non prende fuoco da solo. Giorni perché bruci tutto se nessuno lo spegne.
+@export var fire_risk_per_year: float = 0.0
+@export var fire_burn_days: float = 3.0
+# Non prende fuoco da un edificio vicino in fiamme (2026-11-28, incendio passo 4): terra, pietra, spazi aperti, campi,
+# macerie e il forno d'argilla (che può ancora prendere fuoco da sé, fire_risk_per_year).
+@export var non_flammable: bool = false
 # Moltiplicatore del lavoro richiesto (SecondaryResourceRules.recipe_labor) quando si produce in
 # questo edificio — < 1.0 = serve meno lavoro, 1.0 = neutro.
 @export var production_labor_multiplier: float = 1.0

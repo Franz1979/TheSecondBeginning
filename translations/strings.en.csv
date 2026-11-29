@@ -88,6 +88,7 @@ idea_warehouse_management_description,A group member keeps the stores in order a
 unlock_kind_idea,You can now research
 unlock_kind_building,Unlocks buildings
 unlock_kind_resource,Unlocks resources
+unlock_resource_needs_workstation,{resource} (needs: {workstation})
 unlock_kind_tool,New features
 unlock_next_ideas,Suggested idea
 unlock_tool_work_areas,Food gathering areas
@@ -381,6 +382,8 @@ map_layer_none,None
 map_layer_coming_soon,Coming soon
 map_layer_walkability,Walkability
 map_layer_work_areas,Work areas
+map_layer_traps,Traps
+map_layer_water_coverage,Water coverage
 map_layer_territory,Territory
 map_layer_known_zone,Known area
 map_layer_resources,Resources
@@ -687,6 +690,7 @@ visitor_member_woman,Woman aged {age}
 visitor_member_boy,Boy aged {age}
 visitor_member_girl,Girl aged {age}
 random_event_family_arrival_name,A family arrives
+random_event_merchant_visit_name,A merchant visits
 task_haul_resource_step_search,Looking for a spot to gather
 command_bar_gather_tooltip,Gather
 command_bar_hunt_tooltip,Hunt
@@ -1217,6 +1221,7 @@ drawer_order_quarry_row_one,Quarry 1 stone
 drawer_order_clay_row,Dig clay: {count} extractions
 drawer_order_clay_row_one,Dig clay: 1 extraction
 drawer_order_clay_started_row,Dig clay
+task_assignment_kind_pile,Piles
 task_assignment_kind_gather,Gathering
 drawer_gather_button_tooltip,Gathering in the work areas: a free individual takes it from the queue
 drawer_gather_no_zone,No gathering area
@@ -1342,6 +1347,12 @@ pending_stock_dry_no_rack,No drying rack
 pending_stock_dry_rack_full,Drying rack full
 pending_stock_dry_missing,Missing: {resource}
 pending_stock_dry_blocked,No drying rack with room or nothing to bring
+pending_stock_feeder_blocked,"Feeder full, or no storage with this food"
+pending_stock_bedding_blocked,"Bedding full, or no storage with straw"
+pending_stock_manure_blocked,"No manure to take away, or no manure heap or Pit with room"
+pending_stock_live_product_blocked,"Nothing to collect, or no storage with room"
+pending_stock_field_seed_blocked,"Shed full, or no storage with these seeds"
+pending_stock_field_seed_remove_blocked,No storage with room for these seeds
 warehouse_food_days_name,Food
 warehouse_food_days_auto_tooltip,"Minimum days of autonomy: below this value the warehouse has free raw meat cooked (beyond what processing needs), then any food gathered in the work areas. Food already being processed counts as arriving."
 warehouse_meat_level_tooltip,"Raw meat to keep in addition to what is needed for cooked, smoked and dried meat. Processing comes first, then this reserve is filled."
@@ -1361,6 +1372,8 @@ warehouse_inventory_never,No inventory done yet.
 warehouse_inventory_interval_hint,Change the frequency in Storage rules.
 warehouse_rule_inventory_interval,Inventory frequency
 warehouse_rule_inventory_interval_tooltip,"How often the warehouse inventory is done: more often keeps more people busy but orders start sooner."
+warehouse_rule_order_repeats,Repeats per order (at most)
+warehouse_rule_order_repeats_tooltip,"How many times in a row the same person repeats a warehouse order before leaving it. Applies to gathering orders (trips, including food for the days of autonomy), cutting (plants), quarrying (stones) and mowing. Fewer repeats: the work is split into more orders, more people work together and stock arrives sooner, but the list has more orders. Whoever finishes an order takes another identical one right away, if there is one. Hunting and fishing do not change: they follow the meat and fish requested. Applies from the next inventory."
 warehouse_inventory_every_hours,every {hours} h
 warehouse_inventory_every_days,every {days} d
 warehouse_inventory_late,Inventory due · late by {time}
@@ -1669,7 +1682,7 @@ idea_role_assignment,Role assignment
 idea_role_assignment_summary,Everyone has a fixed task in the village.
 idea_role_assignment_description,"The chief entrusts each person with a role: who coordinates the work, who keeps the stores."
 idea_animal_domestication,Animal Domestication
-idea_animal_domestication_summary,"Allows starting to domesticate the animal species you have encountered: cage shelter and drop basket for small animals."
+idea_animal_domestication_summary,"Allows starting to domesticate the animal species you have encountered, keeping small animals in the cage shelter. Once you have the trapper hut, the drop basket will let you catch them alive."
 idea_animal_domestication_description,"The village learns that other animals, not just the wolf, can grow used to people. Each species must first be found in the world, then approached patiently: it will take generations."
 idea_plant_domestication,Plant Domestication
 idea_plant_domestication_summary,Allows starting to domesticate the plant species you have encountered.
@@ -1765,6 +1778,7 @@ task_flee_name,Fleeing danger
 task_flee_step_run,Running to shelter
 task_flee_step_wait,Waiting in shelter
 danger_predator,Predator
+danger_fire,Fire
 wound_bite,bite
 illness_wound_infection,infection
 notification_wild_animal_driven_off,"{species}: driven off by {names}"
@@ -2365,3 +2379,41 @@ drawer_order_live_product_row,"{building}: collection, take away {quantity} {res
 pending_stock_live_product,"Animal products to collect"
 pending_stock_live_product_missing,"No storage with room for the products of: {buildings}"
 microcell_inspection_building_occupied,Cell occupied by {building} — single click for details
+advice_header,Advice
+advice_close,Close
+options_show_strategic_hints,Show strategic advice
+advice_no_time_to_think_title,No one has time to think
+advice_no_time_to_think_p1,"For {days} days no one has brought a thought to the Circle of thoughts. Your people are busy working to survive, and without free moments ideas aren't born: the village stops progressing."
+advice_no_time_to_think_tip_lesson,"Order a lesson at the Teaching stump: the teacher has a good chance of having an idea, and it costs only half a day of an elder and a few children."
+advice_no_time_to_think_tip_build_stump,Build a Teaching stump: during lessons teachers have a good chance of having an idea.
+advice_no_time_to_think_tip_breath,"Leave some breathing room: with fewer open orders people have time for leisure, and ideas are born from chats and quiet moments."
+advice_no_time_to_think_tip_elders,Respect the elders: they think more than the young and are the best teachers.
+random_event_building_fire_name,Building fire
+rubble_origin_fire,Fire of {building}
+notification_building_fire,"Fire! {name} sees the flames: {building} is burning"
+notification_building_fire_spread,"The fire spreads from {source} to {building}!"
+notification_animals_fled_fire,"Fire at {building}: {count} {species} flee and go wild."
+task_extinguish_fire_name,Put out the fire
+task_extinguish_fire_step_run,Running to the fire
+task_extinguish_fire_step_beat,Beating the flames with earth and branches
+task_extinguish_fire_step_fetch,Running for water
+task_extinguish_fire_step_draw,Drawing water
+task_extinguish_fire_step_back,Bringing water to the fire
+task_extinguish_fire_step_throw,Throwing water on the fire
+notification_building_fire_out,"Fire out: {building}, Integrity {durability}%, {lost}% of its contents lost"
+notification_building_fire_injured,", {injured} burned"
+notification_building_burned_down,Burned to the ground: {building}
+market_dialog_title,Market
+market_dialog_caravan,Merchants: {merchants}   Slaves: {slaves}
+market_dialog_days_left,They leave in {days} days
+market_dialog_no_goods,Goods are coming soon.
+market_column_merchant,Merchant
+market_column_village,Village
+market_trade,Trade
+market_check_later,Check later
+market_let_them_go,Let them go
+market_offer_tooltip,Quantity offered to the merchants
+market_value_offered,Value offered: {value}
+market_value_asked,Value asked: {value}
+market_trade_unbalanced_tooltip,The offer does not yet balance the chosen goods
+market_village_empty,No resources in storage
