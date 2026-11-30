@@ -5,6 +5,7 @@
 [resource]
 script = ExtResource("1_dried_hide")
 secondary_resource_name = "dried_hide"
+trade_base_value = 25.0
 calories_per_unit = 0.0
 category = 3
 generation_source = 2

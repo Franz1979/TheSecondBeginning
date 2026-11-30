@@ -129,15 +129,14 @@ func people(snapshot: PeopleSnapshot3D) -> void:
 		if individual.is_towing():
 			towing = 2 if not individual.carried_resources.is_empty() or individual.carried_body_id >= 0 else 1
 		snapshot.towing.append(towing)
-		snapshot.packs.append(0)
 	_visitor_members(snapshot, live)
 	_dead_bodies(snapshot, live)
 
 
 # Gruppi di visitatori in cammino o in attesa (2026-11-28, richiesta utente: la famiglia che arriva non si vedeva in 3D),
 # dalle stesse VisitorPartyView del 2D: posizione nella formazione, grandezza, colori e fase del passo come le calcola il
-# 2D. Stessi pupazzi delle persone, mai gravidi né selezionati; i mercanti col travois carico, gli schiavi col fagotto in
-# spalla (2026-11-29). Id negativi per il passo del 3D.
+# 2D. Stessi pupazzi delle persone, mai gravidi né selezionati; mercanti e schiavi della carovana col travois carico
+# (2026-11-29, VisitorPartyView.has_travois). Id negativi per il passo del 3D.
 func _visitor_members(snapshot: PeopleSnapshot3D, live: Dictionary) -> void:
 	var views: Dictionary = _game.get("_visitor_party_views")
 	for value in views.values():
@@ -157,7 +156,7 @@ func _visitor_members(snapshot: PeopleSnapshot3D, live: Dictionary) -> void:
 			snapshot.ids.append(VISITOR_ID_BASE - party.id * VISITOR_ID_STRIDE - i)
 			snapshot.positions.append(origin + position)
 			snapshot.grounds.append(Vector2(party.macro_coords) * float(World.WIDTH) + position)
-			snapshot.facings.append(party.facing_direction)
+			snapshot.facings.append(VisitorService.get_member_facing(party, i))
 			var member_scale: float = view._member_scales[i] if i < view._member_scales.size() else HumanIndividualView.BASE_DRAW_SCALE
 			snapshot.sizes.append(member_scale / HumanIndividualView.BASE_DRAW_SCALE)
 			snapshot.walk_phases.append(view.walk_phase)
@@ -168,9 +167,7 @@ func _visitor_members(snapshot: PeopleSnapshot3D, live: Dictionary) -> void:
 			snapshot.females.append(1 if member.get("sex", HumanTypes.Sex.MALE) == HumanTypes.Sex.FEMALE else 0)
 			snapshot.pregnant.append(0)
 			snapshot.selected.append(0)
-			var role: int = member.get("role", VisitorTypes.MemberRole.ADULT)
-			snapshot.towing.append(2 if role == VisitorTypes.MemberRole.MERCHANT else 0)
-			snapshot.packs.append(1 if role == VisitorTypes.MemberRole.SLAVE else 0)
+			snapshot.towing.append(2 if VisitorPartyView.has_travois(member) else 0)
 
 
 # Armi scagliate a terra in attesa di recupero (2026-11-21): i DroppedWeaponMarker del 2D (GameScene.
@@ -1660,31 +1657,61 @@ func storage_piles(coords: Vector2i) -> StoragePilesSnapshot3D:
 	return snapshot
 
 
-# Mucchi a terra della cella (GameData.ground_piles), come GroundPileView: le prime MAX_ICONS risorse in ordine di nome,
-# sparse attorno al centro della microcella con le STESSE posizioni stabili (stessa sequenza casuale, seme = id del
-# mucchio), più piccole del magazzino. Le carcasse con il loro modello (_add_carcasses).
+# Misura della base dei mucchi a terra (2026-11-29, richiesta utente): spazio occupato = somma di quantità ×
+# SecondaryResourceRules.space_per_unit (lo stesso spazio di zaino e travois). Fino a quanto porta una persona a mano
+# (HumanRules.base_carry_capacity 40) piccolo, fino a una persona col travois (+ carry_capacity_bonus 100) medio, oltre grande.
+const GROUND_PILE_SMALL_MAX_SPACE := 40.0
+const GROUND_PILE_MEDIUM_MAX_SPACE := 140.0
+
+
+# Mucchi a terra della cella (GameData.ground_piles), 2026-11-29: una base comune (sacchi e fagotti, Piles3D.GROUND_BASE_*)
+# della misura data dalla quantità, con davanti il modello della risorsa più abbondante e, piccola, la seconda. Le carcasse
+# con il loro modello (_add_carcasses).
 func _add_ground_piles(snapshot: StoragePilesSnapshot3D, coords: Vector2i) -> void:
 	var game_data: GameData = GameSettings.active_game_data
 	if game_data == null:
 		return
-	var px := float(MicroCellRenderer.CELL_SIZE)
 	for pile in game_data.ground_piles:
 		if pile.macro_coords != coords:
 			continue
 		_add_carcasses(snapshot, pile)
-		var names := pile.get_resource_names().slice(0, GroundPileView.MAX_ICONS)
+		var names := _ground_pile_top_names(pile)
 		if names.is_empty():
 			continue
-		# Stessa sequenza di GroundPileView._build_slots (angolo di partenza, poi per ogni posto distanza e angolo).
-		var rng := RandomNumberGenerator.new()
-		rng.seed = pile.id
-		var start_angle := rng.randf_range(0.0, TAU)
+		var tier := ground_pile_tier(pile)
+		var center := pile.get_position()
+		# Girata appena (seme = id): i sacchi restano dietro, verso nord, come li vede la camera di partenza.
+		var yaw := (float(posmod(hash(pile.id), 1000)) / 1000.0 - 0.5) * 2.0 * Piles3D.GROUND_BASE_YAW_JITTER
+		snapshot.add_ground_base(center, tier, yaw)
+		var radius: float = Piles3D.GROUND_BASE_RADIUS[tier]
 		for i in range(names.size()):
-			var distance := 0.0 if i == 0 else rng.randf_range(GroundPileView.SCATTER_RADIUS * 0.6, GroundPileView.SCATTER_RADIUS)
-			var angle := start_angle + TAU * float(i) / float(GroundPileView.MAX_ICONS) + rng.randf_range(-0.5, 0.5)
-			rng.randf_range(-PI, PI) # rotazione dell'icona del 2D: qui la decide Piles3D, ma la sequenza resta la stessa
-			var offset := Vector2.from_angle(angle) * distance / px
-			snapshot.add(pile.get_position() + offset, names[i], hash([pile.id, i]), GroundPileView.ICON_SCALE)
+			var fraction: Vector2 = Piles3D.GROUND_TOP_OFFSETS[i]
+			var offset := Vector3(fraction.x * radius, 0.0, fraction.y * radius).rotated(Vector3.UP, yaw)
+			snapshot.add(center + Vector2(offset.x, offset.z), names[i], hash([pile.id, i]), Piles3D.GROUND_TOP_SCALES[i])
+
+
+# Misura della base (0 piccolo, 1 medio, 2 grande) dallo spazio occupato; una risorsa senza regole conta 1 a unità.
+static func ground_pile_tier(pile: GroundPile) -> int:
+	var space := 0.0
+	for resource_name in pile.resources.keys():
+		var rules := CaloricCalculator.get_caloric_source_rules(String(resource_name))
+		space += float(pile.get_quantity(String(resource_name))) * (rules.space_per_unit if rules != null else 1.0)
+	if space <= GROUND_PILE_SMALL_MAX_SPACE:
+		return 0
+	if space <= GROUND_PILE_MEDIUM_MAX_SPACE:
+		return 1
+	return 2
+
+
+# Le risorse da mostrare sulla base: le più abbondanti (a pari quantità in ordine di nome), al massimo
+# Piles3D.GROUND_TOP_SCALES.size().
+func _ground_pile_top_names(pile: GroundPile) -> Array[String]:
+	var names := pile.get_resource_names()
+	names.sort_custom(func(a: String, b: String) -> bool:
+		var qa := pile.get_quantity(a)
+		var qb := pile.get_quantity(b)
+		return qa > qb if qa != qb else a < b)
+	return names.slice(0, Piles3D.GROUND_TOP_SCALES.size())
 
 
 # Carcasse di un mucchio come GroundPileView.show_pile: stessa rotazione e spostamento stabili (seme id*31+i), stessa
@@ -2067,15 +2094,18 @@ func selection(coords: Vector2i, hovered_building_id: int) -> SelectionSnapshot3
 				radius = (MicroCellRenderer.SHRUB_BLOB_MAX_DISTANCE_RATIO * float(visual["density_scale"])
 					+ MicroCellRenderer.SHRUB_BLOB_MAX_RADIUS_RATIO * float(visual["size_multiplier"])) * padding
 		_add_halo(snapshot, center / px, radius / px, SelectionSnapshot3D.SELECTED)
-	# Mucchio a terra selezionato (2026-11-21): la selezione sta in GameScene, non nel renderer; stesso raggio del 2D
-	# (GroundPileView._draw: sparpagliamento delle icone più 0,8 lati d'icona).
+	# Mucchio a terra selezionato (2026-11-21): la selezione sta in GameScene, non nel renderer. Raggio della base della
+	# sua misura (2026-11-29, Piles3D.GROUND_BASE_RADIUS, già in microcelle); un mucchio di sole carcasse resta col
+	# raggio del 2D (GroundPileView._draw: sparpagliamento delle icone più 0,8 lati d'icona).
 	var pile_id: int = _game.get("selected_ground_pile_id")
 	if pile_id != -1:
 		var pile := GroundPileService.find_by_id(_game.get("game_data"), pile_id)
 		if pile != null and pile.macro_coords == coords:
 			var icon_side := MicroCellRenderer.DEPOSIT_SITE_STORAGE_SQUARE_SIDE * GroundPileView.ICON_SCALE
-			var pile_radius := (GroundPileView.SCATTER_RADIUS + icon_side * 0.8) * padding
-			_add_halo(snapshot, pile.get_position(), pile_radius / px, SelectionSnapshot3D.SELECTED)
+			var pile_radius := (GroundPileView.SCATTER_RADIUS + icon_side * 0.8) * padding / px
+			if not pile.resources.is_empty():
+				pile_radius = float(Piles3D.GROUND_BASE_RADIUS[ground_pile_tier(pile)]) * padding
+			_add_halo(snapshot, pile.get_position(), pile_radius, SelectionSnapshot3D.SELECTED)
 	return snapshot
 
 

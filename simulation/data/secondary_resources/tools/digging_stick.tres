@@ -7,6 +7,7 @@
 [resource]
 script = ExtResource("1_digging_stick")
 secondary_resource_name = "digging_stick"
+trade_base_value = 30.0
 calories_per_unit = 0.0
 category = 4
 panel_group = "work"

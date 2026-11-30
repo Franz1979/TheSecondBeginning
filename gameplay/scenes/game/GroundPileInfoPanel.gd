@@ -41,9 +41,11 @@ func show_pile(pile: GroundPile, days_remaining: int, terrain_resources: Array =
 			line += " " + tr("ground_pile_decay_suffix").format({"percent": decay_percent})
 		var used_instances := ToolInstance.get_used_instances(entry)
 		if not used_instances.is_empty():
+			# 2026-11-29 (richiesta utente): "usura: residui/massimo" per ogni pezzo usato.
+			var max_uses := ToolInstance.get_max_uses(resource_name)
 			var uses: PackedStringArray = []
 			for instance in used_instances:
-				uses.append(str(ToolInstance.get_remaining_uses(instance)))
+				uses.append("%d/%d" % [ToolInstance.get_remaining_uses(instance), max_uses])
 			line += " " + tr("ground_pile_used_tools_suffix").format({"uses": ", ".join(uses)})
 		var label := Label.new()
 		label.text = line

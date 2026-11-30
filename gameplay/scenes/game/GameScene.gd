@@ -47,6 +47,10 @@ signal fire_alarm_shouted(global_pos: Vector2)
 # Arrivo di un gruppo di animali selvatici in visita (2026-10-28, lupi L1), alla meta della visita: suono della specie
 # (AudioEventListener, il lupo ulula). Una volta per visita (WildAnimalVisit.arrival_announced).
 signal wild_animal_arrived(global_pos: Vector2, species: String)
+# Carovana dei mercanti ferma allo Spiazzo delle feste (2026-11-29, MerchantVisitService.arrival_emitter): suono.
+signal merchants_arrived(global_pos: Vector2)
+# Trattativa coi mercanti (2026-11-29, MerchantVisitService.talk_emitter): voce.
+signal merchants_talked(global_pos: Vector2)
 # Inizio della carica di un gruppo in visita (2026-10-30, lupi L4): suono della specie (AudioEventListener).
 signal wild_animal_charged(global_pos: Vector2, species: String)
 # Branco in visita scacciato da un gruppo di persone (2026-10-30, lupi L6.1): grido di guerra (AudioEventListener).
@@ -413,6 +417,9 @@ var _led_animal_bodies: Dictionary = {}
 var _active_map_layer_id: String = MapLayerRegistry.NONE_ID
 var _map_layer_overlay: Node2D = null
 var _map_layers_menu: MapLayersMenu = null
+# Legenda del layer acceso in alto a sinistra (2026-11-29, MapLayerLegend), creata alla prima accensione.
+const MAP_LAYER_LEGEND_SCRIPT := preload("res://gameplay/scripts/map_layers/MapLayerLegend.gd")
+var _map_layer_legend: PanelContainer = null
 # Ultimo stato mostrato nel pannello [id, revisione, giorno assoluto]: si ridisegna solo quando cambia.
 var _ground_pile_panel_key: Array = []
 # individual_id -> DeadBodyView (bugfix, 2026-09-05: serve per accendere/spegnere il cerchiolino
@@ -894,6 +901,9 @@ func _ready() -> void:
 	StarVigilService.call_sound_emitter = _emit_star_vigil_called
 	PitDriveService.shout_sound_emitter = _emit_pit_drive_shouted
 	BuildingFireService.alarm_sound_emitter = _emit_fire_alarm_shouted
+	MerchantVisitService.arrival_emitter = _emit_merchants_arrived
+	MerchantVisitService.talk_emitter = _emit_merchants_talked
+	MerchantVisitService.thoughts_emitter = _on_merchant_thoughts_bought
 	DomesticAnimalSlaughterService.kill_sound_emitter = _emit_domestic_animal_slaughtered
 	DomesticAnimalGuardService.bark_emitter = _emit_domestic_animal_alarmed
 	StarVigilService.start_effect_emitter = _spawn_social_rite_started_effect.bind(StarVigilService.RITE_ID)
@@ -2996,7 +3006,13 @@ func _debug_test_haul_resource_task() -> void:
 # live_cells.has(...) identica a _on_human_individual_born/_on_human_individual_died: nessun
 # effetto se la macrocella dell'individuo non è (più) una cella viva del focus LOD.
 func _spawn_idea_deposit_effect(individual: HumanIndividual) -> void:
-	if not live_cells.has(individual.home_macro_coords):
+	_spawn_idea_bulb_at(individual.home_macro_coords, individual.position)
+
+
+# Lampadina del pensiero nel punto `local_position` (microcelle locali a `macro_coords`): la stessa del deposito sopra,
+# usata anche per i suggerimenti comprati dal mercante (_on_merchant_thoughts_bought).
+func _spawn_idea_bulb_at(macro_coords: Vector2i, local_position: Vector2) -> void:
+	if not live_cells.has(macro_coords):
 		return
 	var label := Label.new()
 	label.text = "💡"
@@ -3008,10 +3024,10 @@ func _spawn_idea_deposit_effect(individual: HumanIndividual) -> void:
 	# Offset verticale iniziale (sopra la testa del pipottino, non sui suoi piedi) — stessa
 	# conversione microcelle->pixel locali già in uso ovunque nel file (es.
 	# _center_camera_on_individual).
-	label.position = individual.position * MicroCellRenderer.CELL_SIZE + Vector2(-3, -12)
-	var cell_container: Node2D = live_cells[individual.home_macro_coords].container
+	label.position = local_position * MicroCellRenderer.CELL_SIZE + Vector2(-3, -12)
+	var cell_container: Node2D = live_cells[macro_coords].container
 	cell_container.add_child(label)
-	idea_bulb_shown.emit(cell_container.to_global(individual.position * MicroCellRenderer.CELL_SIZE))
+	idea_bulb_shown.emit(cell_container.to_global(local_position * MicroCellRenderer.CELL_SIZE))
 
 	# Salita più alta e dissolvenza più lenta (richiesta utente 2026-09-07, secondo giro di
 	# ritocchi) — due durate separate invece di una sola condivisa: la salita resta rapida (0.9s,
@@ -7734,8 +7750,12 @@ func _try_open_merchant_market(event: InputEvent) -> bool:
 			if member.get("role", VisitorTypes.MemberRole.ADULT) == VisitorTypes.MemberRole.MERCHANT:
 				merchants += 1
 		var days_left := MerchantVisitService.STAY_DAYS if party.depart_day < 0.0 else party.depart_day - _job_board_now()
+		var merchant_goods := MerchantVisitService.market_goods(party, human_folk, game_data, macro_world)
+		var village_stock := MerchantVisitService.village_market_stock(game_data, macro_world)
 		market_dialog.open_market(party.id, merchants, party.members.size() - merchants, maxi(0, ceili(days_left)),
-			VillageStockService.get_village_stock(macro_world))
+			merchant_goods, village_stock, party.deal,
+			MerchantVisitService.deal_status_text(game_data, party, _job_board_now()), MerchantVisitService.thoughts_label(party),
+			MerchantVisitService.market_pricing(party, merchant_goods, village_stock))
 		return true
 	return false
 
@@ -8059,12 +8079,26 @@ func _set_active_map_layer(layer_id: String) -> void:
 	if game_info_panel.map_layers_icon != null:
 		game_info_panel.map_layers_icon.active = layer_id != MapLayerRegistry.NONE_ID
 	_sync_map_layer_overlay()
+	_update_map_layer_legend(layer_id)
 	if MapLayerRegistry.has_minimap_drawing(layer_id):
 		var drawer := func(canvas: Control, cell_px: float, visible_cells: Dictionary) -> void:
 			MapLayerRegistry.draw_minimap(layer_id, canvas, cell_px, macro_world, visible_cells)
 		minimap_panel.set_layer_drawer(drawer)
 	else:
 		minimap_panel.set_layer_drawer(Callable())
+
+
+# Legenda in alto a sinistra (MapLayerLegend): sotto la barra di debug quando è visibile, come i consigli strategici, e
+# sotto il loro riquadro quando è aperto.
+func _update_map_layer_legend(layer_id: String) -> void:
+	if _map_layer_legend == null:
+		if layer_id == MapLayerRegistry.NONE_ID:
+			return
+		_map_layer_legend = MAP_LAYER_LEGEND_SCRIPT.new()
+		$CanvasLayer.add_child(_map_layer_legend)
+	_map_layer_legend.set("hint_panel", strategic_hint_panel)
+	_map_layer_legend.set("top_margin", debug_bar.get_global_rect().end.y + 8.0 		if debug_bar != null and debug_bar.visible else StrategicHintPanel.DEFAULT_TOP_MARGIN)
+	_map_layer_legend.call("show_layer", layer_id)
 
 
 # Overlay del layer attivo sulla macrocella corrente (center_macro_coords), stesso schema del vecchio overlay del tasto N (tolto il 2026-10-04):
@@ -9330,6 +9364,18 @@ func _job_board_providers() -> Array[Dictionary]:
 			"cancel": func(_job: Dictionary) -> void: pass,
 			"release": _heal_job_release,
 		})
+		# Tratta coi mercanti (2026-11-29): accordo preso nella finestra del mercato, vedi MerchantTradeJobProvider.
+		_job_board_provider_list.append({
+			"name": MerchantTradeJobProvider.KIND,
+			"collect": func(provider: Dictionary, assigned: Dictionary) -> Array[Dictionary]: return MerchantTradeJobProvider.collect(_game_context(), provider, assigned, _job_board_now()),
+			"probe_key": func(job: Dictionary) -> String: return String(job["key"]),
+			"rejection": func(worker: HumanIndividual, job: Dictionary) -> String: return MerchantTradeJobProvider.rejection(_game_context(), worker, job),
+			"assign": _assign_trade_job,
+			"workers": func(job: Dictionary) -> Array[HumanIndividual]: return MerchantTradeJobProvider.workers(_game_context(), job),
+			"cancel_fields": func(_job: Dictionary) -> Dictionary: return {"cancel_disabled": true, "cancel_tooltip": ""},
+			"cancel": func(_job: Dictionary) -> void: pass,
+			"release": _trade_job_release,
+		})
 		# Piazza trappola (2026-11-07): trappole che mancano nelle zone, vedi TrapJobProvider.
 		_job_board_provider_list.append({
 			"name": "trap",
@@ -9513,6 +9559,44 @@ func _assign_heal_job(worker: HumanIndividual, job: Dictionary) -> void:
 func _heal_job_release(job: Dictionary) -> void:
 	for member in HealJobProvider.workers(_game_context(), job):
 		if member.current_task != null and member.current_task.task_name == HealJobProvider.TASK_NAME:
+			member.skip_job_board_once = true
+			_stop_member_task(member)
+
+
+# Tratta coi mercanti presa dalla lista (2026-11-29): un solo lavoratore per carovana.
+func _assign_trade_job(worker: HumanIndividual, job: Dictionary) -> void:
+	if not MerchantTradeJobProvider.workers(_game_context(), job).is_empty():
+		return
+	var party: VisitorParty = job["party"]
+	var task := MerchantTradeJobProvider.build_task(_game_context(), worker, job)
+	if task == null:
+		DebugLogging.print_merchant("[MERCHANT] Carovana #%d: #%d %s non può prendere \"%s\" (task non costruita)." % [
+			party.id, worker.id, worker.name, String(job.get("name", ""))])
+		return
+	# Grosso venduto (2026-11-29, passo 2b): la cavezza da prendere in deposito, se serve (come "Conduci").
+	var fetch_plan: Array[Dictionary] = []
+	if MerchantTradeJobProvider.needs_halter(task):
+		fetch_plan = ToolFetchService.plan_fetch(macro_world, worker, LeadAnimalJobProvider.tool_categories())
+	worker.assign_task(task, _resolve_age_band(worker))
+	if not fetch_plan.is_empty() and (worker.current_task == task or worker.task_queue.has(task)):
+		_ensure_step_signals(task)
+		_start_zone_order_tool_fetch(worker, fetch_plan, String(job["key"]))
+	var meeting := MerchantVisitService.meeting_point(party) + TaskBuilderService.macro_offset(worker, party.macro_coords)
+	var load_text := ""
+	if task.context.has(MerchantVisitService.CONTEXT_LOAD_RESOURCE):
+		load_text = " (carico: %d %s)" % [int(task.context[MerchantVisitService.CONTEXT_LOAD_QUANTITY]), String(task.context[MerchantVisitService.CONTEXT_LOAD_RESOURCE])]
+	DebugLogging.print_merchant("[MERCHANT] Carovana #%d: #%d %s prende \"%s\"%s, a %.1f microcelle dai mercanti." % [
+		party.id, worker.id, worker.name, String(job.get("name", "")), load_text, worker.position.distance_to(meeting)])
+	if worker == individual:
+		_refresh_selected_individual_panel()
+
+
+# Rimetti in coda / Blocca: la trattativa si ferma.
+func _trade_job_release(job: Dictionary) -> void:
+	for member in MerchantTradeJobProvider.workers(_game_context(), job):
+		DebugLogging.print_merchant("[MERCHANT] Carovana #%d: \"Tratta coi mercanti\" tolto a #%d %s (rimesso in coda o bloccato)." % [
+			int(job["id"]), member.id, member.name])
+		if member.current_task != null and MerchantTradeJobProvider.TASK_NAMES.has(member.current_task.task_name):
 			member.skip_job_board_once = true
 			_stop_member_task(member)
 
@@ -9766,6 +9850,39 @@ func _emit_pit_drive_shouted(member: HumanIndividual) -> void:
 		return
 	var cell_container: Node2D = live_cells[member.home_macro_coords].container
 	pit_drive_shouted.emit(cell_container.to_global(member.position * MicroCellRenderer.CELL_SIZE))
+
+
+# Suggerimenti comprati dal mercante (2026-11-29, MerchantVisitService.thoughts_emitter): entrano nell'idea
+# (IdeaProgressService.add_merchant_thoughts), una lampadina per suggerimento dal punto d'incontro, una dopo l'altra; se
+# l'idea si completa, stesso percorso delle idee regalate (_apply_pending_discovery_grants).
+func _on_merchant_thoughts_bought(party: VisitorParty, idea_id: String, count: int, point: Vector2) -> void:
+	var result := IdeaProgressService.add_merchant_thoughts(human_folk, idea_id, count)
+	if result < 0:
+		return
+	for i in range(count):
+		var spot := point + Vector2(randf_range(-0.3, 0.3), randf_range(-0.3, 0.3))
+		get_tree().create_timer(MERCHANT_BULB_INTERVAL * i).timeout.connect(_spawn_idea_bulb_at.bind(party.macro_coords, spot))
+	if result > 0:
+		_refresh_building_slots_buildable()
+		_on_idea_completed(idea_id)
+		if tech_tree_panel.visible:
+			tech_tree_panel.refresh_content()
+
+
+# Secondi tra una lampadina e l'altra dei suggerimenti del mercante.
+const MERCHANT_BULB_INTERVAL: float = 0.35
+
+
+func _emit_merchants_talked(member: HumanIndividual) -> void:
+	if member == null or not live_cells.has(member.home_macro_coords):
+		return
+	merchants_talked.emit(live_cells[member.home_macro_coords].container.to_global(member.position * MicroCellRenderer.CELL_SIZE))
+
+
+func _emit_merchants_arrived(party: VisitorParty) -> void:
+	if party == null or not live_cells.has(party.macro_coords):
+		return
+	merchants_arrived.emit(live_cells[party.macro_coords].container.to_global(party.position * MicroCellRenderer.CELL_SIZE))
 
 
 func _emit_fire_alarm_shouted(member: HumanIndividual) -> void:
@@ -11452,7 +11569,8 @@ func _update_individual_panel_content(target: HumanIndividual) -> void:
 	# SecondaryResourceRules.space_per_unit di ogni varietà trasportata, CALCOLATO AL VOLO, mai cachato) —
 	# nessuna risorsa trasportata o .tres non risolvibile => spazio occupato 0 (barra del carico vuota).
 	# Il pannello riceve lo spazio OCCUPATO, non quello libero.
-	var used_carry_space: float = target.get_carried_space()
+	# Più gli animali vivi in braccio (2026-11-30, richiesta utente: pesano nel cammino, ora anche nella barra).
+	var used_carry_space: float = target.get_carried_space() + KeptAnimalService.carried_live_space(target.current_task)
 
 	# 5 nuovi parametri vitali (2026-09-13, richiesta utente) — stesso trattamento di
 	# max_carry_capacity sopra: letti DIRETTAMENTE da target, nessun ricalcolo live (a differenza di
@@ -18795,6 +18913,8 @@ func _setup_clock() -> void:
 	add_child(market_dialog)
 	market_dialog.visibility_changed.connect(_on_blocking_dialog_visibility_changed.bind(market_dialog))
 	market_dialog.caravan_dismissed.connect(func(party_id: int) -> void: MerchantVisitService.send_away(game_data, macro_world, party_id))
+	market_dialog.trade_agreed.connect(func(party_id: int, wanted: Dictionary, offered: Dictionary) -> void:
+		MerchantVisitService.agree_trade(game_data, party_id, wanted, offered, _job_board_now()))
 	# Popup delle scoperte (2026-09-28): bloccante come gli altri dialoghi, stesso motivo di posizione.
 	discovery_popup = DiscoveryPopup.new()
 	add_child(discovery_popup)

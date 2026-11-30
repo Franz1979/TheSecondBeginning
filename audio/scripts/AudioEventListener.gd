@@ -34,6 +34,10 @@ func _ready() -> void:
 		game_scene.fire_alarm_shouted.connect(_on_fire_alarm_shouted)
 	if game_scene.has_signal(&"hunt_called"):
 		game_scene.hunt_called.connect(_on_hunt_called)
+	if game_scene.has_signal(&"merchants_arrived"):
+		game_scene.merchants_arrived.connect(_on_merchants_arrived)
+	if game_scene.has_signal(&"merchants_talked"):
+		game_scene.merchants_talked.connect(_on_merchants_talked)
 	if game_scene.has_signal(&"wild_animal_arrived"):
 		game_scene.wild_animal_arrived.connect(_on_wild_animal_arrived)
 	if game_scene.has_signal(&"wild_animal_charged"):
@@ -99,6 +103,16 @@ func _on_hunt_called(global_pos: Vector2) -> void:
 
 
 # Arrivo di un gruppo di animali selvatici in visita (2026-10-28, lupi L1): suono della specie, evento
+# Carovana dei mercanti ferma allo Spiazzo (2026-11-29): richiamo non posizionale, si sente ovunque.
+func _on_merchants_arrived(global_pos: Vector2) -> void:
+	AudioManager.play_event(&"merchants_arrived", global_pos)
+
+
+# Trattativa coi mercanti (2026-11-29): voce posizionale dove si tratta.
+func _on_merchants_talked(global_pos: Vector2) -> void:
+	AudioManager.play_event(&"merchants_talk", global_pos)
+
+
 # "wild_animal_arrived:<specie>" di SoundEventMap (il lupo ulula).
 func _on_wild_animal_arrived(global_pos: Vector2, species: String) -> void:
 	AudioManager.play_event(StringName("wild_animal_arrived:" + species), global_pos)

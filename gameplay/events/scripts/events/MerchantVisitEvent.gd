@@ -2,31 +2,17 @@ class_name MerchantVisitEvent
 extends RandomEvent
 
 # Visita del mercante (2026-11-29, richiesta utente — passo 1: arriva, resta, riparte; lo scambio nei passi successivi).
-# Due mercanti adulti col travois carico (anche se il villaggio non conosce ancora il travois) e da 1 a 3 schiavi col
-# fagotto entrano dal bordo e camminano fino allo Spiazzo delle feste (RandomEventRules.required_building_type nel .tres),
-# ci restano MerchantVisitService.STAY_DAYS giorni e ripartono. Nessun popup né notifica per ora: si vedono sulla mappa e
-# nelle righe [MERCHANT] (DebugLogging.SHOW_MERCHANT_LOGS).
+# Due mercanti adulti e cinque schiavi (2026-11-29, richiesta utente: prima da 1 a 3 col fagotto), tutti col travois
+# carico (anche se il villaggio non conosce ancora il travois: sette travois), entrano dal bordo e camminano fino allo
+# Spiazzo delle feste (RandomEventRules.required_building_type nel .tres), ci restano MerchantVisitService.STAY_DAYS
+# giorni e ripartono. Le merci si sorteggiano all'arrivo (MerchantVisitService.roll_goods). Nessun popup né notifica per
+# ora: si vedono sulla mappa e nelle righe [MERCHANT] (DebugLogging.SHOW_MERCHANT_LOGS).
 #
-# Probabilità a fasce di abitanti nel .tres (0 sotto i 20, poi +10% ogni 20, 50% da 100), categoria "merchants" senza
+# Probabilità a fasce di abitanti nel .tres (2026-11-29, richiesta utente: 0 sotto i 10, 10% sotto i 20, 20% fino a 29, 30% fino a 49, 40% fino a 74, 45% fino a 99, 50% da 100; moltiplicatori più avanti), categoria "merchants" senza
 # raffreddamento. L'attivazione manuale dal menu di debug salta i vincoli: qui centro e spiazzo sono ricontrollati.
 
 const MERCHANT_COUNT: int = 2
-const SLAVE_COUNT_MIN: int = 1
-const SLAVE_COUNT_MAX: int = 3
-# Numero di schiavi sorteggiato al tiro e salvato nell'appuntamento (params["slaves"]); senza (debug) si sorteggia qui.
-const PARAMS_SLAVES_KEY := "slaves"
-var _rolled_slaves: int = 0
-
-
-func get_probability_multiplier(_context: RandomEventContext) -> float:
-	_rolled_slaves = randi_range(SLAVE_COUNT_MIN, SLAVE_COUNT_MAX)
-	return 1.0
-
-
-func get_schedule_params() -> Dictionary:
-	if _rolled_slaves <= 0:
-		return {}
-	return {PARAMS_SLAVES_KEY: _rolled_slaves}
+const SLAVE_COUNT: int = 5
 
 
 # Riuscito solo se la carovana compare davvero: senza centro, senza l'edificio richiesto o senza un bordo raggiungibile
@@ -42,16 +28,17 @@ func apply(context: RandomEventContext) -> bool:
 		if destination == null:
 			DebugLogging.print_merchant("[MERCHANT] Nessun edificio '%s' completo: il mercante non arriva." % context.rules.required_building_type)
 			return false
-	var slave_count := int(context.params.get(PARAMS_SLAVES_KEY, 0))
-	if slave_count <= 0:
-		slave_count = randi_range(SLAVE_COUNT_MIN, SLAVE_COUNT_MAX)
-	var members := VisitorService.build_caravan_members(_roll_merchant_ages(context.game_data), _roll_slaves(context.game_data, slave_count))
+	var members := VisitorService.build_caravan_members(_roll_merchant_ages(context.game_data), _roll_slaves(context.game_data, SLAVE_COUNT))
 	var party := VisitorService.spawn_party(context.game_data, context.world, destination, VisitorTypes.PartyType.MERCHANTS, members)
 	if party == null:
 		DebugLogging.print_merchant("[MERCHANT] Nessuna microcella di bordo raggiungibile: il mercante non arriva.")
 		return false
-	DebugLogging.print_merchant("[MERCHANT] Carovana #%d in arrivo: %d mercanti e %d schiavi, entra da %s verso lo spiazzo #%d (macrocella %s)." % [
-		party.id, MERCHANT_COUNT, slave_count, str(party.entry_point), destination.id, str(party.macro_coords)])
+	party.goods = MerchantVisitService.roll_goods(context.game_data, context.world)
+	MerchantVisitService.roll_thoughts(party, context.human_folk, context.game_data, context.human_individuals.size())
+	MerchantVisitService.roll_animal(party, context.game_data)
+	MerchantVisitService.roll_demand(party, context.game_data)
+	DebugLogging.print_merchant("[MERCHANT] Carovana #%d in arrivo: %d mercanti e %d schiavi, entra da %s verso lo spiazzo #%d (macrocella %s); merci %s." % [
+		party.id, MERCHANT_COUNT, SLAVE_COUNT, str(party.entry_point), destination.id, str(party.macro_coords), str(party.goods)])
 	return true
 
 

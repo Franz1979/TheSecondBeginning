@@ -5,6 +5,7 @@
 [resource]
 script = ExtResource("1_stick")
 secondary_resource_name = "stick"
+trade_base_value = 6.0
 calories_per_unit = 0.0
 is_construction_material = true
 category = 1

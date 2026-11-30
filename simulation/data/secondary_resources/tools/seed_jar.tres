@@ -12,6 +12,7 @@
 [resource]
 script = ExtResource("1_seed_jar")
 secondary_resource_name = "seed_jar"
+trade_base_value = 100.0
 calories_per_unit = 0.0
 category = 4
 panel_group = "containers"

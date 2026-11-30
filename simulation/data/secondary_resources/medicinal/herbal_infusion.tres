@@ -5,6 +5,7 @@
 [resource]
 script = ExtResource("1_herbal_infusion")
 secondary_resource_name = "herbal_infusion"
+trade_base_value = 80.0
 calories_per_unit = 0.0
 category = 2
 required_idea_id = "herbal_medicine"

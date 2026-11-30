@@ -221,7 +221,8 @@ static func list_available_rocks(
 	elif not (macro_state.clay_positions_generated if is_clay else macro_state.stone_positions_generated):
 		return rocks
 	else:
-		positions = macro_state.clay_positions if is_clay else macro_state.stone_positions
+		# clay_positions è un Dictionary (microcella -> true): se ne prendono le chiavi (2026-11-29, crash dell'inventario).
+		positions = macro_state.clay_positions.keys() if is_clay else macro_state.stone_positions
 	for position in positions:
 		var rock: Vector2i = position
 		if not area.rect.has_point(rock):

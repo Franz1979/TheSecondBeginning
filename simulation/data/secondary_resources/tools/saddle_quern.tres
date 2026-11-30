@@ -9,6 +9,7 @@
 [resource]
 script = ExtResource("1_saddle_quern")
 secondary_resource_name = "saddle_quern"
+trade_base_value = 280.0
 calories_per_unit = 0.0
 category = 4
 panel_group = "work"

@@ -150,6 +150,13 @@ extends Resource
 # scorte né nel cassetto del magazzino; si porta solo alla Fossa dei rifiuti (WasteDisposalService.is_waste_only).
 @export var waste_only: bool = false
 
+# Valore di scambio di un'unità col mercante (2026-11-29, richiesta utente: prezzi base decisi a mano, una categoria alla
+# volta; poi verranno le correzioni del momento). -1 = non si scambia (né il mercante la porta né la accetta). 1 = valore
+# di partenza delle merci non ancora prezzate. Letto da MerchantVisitService.trade_value/accepts.
+@export_group("Trade")
+@export var trade_base_value: float = 1.0
+@export_group("")
+
 # Solo in questi tipi di edificio (2026-11-15, richiesta utente — paglia: solo nel pagliaio, "haystack"): nessun altro
 # magazzino la accetta (BuildingStorageService._free_storage_allows). Vuoto = qualunque magazzino che ne accetti la categoria.
 @export var storage_building_types: Array[String] = []

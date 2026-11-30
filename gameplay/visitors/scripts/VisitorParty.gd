@@ -25,6 +25,19 @@ var target_point: Vector2 = Vector2.ZERO
 # Momento di partenza in giorni di gioco (assoluti + frazione) per chi resta da solo (fase STAYING, i mercanti —
 # MerchantVisitService): fissato al primo giro dopo l'arrivo; -1 = non ancora fissato. Salvato ("depart_day").
 var depart_day: float = -1.0
+# Merci della carovana dei mercanti (2026-11-29, MerchantVisitService.roll_goods all'arrivo): nome risorsa -> quantità
+# (int). Vuoto per gli altri gruppi. Salvato ("goods"); calerà con gli scambi.
+var goods: Dictionary = {}
+# Accordo di scambio in corso (2026-11-29, MerchantVisitService.agree_trade, chiavi DEAL_*); vuoto = nessuno. Salvato
+# ("deal").
+var deal: Dictionary = {}
+# Idea dei suggerimenti del mercante (2026-11-29, MerchantVisitService.roll_thoughts; quanti nella riga THOUGHTS_KEY di
+# goods). "" = nessuno. Salvato ("thought_idea_id").
+var thought_idea_id: String = ""
+# Domanda della carovana (2026-11-29, MerchantVisitService.roll_demand all'arrivo): merci cercate (pagate di più) e non
+# volute (pagate meno). Salvate ("wanted_goods"/"unwanted_goods").
+var wanted_goods: Array[String] = []
+var unwanted_goods: Array[String] = []
 
 # Descrizione dei membri, un Dictionary per membro:
 #   "sex": HumanTypes.Sex, "age": int (età FISSA in anni, l'anno di nascita si calcola solo
@@ -42,13 +55,27 @@ var path: Array[Vector2] = []
 var path_target: Vector2 = Vector2.ZERO
 var path_planned: bool = false
 var path_block_version: int = -1
+# Carovana in fila indiana (2026-11-29, VisitorService._record_trail): ultime posizioni della testa, per chi la segue.
+# NON salvata: al caricamento i membri ripartono dalle loro posizioni salvate ("pos" nei membri) e la scia si rifà.
+var trail: Array[Vector2] = []
+# Ripartenza della carovana (VisitorService._regroup_caravan): false finché la fila non è ricomposta. Salvato.
+var queue_formed: bool = true
+# Centro dello spiazzo dell'accampamento (fissato all'arrivo; INF = mai arrivati). Salvato.
+var camp_center: Vector2 = Vector2.INF
 
 
 func to_save_data() -> Dictionary:
 	var members_data: Array = []
 	for member in members:
 		var offset: Vector2 = member.get("offset", Vector2.ZERO)
+		var member_pos: Vector2 = member.get("pos", Vector2.INF)
+		var member_face: Vector2 = member.get("face", Vector2.RIGHT)
 		members_data.append({
+			"has_pos": member.has("pos"),
+			"pos_x": member_pos.x if member.has("pos") else 0.0,
+			"pos_y": member_pos.y if member.has("pos") else 0.0,
+			"face_x": member_face.x,
+			"face_y": member_face.y,
 			"sex": int(member.get("sex", 0)),
 			"age": int(member.get("age", 0)),
 			"role": int(member.get("role", 0)),
@@ -78,8 +105,38 @@ func to_save_data() -> Dictionary:
 		"target_x": target_point.x,
 		"target_y": target_point.y,
 		"depart_day": depart_day,
+		"goods": goods.duplicate(),
+		"deal": deal.duplicate(true),
+		"thought_idea_id": thought_idea_id,
+		"wanted_goods": wanted_goods.duplicate(),
+		"unwanted_goods": unwanted_goods.duplicate(),
 		"members": members_data,
+		"queue_formed": queue_formed,
+		"has_camp_center": camp_center != Vector2.INF,
+		"camp_x": camp_center.x if camp_center != Vector2.INF else 0.0,
+		"camp_y": camp_center.y if camp_center != Vector2.INF else 0.0,
 	}
+
+
+# Nome -> quantità intera (> 0) da un Dictionary letto dal JSON.
+static func _int_quantities(raw: Variant) -> Dictionary:
+	var result: Dictionary = {}
+	if raw is Dictionary:
+		for resource_name in raw:
+			if int(raw[resource_name]) > 0:
+				result[String(resource_name)] = int(raw[resource_name])
+	return result
+
+
+# Animali venduti già consegnati (MerchantVisitService.DEAL_DELIVERED_ANIMALS) dal JSON.
+static func _given_animals(raw: Variant) -> Array:
+	var result: Array = []
+	if raw is Array:
+		for item in raw:
+			if item is Dictionary:
+				result.append({"species": String(item.get("species", "")), "is_male": bool(item.get("is_male", false)),
+					"birth_day": int(item.get("birth_day", 0)), "building_id": int(item.get("building_id", -1))})
+	return result
 
 
 # JSON non distingue int/float: ogni campo intero passa da int(). null se i dati non sono validi.
@@ -98,6 +155,32 @@ static func from_save_data(data: Dictionary) -> VisitorParty:
 	party.exit_point = Vector2(float(data.get("exit_x", 0.0)), float(data.get("exit_y", 0.0)))
 	party.target_point = Vector2(float(data.get("target_x", 0.0)), float(data.get("target_y", 0.0)))
 	party.depart_day = float(data.get("depart_day", -1.0))
+	var raw_goods: Variant = data.get("goods", {})
+	if raw_goods is Dictionary:
+		for resource_name in raw_goods:
+			if int(raw_goods[resource_name]) > 0:
+				party.goods[String(resource_name)] = int(raw_goods[resource_name])
+	party.thought_idea_id = String(data.get("thought_idea_id", ""))
+	for resource_name in data.get("wanted_goods", []):
+		party.wanted_goods.append(String(resource_name))
+	for resource_name in data.get("unwanted_goods", []):
+		party.unwanted_goods.append(String(resource_name))
+	var raw_deal: Variant = data.get("deal", {})
+	if raw_deal is Dictionary and not (raw_deal as Dictionary).is_empty():
+		party.deal = {
+			MerchantVisitService.DEAL_WANTED: _int_quantities(raw_deal.get(MerchantVisitService.DEAL_WANTED, {})),
+			MerchantVisitService.DEAL_OFFERED: _int_quantities(raw_deal.get(MerchantVisitService.DEAL_OFFERED, {})),
+			MerchantVisitService.DEAL_AGREED_DAY: float(raw_deal.get(MerchantVisitService.DEAL_AGREED_DAY, 0.0)),
+			MerchantVisitService.DEAL_DEADLINE_DAY: float(raw_deal.get(MerchantVisitService.DEAL_DEADLINE_DAY, 0.0)),
+			MerchantVisitService.DEAL_NEGOTIATOR_ID: int(raw_deal.get(MerchantVisitService.DEAL_NEGOTIATOR_ID, -1)),
+			MerchantVisitService.DEAL_MERCHANT_PILE_ID: int(raw_deal.get(MerchantVisitService.DEAL_MERCHANT_PILE_ID, -1)),
+			MerchantVisitService.DEAL_DELIVERED: _int_quantities(raw_deal.get(MerchantVisitService.DEAL_DELIVERED, {})),
+			MerchantVisitService.DEAL_DELIVERED_PILE_ID: int(raw_deal.get(MerchantVisitService.DEAL_DELIVERED_PILE_ID, -1)),
+			MerchantVisitService.DEAL_NEGOTIATED: bool(raw_deal.get(MerchantVisitService.DEAL_NEGOTIATED, false)),
+			MerchantVisitService.DEAL_THOUGHTS: int(raw_deal.get(MerchantVisitService.DEAL_THOUGHTS, 0)),
+			MerchantVisitService.DEAL_ANIMAL: String(raw_deal.get(MerchantVisitService.DEAL_ANIMAL, "")),
+			MerchantVisitService.DEAL_DELIVERED_ANIMALS: _given_animals(raw_deal.get(MerchantVisitService.DEAL_DELIVERED_ANIMALS, [])),
+		}
 	for raw_member in raw_members:
 		if not raw_member is Dictionary:
 			continue
@@ -113,6 +196,14 @@ static func from_save_data(data: Dictionary) -> VisitorParty:
 			"mother_index": int(raw_member.get("mother_index", -1)),
 			"father_index": int(raw_member.get("father_index", -1)),
 		})
+		if bool(raw_member.get("has_pos", false)):
+			party.members[party.members.size() - 1]["pos"] = Vector2(float(raw_member.get("pos_x", 0.0)), float(raw_member.get("pos_y", 0.0)))
+			party.members[party.members.size() - 1]["face"] = Vector2(float(raw_member.get("face_x", 1.0)), float(raw_member.get("face_y", 0.0)))
+	party.queue_formed = bool(data.get("queue_formed", true))
+	if bool(data.get("has_camp_center", false)):
+		party.camp_center = Vector2(float(data.get("camp_x", 0.0)), float(data.get("camp_y", 0.0)))
+	elif party.party_type == VisitorTypes.PartyType.MERCHANTS and party.phase == VisitorTypes.Phase.STAYING:
+		party.camp_center = party.target_point
 	if party.members.is_empty():
 		return null
 	return party

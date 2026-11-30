@@ -354,6 +354,30 @@ static func build_task(definition: TaskDefinition, context: Dictionary) -> Task:
 					continue
 				steps.append(ReapAction.new(context[step_definition.context_keys[0]]))
 				step_descriptions.append(step_definition.step_description)
+			TaskTypes.ActionType.DELIVER_TO_MERCHANTS:
+				# Nessun argomento (2026-11-29, consegna ai mercanti): carovana nel context della Task, durata in context_keys[0].
+				var deliver_days := MerchantVisitService.DELIVER_DAYS
+				if not step_definition.context_keys.is_empty() and context.has(step_definition.context_keys[0]):
+					deliver_days = float(context[step_definition.context_keys[0]])
+				steps.append(MerchantDeliverAction.new(deliver_days))
+				step_descriptions.append(step_definition.step_description)
+			TaskTypes.ActionType.TAKE_ANIMAL_FOR_MERCHANTS:
+				# 1 argomento (id dell'edificio da cui prendere l'animale) — 2026-11-29, animali venduti ai mercanti.
+				if step_definition.context_keys.is_empty() or not context.has(step_definition.context_keys[0]):
+					push_error("TaskFactory.build_task: context_keys[0] mancante per step TAKE_ANIMAL_FOR_MERCHANTS di TaskDefinition '%s'." % definition.task_name)
+					continue
+				# context_keys[1] facoltativo (passo 2b): true per un grosso, da condurre con la cavezza.
+				var take_halter := step_definition.context_keys.size() > 1 and bool(context.get(step_definition.context_keys[1], false))
+				steps.append(MerchantTakeAnimalAction.new(int(context[step_definition.context_keys[0]]), take_halter))
+				step_descriptions.append(step_definition.step_description)
+			TaskTypes.ActionType.NEGOTIATE:
+				# Nessun argomento (2026-11-29, trattativa coi mercanti): la carovana è nel context della Task
+				# (MerchantVisitService.CONTEXT_PARTY_ID), la durata in context_keys[0].
+				var negotiate_days := MerchantVisitService.NEGOTIATE_DAYS
+				if not step_definition.context_keys.is_empty() and context.has(step_definition.context_keys[0]):
+					negotiate_days = float(context[step_definition.context_keys[0]])
+				steps.append(MerchantNegotiateAction.new(negotiate_days))
+				step_descriptions.append(step_definition.step_description)
 			TaskTypes.ActionType.BEAT_FLAMES:
 				# Nessun argomento (2026-11-28, incendio passo 2b): l'edificio è nel context della Task
 				# (FirefightingService.CONTEXT_FIRE_BUILDING_ID), il tetto di sicurezza in context_keys[0].

@@ -42,7 +42,7 @@ static func collect(ctx: GameContext, provider: Dictionary, _assigned: Dictionar
 			_storage_answers_by_building.erase(building_id)
 	var storage_by_resource: Dictionary = {}
 	for pile in ctx.game_data.ground_piles:
-		if pile.resources.is_empty() or not pile.carcasses.is_empty():
+		if pile.resources.is_empty() or not pile.carcasses.is_empty() or GroundPileService.is_locked(pile):
 			continue
 		var key := claim_key(pile.macro_coords, pile.microcell)
 		# Mucchio consegnato come parte di un taglio o di un'estrazione in corso, o che una demolizione appena finita deve

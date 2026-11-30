@@ -5,6 +5,7 @@
 [resource]
 script = ExtResource("1_bone_pick")
 secondary_resource_name = "bone_pick"
+trade_base_value = 65.0
 calories_per_unit = 0.0
 category = 4
 panel_group = "work"

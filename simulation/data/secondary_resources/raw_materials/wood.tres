@@ -5,6 +5,7 @@
 [resource]
 script = ExtResource("1_wood")
 secondary_resource_name = "wood"
+trade_base_value = 25.0
 calories_per_unit = 0.0
 is_construction_material = true
 category = 1

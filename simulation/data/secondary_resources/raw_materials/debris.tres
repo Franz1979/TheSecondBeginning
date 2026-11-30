@@ -5,6 +5,7 @@
 [resource]
 script = ExtResource("1_debris")
 secondary_resource_name = "debris"
+trade_base_value = -1.0
 calories_per_unit = 0.0
 category = 1
 space_per_unit = 1.0

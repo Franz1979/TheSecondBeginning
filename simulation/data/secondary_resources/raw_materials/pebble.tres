@@ -5,6 +5,7 @@
 [resource]
 script = ExtResource("1_pebble")
 secondary_resource_name = "pebble"
+trade_base_value = 2.0
 calories_per_unit = 0.0
 consuming_depletes_primary = false
 is_construction_material = true

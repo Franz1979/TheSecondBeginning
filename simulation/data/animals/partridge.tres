@@ -5,6 +5,7 @@
 [resource]
 script = ExtResource("1_partridge")
 species_name = "partridge"
+trade_base_value = 100.0
 prey_calories = 8.0
 max_health = 8.0
 hit_chance_scale = 1.0

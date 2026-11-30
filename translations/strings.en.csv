@@ -384,6 +384,14 @@ map_layer_walkability,Walkability
 map_layer_work_areas,Work areas
 map_layer_traps,Traps
 map_layer_water_coverage,Water coverage
+map_legend_blocked,Not walkable
+map_legend_trap_empty,"Trap set, empty"
+map_legend_trap_caught,Trap with catch inside
+map_legend_trap_broken,Broken trap
+map_legend_water_band,No-thirst band: no water lost here
+map_legend_water_access,Bank: drink and fill the waterskin
+map_legend_water_shelter,Jar shelter with water: drink here
+map_legend_water_shelter_empty,"Shelter empty, unfinished or out of service"
 map_layer_territory,Territory
 map_layer_known_zone,Known area
 map_layer_resources,Resources
@@ -2406,14 +2414,42 @@ notification_building_burned_down,Burned to the ground: {building}
 market_dialog_title,Market
 market_dialog_caravan,Merchants: {merchants}   Slaves: {slaves}
 market_dialog_days_left,They leave in {days} days
-market_dialog_no_goods,Goods are coming soon.
+market_merchant_empty,The merchant has no goods to offer.
+market_want_tooltip,Quantity asked from the merchants
 market_column_merchant,Merchant
 market_column_village,Village
 market_trade,Trade
-market_check_later,Check later
+market_check_later,Decide later
 market_let_them_go,Let them go
 market_offer_tooltip,Quantity offered to the merchants
 market_value_offered,Value offered: {value}
 market_value_asked,Value asked: {value}
 market_trade_unbalanced_tooltip,The offer does not yet balance the chosen goods
 market_village_empty,No resources in storage
+market_free_space,Free space: {space}
+market_trade_no_space_tooltip,The merchants have no room for everything
+task_trade_job_name,Trade with the merchants
+task_trade_job_tooltip,"Go to the merchants at the feast ground to close the deal made at the market. If nobody arrives in time, the deal falls through."
+task_trade_negotiate_name,Trade with the merchants
+task_trade_step_walk,Goes to the merchants
+task_trade_step_negotiate,Trades with the merchants
+task_trade_deliver_name,Bring to the merchants
+task_trade_deliver_job_name,Bring to the merchants
+task_trade_deliver_job_tooltip,"Take a load of the goods promised to the merchants from storage and bring it to the feast ground."
+task_trade_step_deliver,Puts the load down before the merchants
+task_assignment_kind_trade,Merchants
+market_deal_waiting,"Deal made: someone from the village must arrive within {hours} hours."
+market_deal_waiting_days,"Deal made: someone from the village must arrive within {days} days."
+market_deal_negotiating,Deal made: trading with the merchants.
+market_deal_goods_down,"Deal made: the merchants' goods are on the ground, {done} of {total} delivered."
+market_deal_open_tooltip,There is already a deal with this caravan
+notification_merchants_arrived,"A merchant caravan has arrived at the feast ground. They stay {days} days."
+market_close,Close
+market_thoughts_row,Suggestions: {idea}
+market_price_merchant_tooltip,Price per unit: the merchant sells at +{percent}% of the value
+market_price_fixed_tooltip,Price per unit: fixed
+market_price_village_tooltip,Price per unit: the merchant buys at −{percent}% of the value
+market_price_wanted_tooltip,The merchants are looking for this: ×{factor}
+market_price_unwanted_tooltip,The merchants don't want this: ×{factor}
+market_price_factor,{whole}.{tenths}
+task_trade_step_take_animal,Takes the animal to bring to the merchants

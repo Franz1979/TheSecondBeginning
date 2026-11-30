@@ -5,6 +5,7 @@
 [resource]
 script = ExtResource("1_smoked_hide_bag")
 secondary_resource_name = "smoked_hide_bag"
+trade_base_value = 250.0
 calories_per_unit = 0.0
 category = 4
 panel_group = "transport"

@@ -34,6 +34,12 @@ const SLAUGHTER_TASK_DEFINITION_PATH := "res://gameplay/scripts/tasks/definition
 const UNLOAD_RESOURCE_TASK_DEFINITION_PATH := "res://gameplay/scripts/tasks/definitions/unload_resource.tres"
 # Cura somministrata (2026-10-25, HealJobProvider): Walk all'edificio -> Remedy TAKE -> Walk al malato -> Remedy GIVE.
 const HEAL_TASK_DEFINITION_PATH := "res://gameplay/scripts/tasks/definitions/heal.tres"
+# Tratta coi mercanti (2026-11-29, MerchantTradeJobProvider): Walk ai mercanti -> MerchantNegotiateAction.
+const TRADE_NEGOTIATE_TASK_DEFINITION_PATH := "res://gameplay/scripts/tasks/definitions/trade_negotiate.tres"
+# Porta ai mercanti (2026-11-29, passo B): Walk al magazzino -> Retrieve -> Walk ai mercanti -> MerchantDeliverAction.
+const TRADE_DELIVER_TASK_DEFINITION_PATH := "res://gameplay/scripts/tasks/definitions/trade_deliver.tres"
+# Animale venduto ai mercanti (2026-11-29, passo 2a): stesso nome di task del carico, presa dall'edificio invece del magazzino.
+const TRADE_DELIVER_ANIMAL_TASK_DEFINITION_PATH := "res://gameplay/scripts/tasks/definitions/trade_deliver_animal.tres"
 
 # Id dell'edificio della consegna dei Prodotti finiti nel context della task (salvato con lei).
 const CONTEXT_OUTPUT_JOB_BUILDING_ID := "output_job_building_id"

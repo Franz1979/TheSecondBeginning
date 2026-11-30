@@ -9,6 +9,7 @@
 [resource]
 script = ExtResource("1_grain_mortar")
 secondary_resource_name = "grain_mortar"
+trade_base_value = 100.0
 calories_per_unit = 0.0
 category = 4
 panel_group = "work"

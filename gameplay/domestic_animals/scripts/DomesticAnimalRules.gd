@@ -101,6 +101,11 @@ extends Resource
 @export var butcher_sinew_units: int = 0
 @export var butcher_bone_units: int = 0
 
+# Valore di scambio col mercante di un MASCHIO ADULTO (2026-11-29, richiesta utente: prezzi a mano; si scambiano solo
+# maschi e femmine adulti, la femmina varrà di più con una regola a parte). -1 = non si scambia. Letto da
+# MerchantVisitService (animali del mercante, prezzi rifatti a mano il 2026-11-29: lupo e cervo -1, non si propongono).
+@export var trade_base_value: float = -1.0
+
 @export_group("Transport")
 # Peso da vivo nello zaino (2026-11-16, richiesta utente: non la resa del macello): spazio di un animale portato in braccio,
 # piccolo e adulto (i vecchi come gli adulti). Vale per il trasferimento in conigliera/pollaio e per le catture vive dei cesti;

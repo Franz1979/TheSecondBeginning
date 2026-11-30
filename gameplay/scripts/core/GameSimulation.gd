@@ -436,7 +436,7 @@ static func tick_second(ctx: GameContext, now: float, effects: GameEffects) -> v
 	# Incendi negli edifici (2026-11-28): accensione dell'incendio estratto, crescita, danno e crollo.
 	BuildingFireService.tick(ctx, now, effects)
 	# Mercanti allo Spiazzo delle feste (2026-11-29): momento di partenza, poi ripartono.
-	MerchantVisitService.tick(ctx.game_data, ctx.world, now)
+	MerchantVisitService.tick(ctx.game_data, ctx.world, now, effects)
 	# Chi aspetta un attrezzo per produrre (2026-10-23): riprova a prenderlo in deposito.
 	for created in ToolFetchService.retry_waiting_fetches(ctx):
 		effects.wire_storage_task(created["task"], created["member"])

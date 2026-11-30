@@ -53,6 +53,14 @@ func _rebuild(snapshot: PlacementGhostSnapshot3D) -> void:
 	var base_global := Vector2(snapshot.coords.x * World.WIDTH, snapshot.coords.y * World.HEIGHT)
 	var color: Color = VALID_COLOR if snapshot.buildable else BuildingGhost.INVALID_COLOR
 	var areas := WorkAreasSnapshot3D.new()
+	# Alone azzurro della fascia della sete (2026-11-29, come BuildingGhost._draw_water_band): velo solo attorno
+	# all'ingombro (sopra il verde/rosso nascondeva la freccia), bordo esterno a parte.
+	if WaterJarService.gives_water_band(snapshot.type_name):
+		var footprint := Rect2i(Vector2i(snapshot.rect.position.round()), Vector2i(snapshot.rect.size.round()))
+		var band := WaterJarService.water_band_rect(footprint)
+		for piece in BuildingGhost.band_ring(Rect2(band), Rect2(footprint)):
+			areas.add(Rect2i(piece), BuildingGhost.WATER_BAND_BORDER, 0.0, BuildingGhost.WATER_BAND_FILL.a, "")
+		areas.add(band, BuildingGhost.WATER_BAND_BORDER, BORDER_WIDTH_PX, 0.0, "")
 	areas.add(Rect2i(snapshot.rect), color, BORDER_WIDTH_PX, FILL_ALPHA, "")
 	_ground = WorkAreas3D.build(areas, base_global)
 	if _ground != null:

@@ -28,3 +28,7 @@ extends Resource
 # Priorità a pool pieno: un suono ruba la voce di priorità più bassa (fino a uguale alla propria), altrimenti
 # viene scartato. Più alto = più importante.
 @export var priority: int = 0
+# Durata massima (2026-11-29, richiesta utente — voci dei mercanti, file lunghi 12 s): dopo max_seconds il suono è
+# finito, sfumando negli ultimi fade_out_seconds. 0 = suona tutto il file.
+@export var max_seconds: float = 0.0
+@export var fade_out_seconds: float = 0.0

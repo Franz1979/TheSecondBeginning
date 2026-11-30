@@ -5,6 +5,7 @@
 [resource]
 script = ExtResource("1_fur_cap")
 secondary_resource_name = "fur_cap"
+trade_base_value = 120.0
 calories_per_unit = 0.0
 category = 5
 generation_source = 2

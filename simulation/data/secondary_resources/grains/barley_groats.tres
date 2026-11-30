@@ -10,6 +10,7 @@
 [resource]
 script = ExtResource("1_barley_groats")
 secondary_resource_name = "barley_groats"
+trade_base_value = 3.0
 calories_per_unit = 0.0
 category = 6
 required_idea_id = "agriculture"

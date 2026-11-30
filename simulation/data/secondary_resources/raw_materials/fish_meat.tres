@@ -5,6 +5,7 @@
 [resource]
 script = ExtResource("1_fish")
 secondary_resource_name = "fish_meat"
+trade_base_value = 8.0
 calories_per_unit = 0.0
 consuming_depletes_primary = false
 category = 1

@@ -23,6 +23,14 @@ const TOP_MARGIN := 24.0
 # prefisso è un dettaglio di STILE (come lo sfondo), non di contenuto, quindi resta di competenza
 # di questa classe, non del chiamante.
 const ALERT_ICON_PREFIX := "⚠️ "
+# Stile "arrivi" (2026-11-29, richiesta utente — i mercanti; la famiglia ha già la sua finestra di decisione): né evento
+# normale né allarme, qualcuno arriva al villaggio. Sfondo marrone caldo, bordo dorato, testo crema, impronte davanti, a schermo più a lungo degli altri.
+const VISIT_ICON_PREFIX := "👣 "
+const VISIT_DISPLAY_SECONDS := 6.0
+const VISIT_TYPES: Array[NotificationTypes.NotificationPopupType] = [
+	NotificationTypes.NotificationPopupType.MERCHANTS_ARRIVED,
+]
+const VISIT_TEXT_COLOR := Color(1.0, 0.93, 0.78)
 
 # Emesso quando si entra/esce da una voce requires_ack in attesa di OK (una sola volta per sequenza
 # di voci consecutive con OK) — GameScene lo usa per fermare il tempo come per i dialoghi bloccanti.
@@ -42,6 +50,7 @@ var _queue: Array[Dictionary] = []
 # solo "questo tipo usa questo stile".
 var _style_default: StyleBoxFlat
 var _style_alert: StyleBoxFlat
+var _style_visit: StyleBoxFlat
 
 
 func _ready() -> void:
@@ -72,6 +81,16 @@ func _ready() -> void:
 	_style_alert.content_margin_right = 16.0
 	_style_alert.content_margin_top = 8.0
 	_style_alert.content_margin_bottom = 8.0
+
+	_style_visit = StyleBoxFlat.new()
+	_style_visit.bg_color = Color(0.36, 0.2, 0.08, 0.94)
+	_style_visit.border_color = Color(0.92, 0.72, 0.25, 1.0)
+	_style_visit.set_border_width_all(3)
+	_style_visit.set_corner_radius_all(6)
+	_style_visit.content_margin_left = 20.0
+	_style_visit.content_margin_right = 20.0
+	_style_visit.content_margin_top = 10.0
+	_style_visit.content_margin_bottom = 10.0
 
 	add_theme_stylebox_override("panel", _style_default)
 
@@ -138,9 +157,16 @@ func _show_next() -> void:
 		NotificationTypes.NotificationPopupType.THOUGHT_BUILDING_FAR_FROM_WATER,
 		NotificationTypes.NotificationPopupType.BUILDING_FIRE,
 	].has(entry["type"])
-	add_theme_stylebox_override("panel", _style_alert if is_alert else _style_default)
-	_label.add_theme_color_override("font_color", Color(0.15, 0.1, 0.0) if is_alert else Color.WHITE)
-	_label.text = (ALERT_ICON_PREFIX + String(entry["text"])) if is_alert else entry["text"]
+	var is_visit: bool = VISIT_TYPES.has(entry["type"])
+	if is_visit:
+		add_theme_stylebox_override("panel", _style_visit)
+		_label.add_theme_color_override("font_color", VISIT_TEXT_COLOR)
+		_label.text = VISIT_ICON_PREFIX + String(entry["text"])
+	else:
+		add_theme_stylebox_override("panel", _style_alert if is_alert else _style_default)
+		_label.add_theme_color_override("font_color", Color(0.15, 0.1, 0.0) if is_alert else Color.WHITE)
+		_label.text = (ALERT_ICON_PREFIX + String(entry["text"])) if is_alert else entry["text"]
+	_timer.wait_time = VISIT_DISPLAY_SECONDS if is_visit else DISPLAY_SECONDS
 	var requires_ack: bool = entry.get("requires_ack", false)
 	_ok_button.visible = requires_ack
 	_set_waiting_ack(requires_ack)

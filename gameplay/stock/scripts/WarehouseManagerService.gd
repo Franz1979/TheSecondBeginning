@@ -218,7 +218,8 @@ static func request_stock(ctx: GameContext, now: float, effects: GameEffects) ->
 		# ordine in corso i mucchi della risorsa contano come coperti, altrimenti in quell'attesa nascerebbe un ordine doppio.
 		if any_taken and source_kind != StockRequestService.SOURCE_GATHER:
 			for pile in game_data.ground_piles:
-				total_coverage += pile.get_quantity(String(resource_name))
+				if not GroundPileService.is_locked(pile):
+					total_coverage += pile.get_quantity(String(resource_name))
 		# Di troppo: i non presi, dal più nuovo, finché senza di loro il livello resta coperto.
 		for index in range(orders.size() - 1, -1, -1):
 			var order: Dictionary = orders[index]
@@ -571,6 +572,8 @@ static func meat_in_workstations(world: World, resource_name: String = HuntZoneS
 static func _hunt_arriving(game_data: GameData) -> Dictionary:
 	var arriving: Dictionary = {}
 	for pile in game_data.ground_piles:
+		if GroundPileService.is_locked(pile):
+			continue
 		for resource_name in pile.resources.keys():
 			arriving[resource_name] = int(arriving.get(resource_name, 0)) + pile.get_quantity(String(resource_name))
 		for carcass in pile.carcasses:

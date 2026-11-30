@@ -87,4 +87,7 @@ enum NotificationPopupType {
 	# Esito di un incendio spento (2026-11-28, passo 2b): Integrità e merci perse. Stile di default. Aggiunto IN CODA.
 	# (Il crollo per incendio usa BUILDING_COLLAPSED con il testo notification_building_burned_down.)
 	BUILDING_FIRE_OUTCOME,
+	# Carovana dei mercanti ferma allo Spiazzo delle feste (2026-11-29, MerchantVisitService.tick). Stile "arrivi"
+	# (NotificationPopup.VISIT_TYPES, 2026-11-29 richiesta utente: più vistoso di quello normale).
+	MERCHANTS_ARRIVED,
 }

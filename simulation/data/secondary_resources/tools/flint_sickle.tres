@@ -7,6 +7,7 @@
 [resource]
 script = ExtResource("1_flint_sickle")
 secondary_resource_name = "flint_sickle"
+trade_base_value = 65.0
 calories_per_unit = 0.0
 category = 4
 panel_group = "work"

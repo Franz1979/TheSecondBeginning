@@ -95,28 +95,20 @@ func _process(delta: float) -> void:
 func _draw() -> void:
 	if party == null:
 		return
-	var angle := party.facing_direction.angle()
 	var phase := sin(walk_phase)
 	for i in range(party.members.size()):
 		var member: Dictionary = party.members[i]
 		var member_scale: float = _member_scales[i] if i < _member_scales.size() else HumanIndividualView.BASE_DRAW_SCALE
+		var angle := VisitorService.get_member_facing(party, i).angle()
 		draw_set_transform(VisitorService.get_member_position(party, i) * CELL_SIZE, angle, Vector2.ONE * member_scale)
 		_draw_member(member, phase, i)
 	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 
 
-# Fagotto in spalla degli schiavi (2026-11-29): ovale dietro le spalle (−X locale), coi colori del fagotto del travois.
-const PACK_CENTER_BACK: float = 0.75
-const PACK_RADIUS_FORWARD: float = 0.6
-const PACK_RADIUS_SIDE: float = 0.85
-const PACK_OUTLINE: float = 0.15
-
-
 # Stesse forme di HumanIndividualView._draw (gambe, busto, capelli lunghi per le donne, spalle, testa, viso,
-# naso), senza gravidanza né selezione. Mercanti col travois carico sotto a tutto, schiavi col fagotto sopra il busto.
+# naso), senza gravidanza né selezione. Mercanti e schiavi col travois carico sotto a tutto.
 func _draw_member(member: Dictionary, phase: float, index: int) -> void:
-	var role: int = member.get("role", VisitorTypes.MemberRole.ADULT)
-	if role == VisitorTypes.MemberRole.MERCHANT:
+	if has_travois(member):
 		HumanIndividualView.draw_towed_travois_on(self)
 	var skin := HumanIndividualView.SKIN_COLOR
 	var hair_color: Color = HumanIndividualView.HAIR_COLOR_BY_TRAIT.get(
@@ -140,9 +132,6 @@ func _draw_member(member: Dictionary, phase: float, index: int) -> void:
 	var arm_amp_b := HumanIndividualView.ARM_SWING_BACKWARD_AMPLITUDE
 	draw_circle(Vector2(_swing(-phase, arm_amp_f, arm_amp_b), -HumanIndividualView.SHOULDER_SIDE_OFFSET), HumanIndividualView.SHOULDER_RADIUS, clothing_color)
 	draw_circle(Vector2(_swing(phase, arm_amp_f, arm_amp_b), HumanIndividualView.SHOULDER_SIDE_OFFSET), HumanIndividualView.SHOULDER_RADIUS, clothing_color)
-	if role == VisitorTypes.MemberRole.SLAVE:
-		_draw_ellipse(Vector2(-PACK_CENTER_BACK, 0.0), PACK_RADIUS_FORWARD + PACK_OUTLINE, PACK_RADIUS_SIDE + PACK_OUTLINE, TravoisIcon.BUNDLE_DARK_COLOR)
-		_draw_ellipse(Vector2(-PACK_CENTER_BACK, 0.0), PACK_RADIUS_FORWARD, PACK_RADIUS_SIDE, TravoisIcon.BUNDLE_COLOR)
 	draw_circle(Vector2.ZERO, HumanIndividualView.HEAD_RADIUS, hair_color)
 	# Copricapo (2026-10-11): stessa calotta di HumanIndividualView._draw_head_cap.
 	if index < _member_cap_colors.size() and _member_cap_colors[index].a > 0.0:
@@ -154,6 +143,12 @@ func _draw_member(member: Dictionary, phase: float, index: int) -> void:
 	_draw_ellipse(Vector2(HumanIndividualView.HEAD_RADIUS * 0.55, 0.0), HumanIndividualView.HEAD_RADIUS * 0.4,
 		HumanIndividualView.HEAD_RADIUS * 0.55, skin)
 	draw_circle(Vector2(HumanIndividualView.NOSE_OFFSET_FORWARD, 0.0), HumanIndividualView.NOSE_RADIUS, skin)
+
+
+# Membro col travois carico (mercanti e schiavi della carovana, 2026-11-29): letto anche dal 3D (GameStateReader).
+static func has_travois(member: Dictionary) -> bool:
+	var role: int = member.get("role", VisitorTypes.MemberRole.ADULT)
+	return role == VisitorTypes.MemberRole.MERCHANT or role == VisitorTypes.MemberRole.SLAVE
 
 
 static func _swing(signed_phase: float, forward_amplitude: float, backward_amplitude: float) -> float:

@@ -5,6 +5,7 @@
 [resource]
 script = ExtResource("1_smoked_meat")
 secondary_resource_name = "smoked_meat"
+trade_base_value = 30.0
 calories_per_unit = 100.0
 generation_source = 2
 day_durability = 360

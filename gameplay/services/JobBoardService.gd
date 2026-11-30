@@ -57,9 +57,9 @@ const STATE_LOCKED := "locked"
 # "rite" (2026-10-14): riti ordinati dal pannello edificio ("rite:<id edificio>", Building.requested_rite_id).
 # "heal" (2026-10-25): cura dei malati allettati ("heal:<id malato>", HealJobProvider.collect).
 # "trap" (2026-11-07): trappole da piazzare nelle zone ("trap:<id zona>:<trappola>", TrapJobProvider.collect).
-const DEFAULT_STATE_BY_KIND := {"butcher": STATE_LISTED, "build": STATE_LISTED, "upgrade": STATE_LISTED, "demolish": STATE_LISTED, "body": STATE_LISTED, "pile": STATE_LISTED, "output": STATE_LISTED, "produce": STATE_LISTED, "cut": STATE_LISTED, "quarry": STATE_LISTED, "mow": STATE_LISTED, "gather": STATE_LISTED, "hunt": STATE_LISTED, "fish": STATE_LISTED, "repair": STATE_LISTED, "inventory": STATE_LISTED, "rite": STATE_LISTED, "site_cut": STATE_LISTED, "clear_cut": STATE_LISTED, "clear_quarry": STATE_LISTED, "heal": STATE_LISTED, "trap": STATE_LISTED, "cultivate": STATE_LISTED, "husbandry": STATE_LISTED}
+const DEFAULT_STATE_BY_KIND := {"butcher": STATE_LISTED, "build": STATE_LISTED, "upgrade": STATE_LISTED, "demolish": STATE_LISTED, "body": STATE_LISTED, "pile": STATE_LISTED, "output": STATE_LISTED, "produce": STATE_LISTED, "cut": STATE_LISTED, "quarry": STATE_LISTED, "mow": STATE_LISTED, "gather": STATE_LISTED, "hunt": STATE_LISTED, "fish": STATE_LISTED, "repair": STATE_LISTED, "inventory": STATE_LISTED, "rite": STATE_LISTED, "site_cut": STATE_LISTED, "clear_cut": STATE_LISTED, "clear_quarry": STATE_LISTED, "heal": STATE_LISTED, "trap": STATE_LISTED, "cultivate": STATE_LISTED, "husbandry": STATE_LISTED, "trade": STATE_LISTED}
 # Tipo di lavoro -> chiave di SkillEffectService (skill_action_effects.tres) della sua skill (modo "Più adatto").
-const SKILL_KEY_BY_KIND := {"butcher": "butcher", "build": "build", "upgrade": "build", "demolish": "build", "body": RiteAction.SKILL_EFFECT_KEY, "pile": "pickup", "output": "pickup", "produce": "produce", "cut": "cut", "quarry": "quarry", "mow": "reap", "gather": "pickup", "hunt": HuntService.SKILL_EFFECT_KEY, "fish": "fish", "repair": "build", "inventory": InventoryAction.SKILL_EFFECT_KEY, "rite": RiteAction.SKILL_EFFECT_KEY, "site_cut": "cut", "clear_cut": "cut", "clear_quarry": "quarry", "heal": RemedyAction.SKILL_EFFECT_KEY, "trap": TrapService.SKILL_EFFECT_KEY, "transport": "walk_loaded", "cultivate": CultivationService.SKILL_EFFECT_KEY, "husbandry": DomesticTransferService.SKILL_EFFECT_KEY}
+const SKILL_KEY_BY_KIND := {"butcher": "butcher", "build": "build", "upgrade": "build", "demolish": "build", "body": RiteAction.SKILL_EFFECT_KEY, "pile": "pickup", "output": "pickup", "produce": "produce", "cut": "cut", "quarry": "quarry", "mow": "reap", "gather": "pickup", "hunt": HuntService.SKILL_EFFECT_KEY, "fish": "fish", "repair": "build", "inventory": InventoryAction.SKILL_EFFECT_KEY, "rite": RiteAction.SKILL_EFFECT_KEY, "site_cut": "cut", "clear_cut": "cut", "clear_quarry": "quarry", "heal": RemedyAction.SKILL_EFFECT_KEY, "trap": TrapService.SKILL_EFFECT_KEY, "transport": "walk_loaded", "cultivate": CultivationService.SKILL_EFFECT_KEY, "husbandry": DomesticTransferService.SKILL_EFFECT_KEY, "trade": "walk_loaded"}
 # Categorie della priorità (2026-11-07, richiesta utente): i Prodotti finiti da consegnare ("output") come i Trasporti. Il tipo del lavoro resta il suo (stato, chiave, fornitore); qui solo
 # "Più adatto" (skill) e "Personalizzata" (ordine dei tipi). Gli ordini "transport" del cassetto (magazzino, Riempi giare,
 # Trasporta del giocatore) hanno già il tipo "transport" (DrawerOrderJobProvider._transport_job), con la skill Trasportatore.
@@ -75,7 +75,7 @@ const PRIORITY_KIND_BY_KIND := {"output": "transport", "site_cut": "cut", "clear
 # delle trappole con un animale vivo in un cesto, che dopo pochi giorni muore). Vedi is_priority_first.
 const PRIORITY_FIRST_KINDS: Array[String] = ["site_cut"]
 # Tipo di lavoro -> icona di comando (IconRegistry) che lampeggia sull'edificio durante l'attesa per l'assegnazione a mano.
-const ICON_KEY_BY_KIND := {"butcher": "butcher", "build": "build", "upgrade": "build", "demolish": "demolish", "body": "bury", "pile": "pickup", "output": "transport", "produce": "produce", "cut": "cut", "quarry": "quarry", "mow": "mow", "gather": "pickup", "hunt": "hunt", "fish": "fish", "repair": "build", "inventory": "transport", "rite": "rite", "site_cut": "cut", "clear_cut": "cut", "clear_quarry": "quarry", "heal": "heal", "trap": "trap", "transport": "transport", "cultivate": "sow", "husbandry": "transport"}
+const ICON_KEY_BY_KIND := {"butcher": "butcher", "build": "build", "upgrade": "build", "demolish": "demolish", "body": "bury", "pile": "pickup", "output": "transport", "produce": "produce", "cut": "cut", "quarry": "quarry", "mow": "mow", "gather": "pickup", "hunt": "hunt", "fish": "fish", "repair": "build", "inventory": "transport", "rite": "rite", "site_cut": "cut", "clear_cut": "cut", "clear_quarry": "quarry", "heal": "heal", "trap": "trap", "transport": "transport", "cultivate": "sow", "husbandry": "transport", "trade": "transport"}
 
 # Modi di priorità (valori salvati in GameData.job_board_priority_mode, mai cambiarli).
 const PRIORITY_BEST_FIT := "best_fit"
@@ -125,6 +125,7 @@ const KIND_NAME_KEYS := {
 	"trap": "task_assignment_kind_trap",
 	"cultivate": "task_assignment_kind_cultivate",
 	"husbandry": "task_assignment_kind_husbandry",
+	"trade": "task_assignment_kind_trade",
 }
 # Tipi che compaiono nell'ordine delle priorità solo con la loro skill (2026-11-16, richiesta utente): stessa idea di
 # HumanIndividual.SKILL_REQUIRED_IDEAS (Coltivazione con Addomesticazione delle piante, Allevamento con Addomesticazione
@@ -151,7 +152,11 @@ static var job_taker: Callable = Callable()
 # scelta della presa al cerchio. Niente lavoro uguale: tutto come prima.
 const SAME_KIND_CHAIN_ENABLED: bool = true
 # Tipi mai concatenati (2026-11-30, richiesta utente): l'inventario si prende sempre al cerchio.
-const CHAIN_EXCLUDED_KINDS: Array[String] = ["inventory"]
+const CHAIN_EXCLUDED_KINDS: Array[String] = ["inventory", "trade"]
+# Tipi che passano sempre davanti a tutti, in ogni modo di priorità, e non hanno una riga nell'ordine "Personalizzata"
+# (2026-11-29, richiesta utente): "Tratta coi mercanti" ha una scadenza (la partenza dei mercanti) ed è
+# breve. Tra più lavori così, il più vecchio.
+const ALWAYS_FIRST_KINDS: Array[String] = ["trade"]
 
 
 # Attesa per l'assegnazione a mano in uso: l'impostazione del giocatore (UserOptions), nei limiti; mai scelta = il valore
@@ -280,7 +285,7 @@ static func get_kind_order(game_data: GameData) -> Array[String]:
 			order.append(kind)
 	for kind in DEFAULT_STATE_BY_KIND.keys():
 		var shown := priority_kind(String(kind))
-		if not order.has(shown):
+		if not order.has(shown) and not ALWAYS_FIRST_KINDS.has(shown):
 			order.append(shown)
 	return order
 
@@ -360,6 +365,10 @@ static func _newest(game_data: GameData, jobs: Array) -> Dictionary:
 static func pick_job(game_data: GameData, individual: HumanIndividual, jobs: Array) -> Dictionary:
 	if jobs.is_empty():
 		return {}
+	var always_first: Array = jobs.filter(func(job: Dictionary) -> bool: return ALWAYS_FIRST_KINDS.has(String(job["kind"])))
+	if not always_first.is_empty():
+		var urgent := _oldest(game_data, always_first)
+		return {"job": urgent, "reason": "%s, sempre per primo" % get_kind_name(String(urgent["kind"]))}
 	var mode := get_priority_mode(game_data)
 	var mode_name := get_priority_name(mode)
 	match mode:
@@ -411,6 +420,13 @@ static func sort_for_display(game_data: GameData, jobs: Array) -> void:
 		)
 	else:
 		jobs.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return _is_older(game_data, a, b))
+	# Sempre per primi (ALWAYS_FIRST_KINDS) in cima, qualunque modo, mantenendo l'ordine trovato.
+	var always_first: Array = jobs.filter(func(job: Dictionary) -> bool: return ALWAYS_FIRST_KINDS.has(String(job["kind"])))
+	if not always_first.is_empty():
+		var rest: Array = jobs.filter(func(job: Dictionary) -> bool: return not ALWAYS_FIRST_KINDS.has(String(job["kind"])))
+		jobs.clear()
+		jobs.append_array(always_first)
+		jobs.append_array(rest)
 
 
 # --- Punto di assegnazione e "Cerca lavoro" (2026-10-09, coordinatore passo 1) ---

@@ -5,6 +5,7 @@
 [resource]
 script = ExtResource("1_dried_meat")
 secondary_resource_name = "dried_meat"
+trade_base_value = 25.0
 calories_per_unit = 100.0
 generation_source = 2
 day_durability = 180

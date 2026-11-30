@@ -30,6 +30,7 @@ butcher_meat_units = 28
 butcher_hide_units = 8
 butcher_sinew_units = 6
 butcher_bone_units = 10
+trade_base_value = 1500.0
 bedding_per_day = 1.6
 newborn_death_without_bedding = 0.7
 manure_per_day = 0.8

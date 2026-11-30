@@ -5,6 +5,7 @@
 [resource]
 script = ExtResource("1_hide")
 secondary_resource_name = "hide"
+trade_base_value = 20.0
 calories_per_unit = 0.0
 consuming_depletes_primary = false
 category = 1

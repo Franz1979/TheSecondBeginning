@@ -5,6 +5,7 @@
 [resource]
 script = ExtResource("1_medicinal_herbs")
 secondary_resource_name = "medicinal_herbs"
+trade_base_value = 5.0
 calories_per_unit = 0.0
 seasonal_availability_multiplier = Array[float]([0.0, 1.0, 1.0, 0.5])
 category = 1

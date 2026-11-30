@@ -24,8 +24,9 @@ const ARRIVAL_RADIUS: float = 3.0
 const FORMATION_SIDE_SPACING: float = 0.5
 const FORMATION_ROW_SPACING: float = 0.55
 const FORMATION_ROW_SIZE: int = 2
-# Carovana dei mercanti (2026-11-29, _caravan_offset): i mercanti in testa affiancati più larghi (i travois), gli schiavi
-# dietro a file di FORMATION_ROW_SIZE, la prima a CARAVAN_TRAVOIS_GAP dai mercanti (lo spazio dei travois).
+# Carovana dei mercanti (2026-11-29, _caravan_offset): tutti col travois. I mercanti in testa affiancati, gli schiavi dietro
+# a file di FORMATION_ROW_SIZE, larghe come quella dei mercanti; ogni fila a CARAVAN_TRAVOIS_GAP dalla precedente (lo
+# spazio di un travois).
 const CARAVAN_SIDE_SPACING: float = 0.8
 const CARAVAN_TRAVOIS_GAP: float = 0.9
 # Sosta dei mercanti (2026-11-29, prova dell'utente: con ARRIVAL_RADIUS dall'angolo restavano fuori dallo spiazzo): la meta
@@ -248,8 +249,8 @@ static func _caravan_offset(members: Array[Dictionary], index: int) -> Vector2:
 	var row: int = slave_index / FORMATION_ROW_SIZE
 	var col: int = slave_index % FORMATION_ROW_SIZE
 	var row_count: int = mini(FORMATION_ROW_SIZE, slave_count - row * FORMATION_ROW_SIZE)
-	var side := (float(col) - float(row_count - 1) / 2.0) * FORMATION_SIDE_SPACING
-	return Vector2(-CARAVAN_TRAVOIS_GAP - float(row) * FORMATION_ROW_SPACING, side)
+	var side := (float(col) - float(row_count - 1) / 2.0) * CARAVAN_SIDE_SPACING
+	return Vector2(-CARAVAN_TRAVOIS_GAP * float(row + 1), side)
 
 
 # Famiglia: padre (indice 0), madre (indice 1), poi i figli nell'ordine di `children`, ciascuno
@@ -315,10 +316,207 @@ static func _formation_offset(index: int, count: int) -> Vector2:
 	return Vector2(forward, side)
 
 
-# Posizione del membro `index`: posizione del gruppo più il suo offset ruotato secondo la direzione di marcia.
+# Accampamento dei mercanti (2026-11-29, richiesta utente): fermi allo Spiazzo (STAYING) gli schiavi lasciano la fila e
+# vanno a piedi in cerchio attorno al centro dello spiazzo (party.target_point), a CAMP_CIRCLE_RADIUS, rivolti verso il
+# centro col travois verso l'esterno; i mercanti si affiancano dentro lo spiazzo. Ripartendo si rimettono in fila.
+const CAMP_CIRCLE_RADIUS: float = 1.7
+
+
+# Posizione del membro `index`: posizione del gruppo più il suo offset ruotato secondo la direzione di marcia (in cerchio
+# per gli schiavi dell'accampamento, vedi CAMP_CIRCLE_RADIUS).
 static func get_member_position(party: VisitorParty, index: int) -> Vector2:
+	if party.party_type == VisitorTypes.PartyType.MERCHANTS:
+		_ensure_member_positions(party)
+		return party.members[index]["pos"]
 	var offset: Vector2 = party.members[index].get("offset", Vector2.ZERO)
 	return party.position + offset.rotated(party.facing_direction.angle())
+
+
+# Direzione in cui guarda il membro `index`: quella di marcia (della carovana, quella del suo passo).
+static func get_member_facing(party: VisitorParty, index: int) -> Vector2:
+	if party.party_type == VisitorTypes.PartyType.MERCHANTS:
+		_ensure_member_positions(party)
+		return party.members[index]["face"]
+	return party.facing_direction
+
+
+# Posto del membro `index` nell'accampamento (2026-11-29): gli schiavi in cerchio attorno al centro dello spiazzo, i
+# mercanti affiancati alla testa (il loro "offset" di carovana). Direzione: verso il centro per gli schiavi, quella
+# d'arrivo per i mercanti.
+static func get_member_camp_point(party: VisitorParty, index: int) -> Vector2:
+	var camp_slot := _camp_slot(party, index)
+	if camp_slot >= 0:
+		return party.target_point - _camp_direction(party, camp_slot) * CAMP_CIRCLE_RADIUS
+	var offset: Vector2 = party.members[index].get("offset", Vector2.ZERO)
+	return party.position + Vector2(0.0, offset.y).rotated(party.facing_direction.angle())
+
+
+static func _camp_facing(party: VisitorParty, index: int) -> Vector2:
+	var camp_slot := _camp_slot(party, index)
+	return _camp_direction(party, camp_slot) if camp_slot >= 0 else party.facing_direction
+
+
+# --- Carovana in fila indiana (2026-11-29, richiesta utente) ---
+# In marcia ognuno segue la scia della testa (party.trail) a CARAVAN_TRAVOIS_GAP dal precedente, così la fila piega
+# lungo il percorso. Allo Spiazzo ognuno raggiunge il suo posto (get_member_camp_point) camminando a MOVE_SPEED attorno
+# al centro (_step_around: niente passaggi sul fuoco). Ripartendo ognuno torna al suo posto in fila dietro alla testa e
+# solo a fila ricomposta (party.queue_formed) la carovana si incammina. Posizioni salvate ("pos"/"face" dei membri).
+const TRAIL_SAMPLE_DISTANCE: float = 0.1
+const MEMBER_REACH_DISTANCE: float = 0.03
+
+
+# Primo uso o salvataggio senza posizioni: in fila (in marcia) o già al posto (accampati).
+static func _ensure_member_positions(party: VisitorParty) -> void:
+	if party.members.is_empty() or party.members[0].has("pos"):
+		return
+	for i in range(party.members.size()):
+		var spot: Array = _line_spot(party, i)
+		if party.phase == VisitorTypes.Phase.STAYING:
+			party.members[i]["pos"] = get_member_camp_point(party, i)
+			party.members[i]["face"] = _camp_facing(party, i)
+		else:
+			party.members[i]["pos"] = spot[0]
+			party.members[i]["face"] = spot[1]
+
+
+# Posto in fila del membro `index`: [posizione, direzione], a index × CARAVAN_TRAVOIS_GAP dietro alla testa lungo la
+# scia; oltre la scia si prosegue dritti all'indietro (all'ingresso: fuori dal bordo, entrano man mano).
+static func _line_spot(party: VisitorParty, index: int) -> Array:
+	var distance := float(index) * CARAVAN_TRAVOIS_GAP
+	var point := party.position
+	var direction := party.facing_direction.normalized() if party.facing_direction.length() > 0.0 else Vector2.RIGHT
+	for k in range(party.trail.size() - 1, -1, -1):
+		var previous: Vector2 = party.trail[k]
+		var segment := point - previous
+		var length := segment.length()
+		if length <= 0.000001:
+			continue
+		direction = segment / length
+		if length >= distance:
+			return [point - direction * distance, direction]
+		distance -= length
+		point = previous
+	return [point - direction * distance, direction]
+
+
+static func _record_trail(party: VisitorParty) -> void:
+	if party.trail.is_empty() or party.trail[party.trail.size() - 1].distance_to(party.position) >= TRAIL_SAMPLE_DISTANCE:
+		party.trail.append(party.position)
+	# Basta la scia che serve all'ultimo della fila (più un margine).
+	var needed := float(party.members.size()) * CARAVAN_TRAVOIS_GAP + 1.0
+	var max_points := ceili(needed / TRAIL_SAMPLE_DISTANCE) + 2
+	while party.trail.size() > max_points:
+		party.trail.remove_at(0)
+
+
+static func _follow_trail(party: VisitorParty) -> void:
+	for i in range(party.members.size()):
+		var spot: Array = _line_spot(party, i)
+		party.members[i]["pos"] = spot[0]
+		party.members[i]["face"] = spot[1]
+
+
+static func _walk_to_camp(party: VisitorParty, game_delta: float) -> void:
+	for i in range(party.members.size()):
+		_step_member(party, i, get_member_camp_point(party, i), _camp_facing(party, i),
+			MOVE_SPEED * game_delta * _towing_speed(party, party.members[i]["pos"]))
+
+
+# Ripartenza: la scia diventa una fila dritta dietro alla testa, opposta alla prima direzione di marcia; ognuno ci
+# cammina e, quando sono tutti al loro posto, la testa parte.
+static func _regroup_caravan(party: VisitorParty, game_delta: float) -> void:
+	if party.trail.is_empty():
+		var goal: Vector2 = party.path[0] if not party.path.is_empty() else party.target_point
+		var heading := goal - party.position
+		if heading.length() > 0.000001:
+			party.facing_direction = heading.normalized()
+		var length := float(party.members.size()) * CARAVAN_TRAVOIS_GAP + 1.0
+		party.trail.append(party.position - party.facing_direction * length)
+		party.trail.append(party.position)
+	var all_in_line := true
+	for i in range(party.members.size()):
+		var spot: Array = _line_spot(party, i)
+		if not _step_member(party, i, spot[0], spot[1], MOVE_SPEED * game_delta * _towing_speed(party, party.members[i]["pos"])):
+			all_in_line = false
+	if all_in_line:
+		party.queue_formed = true
+		DebugLogging.print_merchant("[MERCHANT] Carovana #%d in fila: riparte." % party.id)
+
+
+# Un passo di `step` microcelle del membro `index` verso `goal`; arrivato guarda verso `final_facing`. true = arrivato.
+static func _step_member(party: VisitorParty, index: int, goal: Vector2, final_facing: Vector2, step: float) -> bool:
+	var member: Dictionary = party.members[index]
+	var from: Vector2 = member["pos"]
+	if from.distance_to(goal) <= MEMBER_REACH_DISTANCE:
+		member["pos"] = goal
+		member["face"] = final_facing
+		return true
+	var to := _step_around(from, goal, party.target_point if party.phase == VisitorTypes.Phase.STAYING else _camp_center(party), step)
+	member["pos"] = to
+	if to.distance_to(from) > 0.000001:
+		member["face"] = (to - from).normalized()
+	return false
+
+
+# Passo di chi traina un travois nel punto `point` (microcelle locali alla macrocella della carovana): terreno e fondo come
+# per i pipottini (MovementTerrainService.towing_speed_multiplier). Fuori dalla macrocella (all'ingresso): prato.
+const MIN_TOWING_SPEED: float = 0.2
+
+
+static func _towing_speed(party: VisitorParty, point: Vector2) -> float:
+	var micro := Vector2i(point.floor())
+	var inside := micro.x >= 0 and micro.y >= 0 and micro.x < World.WIDTH and micro.y < World.HEIGHT
+	# Mai fermi del tutto (una microcella a velocità 0 bloccherebbe per sempre la fila): almeno MIN_TOWING_SPEED.
+	return maxf(MovementTerrainService.towing_speed_multiplier(PathfindingService.get_live_cell(party.macro_coords) if inside else null, micro),
+		MIN_TOWING_SPEED)
+
+
+# Centro dello spiazzo anche a carovana ripartita (target_point è allora l'uscita): il punto d'arrivo salvato.
+static func _camp_center(party: VisitorParty) -> Vector2:
+	return party.camp_center if party.camp_center != Vector2.INF else party.position
+
+
+# Passo attorno a `center` in coordinate polari: raggio e angolo vanno verso quelli di `goal` insieme, così il cammino
+# gira attorno al centro invece di attraversarlo. Vicinissimi al centro (mercanti) si va dritti.
+static func _step_around(from: Vector2, goal: Vector2, center: Vector2, step: float) -> Vector2:
+	var from_rel := from - center
+	var goal_rel := goal - center
+	if from_rel.length() < 0.3 or goal_rel.length() < 0.3:
+		var direct := goal - from
+		return goal if direct.length() <= step else from + direct.normalized() * step
+	var r0 := from_rel.length()
+	var r1 := goal_rel.length()
+	var a0 := from_rel.angle()
+	var turn := wrapf(goal_rel.angle() - a0, -PI, PI)
+	var path_length := sqrt(pow(r1 - r0, 2.0) + pow((r0 + r1) / 2.0 * turn, 2.0))
+	if path_length <= step:
+		return goal
+	var fraction := step / path_length
+	return center + Vector2.from_angle(a0 + turn * fraction) * (r0 + (r1 - r0) * fraction)
+
+
+# Posto nel cerchio dell'accampamento (0..schiavi-1) o -1 se il membro non è uno schiavo di mercanti fermi allo Spiazzo.
+static func _camp_slot(party: VisitorParty, index: int) -> int:
+	if party.party_type != VisitorTypes.PartyType.MERCHANTS or party.phase != VisitorTypes.Phase.STAYING:
+		return -1
+	if party.members[index].get("role", VisitorTypes.MemberRole.ADULT) != VisitorTypes.MemberRole.SLAVE:
+		return -1
+	var slot := 0
+	for i in range(index):
+		if party.members[i].get("role", VisitorTypes.MemberRole.ADULT) == VisitorTypes.MemberRole.SLAVE:
+			slot += 1
+	return slot
+
+
+# Direzione dal posto `slot` del cerchio verso il centro: posti a passo uguale, il primo spostato di mezzo passo rispetto
+# alla direzione d'arrivo (nessuno proprio dietro ai mercanti).
+static func _camp_direction(party: VisitorParty, slot: int) -> Vector2:
+	var slave_count := 0
+	for member in party.members:
+		if member.get("role", VisitorTypes.MemberRole.ADULT) == VisitorTypes.MemberRole.SLAVE:
+			slave_count += 1
+	var angle := party.facing_direction.angle() + TAU * (float(slot) + 0.5) / float(maxi(1, slave_count))
+	return Vector2.from_angle(angle)
 
 
 # Carovana di mercanti ferma allo Spiazzo (fase STAYING) con un mercante (ruolo MERCHANT, non gli schiavi) entro
@@ -359,8 +557,29 @@ static func is_moving(party: VisitorParty) -> bool:
 # non viva, griglia assente, destinazione irraggiungibile) si va in linea retta come prima. I membri restano disposti
 # attorno al punto centrale (get_member_position), senza evitare gli ostacoli.
 static func advance(party: VisitorParty, game_delta: float) -> bool:
-	if game_delta <= 0.0 or not is_moving(party):
+	if game_delta <= 0.0:
 		return false
+	var caravan := party.party_type == VisitorTypes.PartyType.MERCHANTS
+	if caravan:
+		_ensure_member_positions(party)
+		# Ripartenza: la testa aspetta che la fila sia ricomposta (richiesta utente).
+		if party.phase == VisitorTypes.Phase.LEAVING and not party.queue_formed:
+			_ensure_path(party)
+			_regroup_caravan(party, game_delta)
+			return false
+		if party.phase == VisitorTypes.Phase.STAYING:
+			_walk_to_camp(party, game_delta)
+			return false
+	if not is_moving(party):
+		return false
+	var departed := _advance_head(party, game_delta)
+	if caravan:
+		_record_trail(party)
+		_follow_trail(party)
+	return departed
+
+
+static func _advance_head(party: VisitorParty, game_delta: float) -> bool:
 	_ensure_path(party)
 	var stop_distance := 0.0
 	if party.phase == VisitorTypes.Phase.ARRIVING:
@@ -383,6 +602,9 @@ static func advance(party: VisitorParty, game_delta: float) -> bool:
 	var direction := to_goal / to_goal.length()
 	party.facing_direction = direction
 	var step := MOVE_SPEED * game_delta
+	# Carovana (2026-11-29, richiesta utente): tutti col travois, la fila va al passo del primo come chi traina.
+	if party.party_type == VisitorTypes.PartyType.MERCHANTS:
+		step *= _towing_speed(party, party.position)
 	if step >= remaining:
 		party.position += direction * remaining
 		if following_waypoint:
@@ -429,6 +651,7 @@ static func _on_target_reached(party: VisitorParty) -> bool:
 		# Mercanti (2026-11-29): nessuna decisione del giocatore, restano lì finché MerchantVisitService li fa ripartire.
 		if party.party_type == VisitorTypes.PartyType.MERCHANTS:
 			party.phase = VisitorTypes.Phase.STAYING
+			party.camp_center = party.target_point
 			DebugLogging.print_merchant("[MERCHANT] Carovana #%d arrivata allo Spiazzo delle feste (macrocella %s)." % [party.id, str(party.macro_coords)])
 			return false
 		party.phase = VisitorTypes.Phase.AWAITING_DECISION
@@ -451,6 +674,9 @@ static func dismiss(party: VisitorParty, world: World) -> bool:
 	party.exit_point = exit if exit != null else party.entry_point
 	party.target_point = party.exit_point
 	party.phase = VisitorTypes.Phase.LEAVING
+	# Carovana (2026-11-29): prima si rimette in fila dietro alla testa (_regroup_caravan), poi parte.
+	party.queue_formed = party.party_type != VisitorTypes.PartyType.MERCHANTS
+	party.trail.clear()
 	return true
 
 

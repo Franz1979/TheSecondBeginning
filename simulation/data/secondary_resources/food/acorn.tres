@@ -5,6 +5,7 @@
 [resource]
 script = ExtResource("1_acorn")
 secondary_resource_name = "acorn"
+trade_base_value = 2.0
 source_subtype = "wild_fruit"
 yield_ratio = 60.0
 calories_per_unit = 12.0

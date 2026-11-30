@@ -10,6 +10,7 @@
 [resource]
 script = ExtResource("1_halter")
 secondary_resource_name = "halter"
+trade_base_value = 75.0
 calories_per_unit = 0.0
 category = 4
 panel_group = "transport"

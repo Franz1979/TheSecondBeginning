@@ -16,6 +16,7 @@
 [resource]
 script = ExtResource("1_drop_basket")
 secondary_resource_name = "drop_basket"
+trade_base_value = 140.0
 calories_per_unit = 0.0
 category = 4
 panel_group = "traps_fishing"

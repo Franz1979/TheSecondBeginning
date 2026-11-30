@@ -10,6 +10,7 @@
 [resource]
 script = ExtResource("1_straw")
 secondary_resource_name = "straw"
+trade_base_value = 1.0
 calories_per_unit = 0.0
 category = 1
 required_idea_id = "agriculture"

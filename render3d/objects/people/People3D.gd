@@ -35,11 +35,6 @@ const ARM := Vector3(0.08, 0.36, 0.08)
 const LONG_HAIR := Vector3(0.21, 0.28, 0.12)
 const BELLY := 0.2
 const CAP := Vector3(0.22, 0.12, 0.22)
-# Fagotto in spalla (2026-11-29, gli schiavi dei mercanti; PeopleSnapshot3D.packs): una palla schiacciata sulla schiena
-# (dietro = +Z), col colore del fagotto del travois del 2D. Nessun modello Blender per ora.
-const PACK := Vector3(0.3, 0.32, 0.22)
-const PACK_Y := 0.66
-const PACK_COLOR := TravoisIcon.BUNDLE_COLOR
 # Passo: quanto ruotano gambe e braccia (radianti al massimo della fase) e quanto salta il corpo.
 const LEG_SWING := 0.55
 const ARM_SWING := 0.4
@@ -63,7 +58,7 @@ const TRAVOIS_SCALE := 0.1
 const TRAVOIS_FOOT := Vector2(3.66, 1.41)
 const TRAVOIS_BACK := 0.13
 
-enum Part { TORSO, HEAD, FACE, NOSE, LEG_L, LEG_R, ARM_L, ARM_R, LONG_HAIR, BELLY, CAP, RING, PACK }
+enum Part { TORSO, HEAD, FACE, NOSE, LEG_L, LEG_R, ARM_L, ARM_R, LONG_HAIR, BELLY, CAP, RING }
 
 # Un blocco di dati per pezzo, consegnato al motore una volta per fotogramma (InstanceBuffer3D).
 var _buffers: Array[InstanceBuffer3D] = []
@@ -163,8 +158,6 @@ func update(snapshot: PeopleSnapshot3D) -> void:
 			_put(Part.LONG_HAIR, body * _box(Vector3(0.0, HEAD_Y - 0.1, HEAD * 0.35), LONG_HAIR), hair)
 		if snapshot.pregnant[i] == 1:
 			_put(Part.BELLY, body * _box(Vector3(0.0, TORSO_Y - 0.06, -torso.z * 0.45), Vector3.ONE * BELLY), clothes)
-		if snapshot.packs[i] == 1:
-			_put(Part.PACK, body * _box(Vector3(0.0, PACK_Y, torso.z * 0.5 + PACK.z * 0.35), PACK), PACK_COLOR)
 		var cap := snapshot.cap_colors[i]
 		if cap.a > 0.0:
 			_put(Part.CAP, body * _box(Vector3(0.0, HEAD_Y + 0.06, HEAD * 0.08), CAP), cap)

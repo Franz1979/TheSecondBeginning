@@ -24,8 +24,8 @@ enum Phase {
 	STAYING,
 }
 
-# Ruolo del membro nel gruppo. MERCHANT traina un travois carico, SLAVE porta un fagotto in spalla e veste abiti di
-# recupero (2026-11-29, in coda).
+# Ruolo del membro nel gruppo (2026-11-29, in coda). MERCHANT e SLAVE trainano un travois carico; SLAVE veste abiti di
+# recupero.
 enum MemberRole {
 	ADULT,
 	CHILD,

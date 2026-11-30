@@ -11,6 +11,7 @@
 [resource]
 script = ExtResource("1_oat_cake")
 secondary_resource_name = "oat_cake"
+trade_base_value = 7.0
 calories_per_unit = 30.0
 category = 0
 required_idea_id = "agriculture"

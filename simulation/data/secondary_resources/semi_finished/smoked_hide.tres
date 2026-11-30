@@ -5,6 +5,7 @@
 [resource]
 script = ExtResource("1_smoked_hide")
 secondary_resource_name = "smoked_hide"
+trade_base_value = 45.0
 calories_per_unit = 0.0
 category = 3
 generation_source = 2

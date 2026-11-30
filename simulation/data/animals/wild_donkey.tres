@@ -13,6 +13,7 @@ butcher_meat_units = 28
 butcher_hide_units = 8
 butcher_sinew_units = 6
 butcher_bone_units = 10
+trade_base_value = 1000.0
 discomfort_radius = 4.0
 flee_radius = 2.0
 building_avoidance_radius = 5.0

@@ -229,14 +229,42 @@ static func live_space(species: String, age_band: int) -> float:
 # Spazio degli animali vivi in braccio di chi fa `task` (2026-11-16): catture dei cesti nel context e tappe KeepAnimalAction
 # ancora da fare. Pesa nel cammino (HumanIndividual.get_walk_load_space).
 static func carried_live_space(task: Task) -> float:
+	return entries_space(carried_live_entries(task))
+
+
+# Gli animali vivi in braccio di chi fa `task` (stesse fonti di carried_live_space), voci make_entry.
+static func carried_live_entries(task: Task) -> Array:
+	var entries: Array = []
 	if task == null:
-		return 0.0
-	var space := entries_space(task.context.get(TrapService.CONTEXT_LIVE_ANIMALS, []))
+		return entries
+	entries.append_array(task.context.get(TrapService.CONTEXT_LIVE_ANIMALS, []))
 	for i in range(task.current_step_index, task.steps.size()):
 		var step := task.steps[i]
 		if step is KeepAnimalAction:
-			space += entries_space((step as KeepAnimalAction).entries)
-	return space
+			entries.append_array((step as KeepAnimalAction).entries)
+	return entries
+
+
+# Animali in braccio raggruppati per specie domestica, nell'ordine in cui compaiono (2026-11-30, richiesta utente: si
+# vedono nel Carico del pannello della persona): [{"species", "count", "building_ids": Array[int]}], building_ids =
+# tettoie di destinazione (senza doppioni, -1 escluso).
+static func carried_live_groups(task: Task) -> Array[Dictionary]:
+	var groups: Array[Dictionary] = []
+	for entry in carried_live_entries(task):
+		var species := String(entry.get("species", ""))
+		var group: Dictionary = {}
+		for existing in groups:
+			if existing["species"] == species:
+				group = existing
+				break
+		if group.is_empty():
+			group = {"species": species, "count": 0, "building_ids": [] as Array[int]}
+			groups.append(group)
+		group["count"] = int(group["count"]) + 1
+		var building_id := int(entry.get("building_id", -1))
+		if building_id >= 0 and not (group["building_ids"] as Array[int]).has(building_id):
+			(group["building_ids"] as Array[int]).append(building_id)
+	return groups
 
 
 # Posti prenotati: gli animali in braccio di tutti (context dei giri e tappe KeepAnimalAction ancora da fare), tranne
@@ -294,11 +322,14 @@ static func keep_animal(game_data: GameData, building: Building, entry: Dictiona
 				age_years = wild_rules.youth_duration_years + wild_rules.adult_duration_years * 0.5
 	var today := game_data.get_absolute_day()
 	var birth_day := today - int(age_years * GameData.DAYS_PER_YEAR)
+	# Domestico comprato dai mercanti (2026-11-29, voce con "domestic"): resta domestico, niente cattura.
+	var wild := not bool(entry.get("domestic", false))
 	var animal := DomesticAnimalService.add_kept_animal(game_data, species, bool(entry.get("is_male", false)), birth_day,
-		building.id, true)
-	if animal != null:
+		building.id, wild)
+	if animal != null and wild:
 		animal.captured_day = today
 		count_stat(game_data, species, "captured")
+	if animal != null:
 		# Unico animale della tettoia (2026-11-14): il trappoliere lascia cibo per 3 giorni.
 		if DomesticAnimalService.get_kept_animals(game_data, building.id).size() == 1:
 			AnimalFeederService.add_starter_food(game_data, building, animal)

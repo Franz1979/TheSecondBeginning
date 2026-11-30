@@ -5,6 +5,7 @@
 [resource]
 script = ExtResource("1_clay_bowl")
 secondary_resource_name = "clay_bowl"
+trade_base_value = 60.0
 calories_per_unit = 0.0
 category = 4
 panel_group = "containers"

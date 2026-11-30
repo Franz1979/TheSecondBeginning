@@ -100,7 +100,9 @@ func _show_next() -> void:
 		return
 	_current = _queue.pop_front()
 	_title_label.text = String(_current.get("title", ""))
+	# Tolti subito dall'albero (non solo queue_free): altrimenti a fine fotogramma il riquadro conta ancora le righe vecchie.
 	for child in _body_box.get_children():
+		_body_box.remove_child(child)
 		child.queue_free()
 	for paragraph in _current.get("paragraphs", []):
 		_body_box.add_child(_make_body_label(String(paragraph)))
@@ -113,6 +115,15 @@ func _show_next() -> void:
 	size = Vector2.ZERO
 	position = Vector2(LEFT_MARGIN, top_margin)
 	visible = true
+	# 2026-11-29 (richiesta utente: la fascia arrivava fino in fondo allo schermo): le righe a capo automatico, prima di
+	# conoscere la loro larghezza, chiedono un'altezza enorme (quasi una parola per riga) e il riquadro restava così.
+	# Dopo l'impaginazione si riporta all'altezza vera, che finisce poco sotto la barretta.
+	_fit_to_content.call_deferred()
+
+
+func _fit_to_content() -> void:
+	if visible:
+		reset_size()
 
 
 func _make_body_label(text: String) -> Label:

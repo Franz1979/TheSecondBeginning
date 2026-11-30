@@ -39,6 +39,10 @@ const EVENTS: Dictionary = {
 	&"fire_alarm": &"fire_alarm",
 	# Arrivo di un gruppo di animali selvatici in visita (2026-10-28, lupi L1): evento "wild_animal_arrived:<specie>".
 	&"wild_animal_arrived:wolf": &"wolf_howl",
+	# Carovana dei mercanti arrivata allo Spiazzo delle feste (2026-11-29): merchants_1; merchants_2 ("merchants_talk") servirà alla trattativa.
+	&"merchants_arrived": &"merchants",
+	# Trattativa coi mercanti (2026-11-29, MerchantNegotiateAction): merchants_2, posizionale.
+	&"merchants_talk": &"merchants_talk",
 	# Inizio della carica di un gruppo in visita (2026-10-30, lupi L4): evento "wild_animal_charged:<specie>".
 	&"wild_animal_charged:wolf": &"wolf_attack",
 	# Animale domestico cliccato o entrato nell'inquadratura (2026-11-03, cane passo 3): evento "domestic_animal_call:<specie>".

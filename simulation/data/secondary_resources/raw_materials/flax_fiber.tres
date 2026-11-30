@@ -9,6 +9,7 @@
 [resource]
 script = ExtResource("1_flax_fiber")
 secondary_resource_name = "flax_fiber"
+trade_base_value = 5.0
 calories_per_unit = 0.0
 category = 1
 required_idea_id = "spinning"

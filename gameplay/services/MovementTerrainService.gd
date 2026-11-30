@@ -125,6 +125,13 @@ static func update_individual(individual: HumanIndividual, live_cells: Dictionar
 	individual.terrain_speed_multiplier = modifier.y * (_towing_speed_at(cell, micro) if towing else 1.0)
 
 
+# Velocità di chi traina un travois sulla microcella `micro` di `cell` (2026-11-29, carovana dei mercanti — VisitorService):
+# il moltiplicatore del terreno (lo stesso di update_individual) per quello del traino. Cella non viva = prato.
+static func towing_speed_multiplier(cell: LiveMacroCell, micro: Vector2i) -> float:
+	var modifier: Vector2 = cell.movement_modifiers.get(micro, Vector2.ONE) if cell != null else Vector2.ONE
+	return modifier.y * _towing_speed_at(cell, micro)
+
+
 # Velocità di traino sulla microcella: il fondo se c'è, altrimenti bosco o prato. Cella non viva = prato.
 static func _towing_speed_at(cell: LiveMacroCell, micro: Vector2i) -> float:
 	if cell == null:

@@ -57,6 +57,27 @@ static func add_thoughts(folk: Folk, amount: int) -> bool:
 	return true
 
 
+# Suggerimenti comprati dal mercante (2026-11-29, richiesta utente — MerchantVisitService): `amount` pensieri entrano
+# nell'idea `idea_id`, attiva o no. Non contano nei pensieri depositati (folk.thoughts_count, consigli strategici) e non
+# fissano il decadimento (lo fissa solo il cambio d'idea attiva, IdeaDecayService). Ritorna -1 se l'idea non c'è o è
+# già completata (suggerimenti persi), 0 se aggiunti, 1 se l'idea si è completata (il chiamante lo propaga come per
+# add_thoughts).
+static func add_merchant_thoughts(folk: Folk, idea_id: String, amount: int) -> int:
+	var idea := IdeaCalculator.get_idea(idea_id)
+	if folk == null or idea == null or amount <= 0 or folk.completed_ideas.has(idea_id):
+		return -1
+	var invested := int(folk.thoughts_invested.get(idea_id, 0)) + amount
+	if invested < idea.thoughts_cost:
+		folk.thoughts_invested[idea_id] = invested
+		return 0
+	folk.completed_ideas.append(idea_id)
+	folk.thoughts_invested.erase(idea_id)
+	folk.idea_decay_due_day.erase(idea_id)
+	if folk.active_idea_id == idea_id:
+		folk.active_idea_id = ""
+	return 1
+
+
 # Idea regalata (2026-10-01, richiesta utente — DiscoveryHintRules.grant_idea_id): completata senza pensieri né
 # controllo dei prerequisiti. Azzera i pensieri investiti, la scadenza del decadimento e l'idea attiva se era
 # questa (IdeaDecayService ignora comunque le idee completate). Ritorna true solo se l'idea è stata aggiunta ora

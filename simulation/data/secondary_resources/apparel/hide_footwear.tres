@@ -5,6 +5,7 @@
 [resource]
 script = ExtResource("1_hide_footwear")
 secondary_resource_name = "hide_footwear"
+trade_base_value = 250.0
 calories_per_unit = 0.0
 category = 5
 required_idea_id = "advanced_paleolithic_constructions"

@@ -319,6 +319,8 @@ func play(sound_id: StringName, position: Variant = null) -> void:
 	voice.started_msec = now_msec
 	player.play()
 	_last_play_msec[sound_id] = now_msec
+	if def.max_seconds > 0.0:
+		_schedule_cut(voice, sound_id, now_msec, def)
 
 
 # Riproduce il suono associato a un evento di gioco (SoundEventMap.EVENTS). Evento non in tabella: un solo
@@ -416,6 +418,15 @@ func _prepare_voice(voice: Voice, spatial: bool) -> void:
 		voice.is_spatial = spatial
 		add_child(voice.player)
 	voice.player.stop()
+
+
+# Taglio di un suono con durata massima (SoundDef.max_seconds): sfuma da max_seconds − fade_out_seconds, solo se la voce
+# suona ancora la stessa riproduzione (non è stata riusata nel frattempo).
+func _schedule_cut(voice: Voice, sound_id: StringName, started_msec: int, def: SoundDef) -> void:
+	var fade := clampf(def.fade_out_seconds, 0.0, def.max_seconds)
+	get_tree().create_timer(def.max_seconds - fade).timeout.connect(func() -> void:
+		if voice.sound_id == sound_id and voice.started_msec == started_msec and voice.player != null and voice.player.playing:
+			_stop_voice(voice, fade))
 
 
 func _stop_voice(voice: Voice, fade: float) -> void:

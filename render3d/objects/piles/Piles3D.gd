@@ -1,7 +1,7 @@
 class_name Piles3D
 extends RefCounted
 
-# Oggetto 3D: i mucchietti delle scorte di UNA cella (StoragePilesSnapshot3D). Oggi ogni risorsa è un "adesivo": la sua
+# Oggetto 3D: i mucchietti delle scorte di UNA cella (StoragePilesSnapshot3D), più le basi dei mucchi a terra. Oggi ogni risorsa è un "adesivo": la sua
 # icona del 2D appoggiata a terra (PileStickers3D, 2026-11-21, richiesta utente: le 3 forme neutre di pile.py erano
 # troppo generiche). Quando una risorsa avrà il suo modello vero, avrà qui il suo mucchio e le altre restano adesivo.
 # Un MultiMesh per risorsa presente nella cella.
@@ -115,12 +115,27 @@ const LENGTH_COPIES := [
 	[0.0, 0.0, 0.2, 0.016],
 ]
 
+# Base dei mucchi a terra (SOURCES_PER_GIOCO/blender/scripts/ground_pile_base.py, 2026-11-29, richiesta utente): sacchi
+# di pelle e fagotti appoggiati a terra dietro la risorsa (verso -Z, il nord), tre misure secondo la quantità
+# (GameStateReader.ground_pile_tier). In metri come i mucchi del magazzino (scala 0,1).
+const GROUND_BASE_MODELS := ["ground_pile_base_small.glb", "ground_pile_base_medium.glb", "ground_pile_base_large.glb"]
+const GROUND_BASE_SCALE := 0.1
+# Raggio di ogni misura in microcelle (raggio del modello in metri × 0,1): posizioni delle risorse e alone di selezione.
+const GROUND_BASE_RADIUS := [0.08, 0.11, 0.145]
+# Rotazione massima della base attorno alla verticale (radianti, ± dal seme del mucchio).
+const GROUND_BASE_YAW_JITTER := 0.35
+# Risorse sopra la base: la più abbondante al centro un po' avanti, la seconda davanti a destra (frazioni del raggio,
+# x verso est, y verso sud) e la loro taglia rispetto al mucchietto del magazzino (come nell'anteprima di Blender).
+const GROUND_TOP_OFFSETS := [Vector2(-0.08, 0.18), Vector2(0.55, 0.45)]
+const GROUND_TOP_SCALES := [0.8, 0.5]
+
 # Carcasse (SOURCES_PER_GIOCO/blender/scripts/carcass.py): lunghe 1, pelo chiaro tinto dal colore della specie.
 const CARCASS_DIR := "res://render3d/assets/models/animals/carcass/"
 const CARCASS_MODELS := ["carcass_quadruped", "carcass_bird"]
 
 static var _carcass_meshes: Array = []
 static var _model_meshes: Dictionary = {}
+static var _ground_base_meshes: Array = []
 
 
 # base_global: angolo della cella in microcelle assolute (altezza del terreno). null se non ci sono mucchietti.
@@ -170,6 +185,7 @@ static func _build_piles(snapshot: StoragePilesSnapshot3D, base_global: Vector2,
 		# Dritto come nel 2D del magazzino (alto dell'icona verso -Z, il nord): si legge con la camera di partenza.
 		var sticker_basis := Basis.IDENTITY.scaled(Vector3.ONE * ICON_SIDE * snapshot.scales[i] * ratio)
 		stickers.add(name, mesh, Transform3D(sticker_basis, center))
+	_add_ground_bases(snapshot, base_global, models)
 	var root := Node3D.new()
 	root.name = "Stockpiles"
 	if not stickers.meshes.is_empty():
@@ -177,6 +193,24 @@ static func _build_piles(snapshot: StoragePilesSnapshot3D, base_global: Vector2,
 	if not models.meshes.is_empty():
 		root.add_child(MultiMeshGroup3D.build("Models", models.meshes, models.transforms, material, [], false))
 	return root
+
+
+# Basi dei mucchi a terra nel gruppo dei modelli (stesso materiale a colori dei vertici), poggiate sul terreno.
+static func _add_ground_bases(snapshot: StoragePilesSnapshot3D, base_global: Vector2, models: _Group) -> void:
+	if snapshot.base_positions.is_empty():
+		return
+	if _ground_base_meshes.is_empty():
+		for model_name in GROUND_BASE_MODELS:
+			_ground_base_meshes.append(ModelMesh3D.load_mesh(MODEL_DIR + String(model_name)))
+	for i in range(snapshot.base_positions.size()):
+		var tier := int(snapshot.base_tiers[i])
+		var mesh: Mesh = _ground_base_meshes[tier]
+		if mesh == null:
+			continue
+		var position := snapshot.base_positions[i]
+		var y := GroundHeight3D.land_height(base_global.x + position.x, base_global.y + position.y)
+		var basis := Basis(Vector3.UP, snapshot.base_yaws[i]).scaled(Vector3.ONE * GROUND_BASE_SCALE)
+		models.add(GROUND_BASE_MODELS[tier], mesh, Transform3D(basis, Vector3(position.x, y, position.y)))
 
 
 # Modelli della risorsa (MODELS), uno per variante, caricati una volta; null al posto di un file che manca.

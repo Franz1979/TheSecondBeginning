@@ -718,8 +718,21 @@ static func is_drinkable_shelter(building: Building) -> bool:
 
 # Fascia della tettoia in microcelle della sua macrocella (vedi in cima), già tagliata ai bordi.
 static func shelter_band_rect(shelter: Building) -> Rect2i:
-	var grow := ThirstService.WATER_BAND_RADIUS - 1
-	var rect := Rect2i(Vector2i(shelter.micro_x, shelter.micro_y), BuildingFootprint.size_of(shelter)).grow(grow)
+	return water_band_rect(Rect2i(Vector2i(shelter.micro_x, shelter.micro_y), BuildingFootprint.size_of(shelter)))
+
+
+# Edifici che danno la fascia senza calo della sete (2026-11-29, richiesta utente: alone azzurro sull'anteprima di
+# piazzamento, BuildingGhost e PlacementGhost3D). Oggi solo la tettoia; i prossimi edifici dell'acqua si aggiungono qui.
+const WATER_BAND_TYPES: Array[String] = [SHELTER_TYPE]
+
+
+static func gives_water_band(type_name: String) -> bool:
+	return WATER_BAND_TYPES.has(type_name)
+
+
+# Fascia di un ingombro `footprint` (microcelle della macrocella): allargata di WATER_BAND_RADIUS - 1, tagliata ai bordi.
+static func water_band_rect(footprint: Rect2i) -> Rect2i:
+	var rect := footprint.grow(ThirstService.WATER_BAND_RADIUS - 1)
 	return rect.intersection(Rect2i(0, 0, World.WIDTH, World.HEIGHT))
 
 

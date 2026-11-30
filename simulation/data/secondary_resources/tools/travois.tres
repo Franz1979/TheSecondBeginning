@@ -5,6 +5,7 @@
 [resource]
 script = ExtResource("1_travois")
 secondary_resource_name = "travois"
+trade_base_value = 500.0
 calories_per_unit = 0.0
 category = 4
 panel_group = "transport"

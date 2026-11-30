@@ -5,6 +5,7 @@
 [resource]
 script = ExtResource("1_arrow_bundle")
 secondary_resource_name = "arrow_bundle"
+trade_base_value = 35.0
 calories_per_unit = 0.0
 category = 4
 panel_group = "hunting"

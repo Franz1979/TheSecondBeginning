@@ -65,8 +65,10 @@ func _resolve(individual: Variant, context: Dictionary) -> void:
 			moving = DomesticAnimalService.find_animal(game_data, int(entry["animal_id"]))
 			if moving == null:
 				continue
-		# Selvatico appena catturato (voce senza animal_id): solo tettoie (2026-11-17, richiesta utente).
-		if KeptAnimalService.has_room_for(game_data, building, species, reserved, moving == null):
+		# Selvatico appena catturato (voce senza animal_id): solo tettoie (2026-11-17, richiesta utente). Domestico comprato dai
+		# mercanti (2026-11-29, "domestic"): come un domestico.
+		var wild := moving == null and not bool(entry.get("domestic", false))
+		if KeptAnimalService.has_room_for(game_data, building, species, reserved, wild):
 			if moving != null:
 				moving.building_id = building.id
 				moving.carried_by = -1
@@ -92,7 +94,7 @@ func _resolve(individual: Variant, context: Dictionary) -> void:
 		if moving != null:
 			other = DomesticTransferService.nearest_breeding_building(game_data, world, species, macro, reserved)
 		else:
-			other = KeptAnimalService.find_building_with_room(game_data, world, species, macro, reserved, null, true)
+			other = KeptAnimalService.find_building_with_room(game_data, world, species, macro, reserved, null, wild)
 		if other != null:
 			entry["building_id"] = other.id
 			reserved.append(entry)

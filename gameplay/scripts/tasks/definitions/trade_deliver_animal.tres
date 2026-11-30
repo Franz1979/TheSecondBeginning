@@ -1,0 +1,13 @@
+[gd_resource type="Resource" script_class="TaskDefinition" format=3]
+
+[ext_resource type="Script" uid="uid://1t46mu8mn6hq" path="res://gameplay/scripts/tasks/task_definition.gd" id="1_def"]
+[ext_resource type="Resource" path="res://gameplay/scripts/tasks/definitions/step_walk_transport_source.tres" id="2_walk_source"]
+[ext_resource type="Resource" path="res://gameplay/scripts/tasks/definitions/step_trade_take_animal.tres" id="3_take_animal"]
+[ext_resource type="Resource" path="res://gameplay/scripts/tasks/definitions/step_trade_walk.tres" id="4_walk_merchants"]
+[ext_resource type="Resource" path="res://gameplay/scripts/tasks/definitions/step_trade_deliver.tres" id="5_deliver"]
+
+[resource]
+script = ExtResource("1_def")
+task_name = "task_trade_deliver_name"
+steps = [ExtResource("2_walk_source"), ExtResource("3_take_animal"), ExtResource("4_walk_merchants"), ExtResource("5_deliver")]
+allowed_age_bands = Array[int]([3, 4, 5])

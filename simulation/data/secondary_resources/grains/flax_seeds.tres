@@ -9,6 +9,7 @@
 [resource]
 script = ExtResource("1_flax_seeds")
 secondary_resource_name = "flax_seeds"
+trade_base_value = 2.0
 calories_per_unit = 0.0
 category = 6
 required_idea_id = "plant_domestication"

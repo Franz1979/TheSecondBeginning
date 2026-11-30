@@ -9,6 +9,7 @@
 [resource]
 script = ExtResource("1_oat_flakes")
 secondary_resource_name = "oat_flakes"
+trade_base_value = 3.0
 calories_per_unit = 0.0
 category = 6
 required_idea_id = "agriculture"

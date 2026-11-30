@@ -5,6 +5,7 @@
 [resource]
 script = ExtResource("1_firewood")
 secondary_resource_name = "firewood"
+trade_base_value = 4.0
 calories_per_unit = 0.0
 category = 3
 generation_source = 2

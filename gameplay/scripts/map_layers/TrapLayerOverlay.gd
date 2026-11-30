@@ -2,8 +2,8 @@ class_name TrapLayerOverlay
 extends Node2D
 
 # Layer della mappa "Trappole" 🪤 (2026-11-29, richiesta utente — come "Percorribilità"): accende le trappole della
-# macrocella corrente, che a vista normale sono piccole (una microcella). Ogni trappola: la sua microcella piena e un
-# alone di 3x3 microcelle attorno, nel colore dello stato — gialla montata e vuota, verde con prede dentro, grigia rotta.
+# macrocella corrente, che a vista normale sono piccole (una microcella). Ogni trappola: la sua microcella piena (l'alone di
+# 3x3 tolto il 2026-11-29, richiesta utente), nel colore dello stato — gialla montata e vuota, verde con prede dentro, grigia rotta.
 # Figlio del container della cella (MapLayerRegistry), si ridisegna da sé quando cambiano le trappole
 # (GameData.placed_traps_revision). La vista 3D legge gli stessi rettangoli (layer_rects / layer_signature, GameStateReader).
 
@@ -11,8 +11,6 @@ const EMPTY_COLOR := Color(1.0, 0.85, 0.1)
 const CAUGHT_COLOR := Color(0.2, 0.95, 0.3)
 const BROKEN_COLOR := Color(0.65, 0.65, 0.65)
 const CORE_ALPHA := 0.85
-const HALO_ALPHA := 0.3
-const HALO_RADIUS := 1
 
 var _cell: LiveMacroCell = null
 var _drawn_revision: int = -1
@@ -58,16 +56,11 @@ func _rebuild() -> void:
 		return
 	_drawn_revision = game_data.placed_traps_revision
 	var macro := Vector2i(_cell.macro_x, _cell.macro_y)
-	# Prima gli aloni di tutte, poi le microcelle piene: un alone non copre mai la trappola accanto.
 	var cores: Array = []
 	for trap in TrapService.traps_in_macro_cell(game_data, macro):
 		cores.append([trap.lot, CAUGHT_COLOR if trap.get_caught() > 0 else EMPTY_COLOR])
 	for broken in TrapService.broken_in_macro_cell(game_data, macro):
 		cores.append([Vector2i(int(broken.get("lot_x", 0)), int(broken.get("lot_y", 0))), BROKEN_COLOR])
-	var bounds := Rect2i(0, 0, World.WIDTH, World.HEIGHT)
-	for core in cores:
-		var halo := Rect2i(core[0] - Vector2i.ONE * HALO_RADIUS, Vector2i.ONE * (HALO_RADIUS * 2 + 1)).intersection(bounds)
-		_add(halo, core[1], HALO_ALPHA)
 	for core in cores:
 		_add(Rect2i(core[0], Vector2i.ONE), core[1], CORE_ALPHA)
 	queue_redraw()

@@ -280,10 +280,16 @@ static func find_drop_microcell(game_data: GameData, world: World, macro_coords:
 	# Ostacoli raccolti UNA volta per tutta la ricerca (2026-09-27, MicrocellObstacles): stessa regola di
 	# BuildingVerificationService.is_microcell_free, senza rifare le scansioni per ogni microcella candidata.
 	var obstacles := MicrocellObstacles.build(macro_coords, macro_cell, macro_state, river_lookup, world)
+	# Mucchi dei mercanti (2026-11-29): nessuno ci scarica sopra.
+	var locked_cells: Dictionary = {}
+	if game_data != null:
+		for pile in game_data.ground_piles:
+			if pile.macro_coords == macro_coords and is_locked(pile):
+				locked_cells[pile.microcell] = true
 	var is_free := func(microcell: Vector2i) -> bool:
 		if microcell.x < 0 or microcell.y < 0 or microcell.x >= World.WIDTH or microcell.y >= World.HEIGHT:
 			return false
-		if excluded_cells.has(microcell):
+		if excluded_cells.has(microcell) or locked_cells.has(microcell):
 			return false
 		return obstacles.is_free(microcell, false, false, false, true)
 
@@ -372,7 +378,7 @@ static func get_available(game_data: GameData, macro_coords: Vector2i, microcell
 static func take(game_data: GameData, macro_coords: Vector2i, microcell: Vector2i, resource_name: String, quantity: int) -> Dictionary:
 	var result := {"quantity": 0, "decay_fraction": 0.0, "units": []}
 	var pile := find_at(game_data, macro_coords, microcell)
-	if pile == null or quantity <= 0 or not pile.resources.has(resource_name):
+	if pile == null or quantity <= 0 or not pile.resources.has(resource_name) or is_locked(pile):
 		return result
 	var entry: Dictionary = pile.resources[resource_name]
 	result["decay_fraction"] = float(entry.get("decay_fraction", 0.0))
@@ -392,6 +398,27 @@ static func take(game_data: GameData, macro_coords: Vector2i, microcell: Vector2
 	if pile.is_empty():
 		remove_pile(game_data, pile)
 	return result
+
+
+# Mucchio dei mercanti con l'accordo aperto (GroundPile.merchant_party_id): nessuno lo prende né ci scarica sopra.
+static func is_locked(pile: GroundPile) -> bool:
+	return pile != null and pile.merchant_party_id >= 0
+
+
+# Mucchio NUOVO e bloccato dei mercanti `party_id` (2026-11-29, scambio col mercante): `entries` posate vicino a `position`
+# su una microcella senza altri mucchi (non si mescola con quelli del villaggio). null se non c'è posto.
+static func drop_locked(game_data: GameData, world: World, macro_coords: Vector2i, position: Vector2, entries: Dictionary, party_id: int) -> GroundPile:
+	if game_data == null or entries.is_empty():
+		return null
+	var pile_cells: Array = []
+	for pile in game_data.ground_piles:
+		if pile.macro_coords == macro_coords:
+			pile_cells.append(pile.microcell)
+	var pile := drop_entries(game_data, macro_coords, position, entries, world, pile_cells)
+	if pile != null:
+		pile.merchant_party_id = party_id
+		pile.revision += 1
+	return pile
 
 
 static func remove_pile(game_data: GameData, pile: GroundPile) -> void:
@@ -414,7 +441,7 @@ static func advance_daily(game_data: GameData) -> int:
 	for pile in game_data.ground_piles:
 		# La durata massima del mucchio vale per le RISORSE (2026-09-26): scaduta, le risorse spariscono, ma le
 		# carcasse restano fino a quando marciscono (hanno la loro durata, carcass_rules.tres).
-		if rules != null and not pile.resources.is_empty() and ExpiredObjectCalculator.is_expired(pile.get_expiry_record(), rules, game_data.year, game_data.current_day):
+		if rules != null and not pile.resources.is_empty() and not is_locked(pile) and ExpiredObjectCalculator.is_expired(pile.get_expiry_record(), rules, game_data.year, game_data.current_day):
 			pile.resources.clear()
 			pile.revision += 1
 		_advance_pile_decay(pile)
@@ -508,6 +535,7 @@ static func from_save_data(data: Dictionary, parse_resources: Callable) -> Groun
 	pile.microcell = Vector2i(int(data.get("micro_x", 0)), int(data.get("micro_y", 0)))
 	pile.appeared_at_year = int(data.get("appeared_at_year", 0))
 	pile.appeared_at_day = int(data.get("appeared_at_day", 0))
+	pile.merchant_party_id = int(data.get("merchant_party_id", -1))
 	var raw_resources = data.get("resources", {})
 	pile.resources = parse_resources.call(raw_resources if raw_resources is Dictionary else {})
 	# Carcasse (2026-09-26) — .get(key, []) per i salvataggi precedenti; numeri normalizzati (JSON li rende float).

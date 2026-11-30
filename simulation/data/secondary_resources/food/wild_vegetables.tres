@@ -5,6 +5,7 @@
 [resource]
 script = ExtResource("1_wild_vegetables")
 secondary_resource_name = "wild_vegetables"
+trade_base_value = 1.0
 calories_per_unit = 3.0
 seasonal_availability_multiplier = Array[float]([0.5, 1.0, 1.0, 0.4])
 generation_source = 1

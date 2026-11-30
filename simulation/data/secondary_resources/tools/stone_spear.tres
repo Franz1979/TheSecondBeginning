@@ -5,6 +5,7 @@
 [resource]
 script = ExtResource("1_stone_spear")
 secondary_resource_name = "stone_spear"
+trade_base_value = 50.0
 calories_per_unit = 0.0
 category = 4
 panel_group = "hunting"

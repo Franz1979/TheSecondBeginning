@@ -76,6 +76,14 @@ map_layer_walkability,Percorribilità
 map_layer_work_areas,Aree di lavoro
 map_layer_traps,Trappole
 map_layer_water_coverage,Copertura acqua
+map_legend_blocked,Non percorribile
+map_legend_trap_empty,"Trappola montata, vuota"
+map_legend_trap_caught,Trappola con prede dentro
+map_legend_trap_broken,Trappola rotta
+map_legend_water_band,Fascia senza sete: qui non si perde acqua
+map_legend_water_access,Riva: si beve e si riempie l'otre
+map_legend_water_shelter,Tettoia delle giare con acqua: si beve
+map_legend_water_shelter_empty,"Tettoia vuota, non finita o fuori servizio"
 map_layer_territory,Territorio
 map_layer_known_zone,Zona conosciuta
 map_layer_resources,Risorse
@@ -292,7 +300,7 @@ ground_pile_title,Mucchio a terra
 ground_pile_carcass_line,Carcassa di {species} ({age}) — marcisce tra {days} giorni
 ground_pile_resource_line,{name}: {quantity}
 ground_pile_decay_suffix,(deperito al {percent}%)
-ground_pile_used_tools_suffix,(usi residui dei pezzi usati: {uses})
+ground_pile_used_tools_suffix,(usura: {uses})
 ground_pile_disappears_label,Sparisce tra {days} giorni
 ground_pile_terrain_header,Sul terreno qui
 building_ground_pile_caption,Mucchio a terra qui:
@@ -2082,11 +2090,13 @@ build_bar_chicken_coop_description,"Casetta coperta con un recinto di paletti do
 build_bar_requires_domesticated_tooltip,Richiede: {species} addomesticato
 build_bar_requires_domesticated_big_tooltip,Richiede: un animale grosso addomesticato (capra, pecora, maiale, asino, cavallo o bue)
 carried_resource_tooltip_seed_jar,Vaso da semi
+carried_live_animals_tooltip,"In braccio, vivi: {count} × {species}"
+carried_live_animals_destination,Per: {buildings}
 building_info_toolkit_seed_jars,"Tiene i vasi da semi: solo quelli montati qui accolgono i semi"
 carried_resource_tooltip_wild_seeds,Orzo selvatico
 toolkit_reject_container_in_use,{tool}: dentro ci sono dei semi che altrove non entrano. Prima prelevali dal magazzino.
 toolkit_reject_container_category,{tool}: questo magazzino non accetta le Granaglie e i semi non potrebbero entrare. Abilita la categoria per montarlo.
-toolkit_storage_tooltip,"Attrezzeria del magazzino: qui si montano i vasi da semi (clic sul vaso nel magazzino, oppure la regola del gestore scorte «Rifornisci le Attrezzerie»). Solo i vasi montati accolgono i semi, 50 once ciascuno, e i semi non occupano altro spazio. Un vaso si monta solo se il magazzino accetta i Materiali grezzi; se li spegni dopo, i semi già dentro restano ma non ne entrano altri. Ogni oncia che entra o esce consuma il vaso: quando si rompe, i semi che non stanno negli altri vasi vanno persi. Un vaso non si smonta se i suoi semi non entrerebbero negli altri."
+toolkit_storage_tooltip,"Vasi da semi: i semi si conservano solo nei vasi, 50 once per vaso. I vasi possono stare qui solo se questo magazzino accetta le Granaglie. Per farli portare usa la regola «Rifornisci le Attrezzerie» del gestore scorte."
 discovery_grant_waiting_title,Idea in attesa: {idea}
 discovery_grant_waiting_line,"Il villaggio è pronto per «{idea}», ma serve ancora {missing}. Arriverà da sola appena completata."
 domestic_plant_barley,Orzo
@@ -2491,14 +2501,42 @@ drawer_mow_no_haystack,Nessun pagliaio finito dove portare il fieno
 market_dialog_title,Mercato
 market_dialog_caravan,Mercanti: {merchants}   Schiavi: {slaves}
 market_dialog_days_left,Ripartono tra {days} giorni
-market_dialog_no_goods,Le merci arriveranno presto.
+market_merchant_empty,Il mercante non ha merci da offrire.
+market_want_tooltip,Quantità chiesta ai mercanti
 market_column_merchant,Mercante
 market_column_village,Villaggio
 market_trade,Commercia
-market_check_later,Verifica più tardi
+market_check_later,Decidi dopo
 market_let_them_go,Lasciali andare
 market_offer_tooltip,Quantità offerta ai mercanti
 market_value_offered,Valore offerto: {value}
 market_value_asked,Valore richiesto: {value}
 market_trade_unbalanced_tooltip,Offerta non ancora bilanciata con le merci scelte
 market_village_empty,Nessuna risorsa nei magazzini
+market_free_space,Spazio libero: {space}
+market_trade_no_space_tooltip,I mercanti non hanno posto per tutto
+task_trade_job_name,Tratta coi mercanti
+task_trade_job_tooltip,"Andare dai mercanti allo Spiazzo delle feste per chiudere l'accordo preso al mercato. Se nessuno arriva in tempo, l'accordo sfuma."
+task_trade_negotiate_name,Tratta coi mercanti
+task_trade_step_walk,Va dai mercanti
+task_trade_step_negotiate,Tratta coi mercanti
+task_trade_deliver_name,Porta ai mercanti
+task_trade_deliver_job_name,Porta ai mercanti
+task_trade_deliver_job_tooltip,"Prendere dal magazzino un carico delle merci promesse ai mercanti e portarlo allo Spiazzo delle feste."
+task_trade_step_deliver,Posa il carico davanti ai mercanti
+task_assignment_kind_trade,Mercanti
+market_deal_waiting,"Accordo preso: qualcuno del villaggio deve arrivare entro {hours} ore."
+market_deal_waiting_days,"Accordo preso: qualcuno del villaggio deve arrivare entro {days} giorni."
+market_deal_negotiating,Accordo preso: si sta trattando coi mercanti.
+market_deal_goods_down,"Accordo preso: le merci dei mercanti sono a terra, consegnati {done} su {total}."
+market_deal_open_tooltip,C'è già un accordo con questa carovana
+notification_merchants_arrived,"È arrivata una carovana di mercanti allo Spiazzo delle feste. Restano {days} giorni."
+market_close,Chiudi
+market_thoughts_row,Suggerimenti: {idea}
+market_price_merchant_tooltip,Prezzo per unità: il mercante vende a +{percent}% del valore
+market_price_fixed_tooltip,Prezzo per unità: fisso
+market_price_village_tooltip,Prezzo per unità: il mercante compra a −{percent}% del valore
+market_price_wanted_tooltip,I mercanti cercano questa merce: ×{factor}
+market_price_unwanted_tooltip,I mercanti non vogliono questa merce: ×{factor}
+market_price_factor,"{whole},{tenths}"
+task_trade_step_take_animal,Prende l'animale da portare ai mercanti

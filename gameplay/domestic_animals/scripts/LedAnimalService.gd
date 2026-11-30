@@ -42,6 +42,19 @@ static func start(game_data: GameData, entry: Dictionary, individual: HumanIndiv
 	return record
 
 
+# Animale già legato in `position` (microcelle locali a `macro_coords`), senza nessuno che lo tenga (2026-11-29, comprato dai
+# mercanti — MerchantVisitService): il lavoro "Conduci" parte da lì, senza un'altra cavezza.
+static func add_tied(game_data: GameData, entry: Dictionary, macro_coords: Vector2i, position: Vector2) -> Dictionary:
+	var record := {
+		"id": game_data.next_led_animal_id, "entry": entry, "catch_day": int(entry.get("catch_day", game_data.get_absolute_day())),
+		"holder_id": -1, "macro_x": macro_coords.x, "macro_y": macro_coords.y, "x": position.x, "y": position.y,
+	}
+	game_data.next_led_animal_id += 1
+	entry["led_id"] = record["id"]
+	game_data.led_animals.append(record)
+	return record
+
+
 static func find(game_data: GameData, led_id: int) -> Dictionary:
 	if game_data == null:
 		return {}
@@ -191,7 +204,7 @@ static func _escape(ctx: GameContext, effects: GameEffects, record: Dictionary, 
 		GameContext.tr_text(notice_key).format({
 			"species": KeptAnimalService.species_display_name(String(entry.get("species", "")), not entry.has("animal_id")),
 		}))
-	if LeadAnimalJobProvider.is_lead_task(holder.current_task):
+	if LeadAnimalJobProvider.is_lead_task(holder.current_task) or _is_merchant_lead(holder.current_task, int(record["id"])):
 		TaskCancelService.stop_current_task(ctx, holder, effects, "l'animale condotto è scappato")
 	effects.refresh_pending()
 
@@ -237,6 +250,9 @@ static func _is_leading(holder: HumanIndividual, led_id: int) -> bool:
 	var task := holder.current_task
 	if task == null or task.is_finished():
 		return false
+	# Grosso venduto ai mercanti (2026-11-29, MerchantTakeAnimalAction): lo tiene finché la consegna non è fatta.
+	if _is_merchant_lead(task, led_id):
+		return true
 	for i in range(task.current_step_index, task.steps.size()):
 		var step := task.steps[i]
 		if not step is KeepAnimalAction:
@@ -247,11 +263,20 @@ static func _is_leading(holder: HumanIndividual, led_id: int) -> bool:
 	return false
 
 
+# true se `task` è un "Porta ai mercanti" che conduce l'animale `led_id` (MerchantVisitService.CONTEXT_LED_ID).
+static func _is_merchant_lead(task: Task, led_id: int) -> bool:
+	return task != null and task.task_name == MerchantTradeJobProvider.DELIVER_TASK_NAME \
+		and int(task.context.get(MerchantVisitService.CONTEXT_LED_ID, -1)) == led_id
+
+
 # Compito "Conduci" sospeso in coda per un bisogno con l'animale `led_id`: l'animale ora è legato, il compito si toglie
 # (il lavoro ricompare nella lista e parte dall'animale legato).
 static func _drop_queued_lead_tasks(holder: HumanIndividual, led_id: int) -> void:
 	for queued in holder.task_queue.duplicate():
 		var task: Task = queued
+		if _is_merchant_lead(task, led_id):
+			holder.task_queue.erase(task)
+			continue
 		if not LeadAnimalJobProvider.is_lead_task(task):
 			continue
 		for i in range(task.current_step_index, task.steps.size()):

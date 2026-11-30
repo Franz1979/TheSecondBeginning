@@ -35,6 +35,11 @@ extends Resource
 @export var butcher_sinew_units: int = 0
 @export var butcher_bone_units: int = 0
 
+# Valore di scambio col mercante di un MASCHIO ADULTO (2026-11-29, richiesta utente: prezzi a mano; si scambiano solo
+# maschi e femmine adulti, la femmina varrà di più con una regola a parte). -1 = non si scambia. Letto da
+# MerchantVisitService (animali del mercante, prezzi rifatti a mano il 2026-11-29: lupo e cervo -1, non si propongono).
+@export var trade_base_value: float = -1.0
+
 @export_group("Behavior")
 # Comportamento degli individui verso umani ed edifici (2026-09-26, richiesta utente — comportamento
 # degli animali, step 1: SOLO i parametri, nessuna logica li legge ancora). Per specie, non per età.

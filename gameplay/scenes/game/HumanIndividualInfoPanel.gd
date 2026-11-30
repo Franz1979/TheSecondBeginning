@@ -906,6 +906,7 @@ func show_individual(
 	carry_bar.tooltip_text = TooltipText.wrap("%s/%s" % [_format_space(used_carry_space), _format_space(max_carry_capacity)])
 
 	_update_carried_resource_boxes(individual.carried_resources)
+	_update_carried_live_boxes(individual)
 	_update_tool_slots(individual)
 	if apparel_figure != null:
 		apparel_figure.update_from(individual, individual.uses_village_apparel(GameSettings.active_game_data))
@@ -1052,6 +1053,56 @@ func _update_carried_resource_boxes(carried_resources: Dictionary) -> void:
 			_update_carried_resource_box(slot, "", 0)
 			_carried_slot_names.append("")
 			_carried_boxes[slot].mouse_default_cursor_shape = Control.CURSOR_ARROW
+
+
+# Animali vivi in braccio (2026-11-30, richiesta utente: conigli e galli dalle trappole, trasferimenti, mercante — prima
+# non si vedevano): negli slot rimasti liberi dopo lo zaino, uno per specie col numero, colore del corpo della specie e un
+# bordo verde ("vivo, non è merce"); tooltip con le tettoie di destinazione. Non si cliccano (_carried_slot_names resta "").
+const LIVE_ANIMAL_BORDER_COLOR := Color(0.35, 0.85, 0.35, 1.0)
+var _carried_live_marks: Array[Control] = []
+
+
+func _update_carried_live_boxes(individual: HumanIndividual) -> void:
+	while _carried_live_marks.size() < _carried_boxes.size():
+		_carried_live_marks.append(null)
+	for slot in range(_carried_live_marks.size()):
+		if _carried_live_marks[slot] != null:
+			_carried_live_marks[slot].queue_free()
+			_carried_live_marks[slot] = null
+	var slot := individual.carried_resources.size()
+	for group in KeptAnimalService.carried_live_groups(individual.current_task):
+		if slot >= _carried_boxes.size():
+			break
+		var species := String(group["species"])
+		var rules := DomesticAnimalCalculator.get_rules(species)
+		var box := _carried_boxes[slot]
+		box.color = Color(rules.body_color, 1.0) if rules != null else EMPTY_CARRIED_RESOURCE_COLOR
+		var initial_label := _carried_initial_labels[slot]
+		initial_label.visible = true
+		var species_name := tr(rules.display_name) if rules != null else species
+		initial_label.text = String(DomesticAnimalsPanel.SPECIES_SYMBOLS.get(species, species_name.substr(0, 1).to_upper()))
+		_carried_quantity_labels[slot].text = str(int(group["count"]))
+		_carried_quantity_labels[slot].visible = true
+		var destinations: PackedStringArray = []
+		for building_id in group["building_ids"]:
+			var building := WarehouseManagerService.find_building(GameSettings.active_world, int(building_id))
+			if building != null:
+				destinations.append(building.get_display_name())
+		var tooltip := tr("carried_live_animals_tooltip").format({"count": int(group["count"]), "species": species_name})
+		if not destinations.is_empty():
+			tooltip += "\n" + tr("carried_live_animals_destination").format({"buildings": ", ".join(destinations)})
+		box.tooltip_text = TooltipText.wrap(tooltip)
+		var mark := Panel.new()
+		var style := StyleBoxFlat.new()
+		style.draw_center = false
+		style.border_color = LIVE_ANIMAL_BORDER_COLOR
+		style.set_border_width_all(2)
+		mark.add_theme_stylebox_override("panel", style)
+		mark.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		mark.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		box.add_child(mark)
+		_carried_live_marks[slot] = mark
+		slot += 1
 
 
 # --- Cintura degli attrezzi (2026-09-25, richiesta utente) ---

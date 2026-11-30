@@ -12,6 +12,7 @@
 [resource]
 script = ExtResource("1_hunting_funnel")
 secondary_resource_name = "hunting_funnel"
+trade_base_value = 1000.0
 calories_per_unit = 0.0
 category = 4
 panel_group = "traps_fishing"

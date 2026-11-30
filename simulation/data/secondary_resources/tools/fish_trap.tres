@@ -5,6 +5,7 @@
 [resource]
 script = ExtResource("1_fish_trap")
 secondary_resource_name = "fish_trap"
+trade_base_value = 80.0
 calories_per_unit = 0.0
 category = 4
 panel_group = "traps_fishing"

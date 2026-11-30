@@ -5,6 +5,7 @@
 [resource]
 script = ExtResource("1_fiber_rope")
 secondary_resource_name = "fiber_rope"
+trade_base_value = 20.0
 calories_per_unit = 0.0
 category = 3
 generation_source = 2

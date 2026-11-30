@@ -16,9 +16,15 @@ extends RefCounted
 #   - "overlay_params" (opzionale): {proprietà: valore} assegnati all'overlay appena creato, prima che entri
 #     nell'albero — un solo script per più layer (es. InfluenceLayerOverlay.influence_type);
 #   - "minimap_method": nome di un metodo di QUESTA classe che disegna il layer sulla minimappa, firma
-#     (canvas: Control, cell_px: float, world: World, visible_cells: Dictionary) ("" = nessun disegno).
+#     (canvas: Control, cell_px: float, world: World, visible_cells: Dictionary) ("" = nessun disegno);
+#   - "legend" (opzionale, 2026-11-29): [[Color, chiave tr()], ...] mostrate in alto a sinistra quando il layer è
+#     acceso (MapLayerLegend); assente = nessuna legenda.
 
 const NONE_ID := ""
+# Script degli overlay nuovi caricati per percorso, non per nome di classe (la cache delle classi dell'editor può non
+# averli ancora registrati).
+const _TRAP_LAYER_OVERLAY := preload("res://gameplay/scripts/map_layers/TrapLayerOverlay.gd")
+const _WATER_COVERAGE_OVERLAY := preload("res://gameplay/scripts/map_layers/WaterCoverageOverlay.gd")
 
 const LAYERS: Array[Dictionary] = [
 	{
@@ -26,6 +32,7 @@ const LAYERS: Array[Dictionary] = [
 		# Stesso disegno del vecchio overlay di debug del tasto N (tolto il 2026-10-04) (microcelle bloccate della griglia del pathfinding).
 		"map_overlay": preload("res://gameplay/scripts/entities/PathfindingDebugOverlay.gd"),
 		"minimap_method": "_draw_walkability_minimap",
+		"legend": [[PathfindingDebugOverlay.BLOCKED_COLOR, "map_legend_blocked"]],
 	},
 	{
 		"id": "work_areas", "name_key": "map_layer_work_areas", "icon": "🛠", "available": true,
@@ -36,15 +43,26 @@ const LAYERS: Array[Dictionary] = [
 	# Trappole (2026-11-29, richiesta utente): le trappole della macrocella accese come la Percorribilità, vedi TrapLayerOverlay.
 	{
 		"id": "traps", "name_key": "map_layer_traps", "icon": "🪤", "available": true,
-		"map_overlay": preload("res://gameplay/scripts/map_layers/TrapLayerOverlay.gd"),
+		"map_overlay": _TRAP_LAYER_OVERLAY,
 		"minimap_method": "_draw_traps_minimap",
+		"legend": [
+			[_TRAP_LAYER_OVERLAY.EMPTY_COLOR, "map_legend_trap_empty"],
+			[_TRAP_LAYER_OVERLAY.CAUGHT_COLOR, "map_legend_trap_caught"],
+			[_TRAP_LAYER_OVERLAY.BROKEN_COLOR, "map_legend_trap_broken"],
+		],
 	},
 	# Copertura acqua (2026-11-29, richiesta utente): fascia senza calo della sete, rive e tettoie delle giare, vedi
 	# WaterCoverageOverlay. Niente minimappa (la fascia esiste solo nelle celle vive).
 	{
 		"id": "water_coverage", "name_key": "map_layer_water_coverage", "icon": "💧", "available": true,
-		"map_overlay": preload("res://gameplay/scripts/map_layers/WaterCoverageOverlay.gd"),
+		"map_overlay": _WATER_COVERAGE_OVERLAY,
 		"minimap_method": "",
+		"legend": [
+			[_WATER_COVERAGE_OVERLAY.BAND_COLOR, "map_legend_water_band"],
+			[_WATER_COVERAGE_OVERLAY.ACCESS_COLOR, "map_legend_water_access"],
+			[_WATER_COVERAGE_OVERLAY.SHELTER_COLOR, "map_legend_water_shelter"],
+			[_WATER_COVERAGE_OVERLAY.SHELTER_EMPTY_COLOR, "map_legend_water_shelter_empty"],
+		],
 	},
 	{"id": "territory", "name_key": "map_layer_territory", "icon": "🚩", "available": false, "map_overlay": null, "minimap_method": ""},
 	{"id": "known_zone", "name_key": "map_layer_known_zone", "icon": "👁", "available": false, "map_overlay": null, "minimap_method": ""},
@@ -172,7 +190,6 @@ static func _draw_walkability_minimap(canvas: Control, cell_px: float, world: Wo
 # Trappole sulla minimappa (2026-11-29): le macrocelle visibili con almeno una trappola montata o rotta, nel giallo di
 # TrapLayerOverlay.
 const TRAPS_MINIMAP_ALPHA: float = 0.6
-const _TRAP_LAYER_OVERLAY := preload("res://gameplay/scripts/map_layers/TrapLayerOverlay.gd")
 
 static func _draw_traps_minimap(canvas: Control, cell_px: float, world: World, visible_cells: Dictionary) -> void:
 	var game_data: GameData = GameSettings.active_game_data

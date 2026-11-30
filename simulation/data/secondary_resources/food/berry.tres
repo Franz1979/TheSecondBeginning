@@ -5,6 +5,7 @@
 [resource]
 script = ExtResource("1_berry")
 secondary_resource_name = "berry"
+trade_base_value = 1.0
 source_subtype = "fruit_bearing"
 yield_ratio = 100.0
 calories_per_unit = 4.0

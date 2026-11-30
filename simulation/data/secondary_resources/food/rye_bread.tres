@@ -11,6 +11,7 @@
 [resource]
 script = ExtResource("1_rye_bread")
 secondary_resource_name = "rye_bread"
+trade_base_value = 8.0
 calories_per_unit = 50.0
 category = 0
 required_idea_id = "agriculture"

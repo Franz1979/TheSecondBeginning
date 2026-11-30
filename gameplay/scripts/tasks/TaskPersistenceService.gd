@@ -310,6 +310,15 @@ static func _action_type_for_step(step: Action) -> int:
 		return TaskTypes.ActionType.TAKE_ANIMALS
 	if step is PutHalterAction:
 		return TaskTypes.ActionType.PUT_HALTER
+	# NEGOTIATE (2026-11-29, MerchantNegotiateAction, trade_negotiate.tres), aggiunta insieme al proprio case in _build_step.
+	if step is MerchantNegotiateAction:
+		return TaskTypes.ActionType.NEGOTIATE
+	# DELIVER_TO_MERCHANTS (2026-11-29, MerchantDeliverAction, trade_deliver.tres).
+	if step is MerchantDeliverAction:
+		return TaskTypes.ActionType.DELIVER_TO_MERCHANTS
+	# TAKE_ANIMAL_FOR_MERCHANTS (2026-11-29, MerchantTakeAnimalAction, trade_deliver_animal.tres).
+	if step is MerchantTakeAnimalAction:
+		return TaskTypes.ActionType.TAKE_ANIMAL_FOR_MERCHANTS
 	# BEAT_FLAMES (2026-11-28, BeatFlamesAction, extinguish_fire.tres), aggiunta insieme al proprio case in _build_step.
 	if step is BeatFlamesAction:
 		return TaskTypes.ActionType.BEAT_FLAMES
@@ -649,6 +658,16 @@ static func _build_step(action_type: int, step_data: Dictionary, macro_state: Ma
 		TaskTypes.ActionType.FIRE_WATER:
 			# Attingi o getta; tempo trascorso da load_save_data, acqua e segnali nel context della Task.
 			step = FireWaterAction.new(bool(step_data.get("is_throw", false)))
+		TaskTypes.ActionType.DELIVER_TO_MERCHANTS:
+			# Durata nel costruttore; tempo trascorso da load_save_data. La carovana è nel context della Task.
+			step = MerchantDeliverAction.new(float(step_data.get("max_days", MerchantVisitService.DELIVER_DAYS)))
+		TaskTypes.ActionType.TAKE_ANIMAL_FOR_MERCHANTS:
+			# Edificio per id nel costruttore; tempo e presa da load_save_data (l'animale è nel context della Task).
+			step = MerchantTakeAnimalAction.new(int(step_data.get("trade_animal_building_id", -1)),
+				bool(step_data.get("trade_animal_halter", false)))
+		TaskTypes.ActionType.NEGOTIATE:
+			# Durata nel costruttore; tempo trascorso da load_save_data. La carovana è nel context della Task.
+			step = MerchantNegotiateAction.new(float(step_data.get("max_days", MerchantVisitService.NEGOTIATE_DAYS)))
 		TaskTypes.ActionType.BEAT_FLAMES:
 			# Tetto dell'attesa nel costruttore; tempo trascorso da load_save_data. L'edificio è nel context della Task.
 			step = BeatFlamesAction.new(float(step_data.get("max_days", FirefightingService.MAX_FIGHT_DAYS)))

@@ -168,6 +168,13 @@ enum ActionType {
 	BEAT_FLAMES,
 	# FIRE_WATER (2026-11-28, incendio passo 3 — FireWaterAction: attingi/getta, inserita da FirefightingService) — IN CODA (57).
 	FIRE_WATER,
+	# NEGOTIATE (2026-11-29, scambio col mercante — MerchantNegotiateAction, trade_negotiate.tres) — IN CODA (58).
+	NEGOTIATE,
+	# DELIVER_TO_MERCHANTS (2026-11-29, scambio col mercante passo B — MerchantDeliverAction, trade_deliver.tres) — IN CODA (59).
+	DELIVER_TO_MERCHANTS,
+	# TAKE_ANIMAL_FOR_MERCHANTS (2026-11-29, animali venduti ai mercanti — MerchantTakeAnimalAction,
+	# trade_deliver_animal.tres) — IN CODA (60).
+	TAKE_ANIMAL_FOR_MERCHANTS,
 }
 
 # Categorie di tool richiedibili da un'Action (2026-09-08, richiesta utente — SOLO struttura dati,

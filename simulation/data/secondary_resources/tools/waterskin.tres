@@ -5,6 +5,7 @@
 [resource]
 script = ExtResource("1_waterskin")
 secondary_resource_name = "waterskin"
+trade_base_value = 150.0
 calories_per_unit = 0.0
 category = 4
 panel_group = "transport"

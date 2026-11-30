@@ -191,7 +191,53 @@ func sync_footprint_preview(cell_container: Node2D, mouse_micro: Vector2i, rules
 	if rules.has_door:
 		door_px = BuildingFootprint.door_edge_offset(rules, rotation_dir) * MicroCellRenderer.CELL_SIZE
 	global_position = center
+	_set_water_band_preview(anchor, rect_size)
 	set_footprint_preview(Vector2.ZERO, Vector2(rect_size) * MicroCellRenderer.CELL_SIZE, door_px)
+
+
+# Alone azzurro della fascia della sete (2026-11-29, richiesta utente): per gli edifici dell'acqua
+# (WaterJarService.gives_water_band) il rettangolo fin dove non si perde acqua, tagliato al bordo della macrocella, in
+# pixel rispetto al centro del fantasma. Vuoto per gli altri edifici.
+const WATER_BAND_FILL := Color(0.45, 0.85, 1.0, 0.18)
+const WATER_BAND_BORDER := Color(0.45, 0.85, 1.0, 0.75)
+const WATER_BAND_BORDER_WIDTH: float = 1.5
+var _water_band_px: Rect2 = Rect2()
+
+
+func _set_water_band_preview(anchor: Vector2i, rect_size: Vector2i) -> void:
+	var band_px := Rect2()
+	if WaterJarService.gives_water_band(building_type_name):
+		var band := WaterJarService.water_band_rect(Rect2i(anchor, rect_size))
+		var px := float(MicroCellRenderer.CELL_SIZE)
+		var center := Vector2(anchor) + Vector2(rect_size) / 2.0
+		band_px = Rect2((Vector2(band.position) - center) * px, Vector2(band.size) * px)
+	if band_px != _water_band_px:
+		_water_band_px = band_px
+		queue_redraw()
+
+
+# Il velo resta fuori dall'ingombro (2026-11-29, richiesta utente: sopra il verde/rosso nascondeva la freccia della porta).
+func _draw_water_band() -> void:
+	if _water_band_px.size == Vector2.ZERO:
+		return
+	for piece in band_ring(_water_band_px, Rect2(-_footprint_rect_px / 2.0, _footprint_rect_px)):
+		draw_rect(piece, WATER_BAND_FILL)
+	draw_rect(_water_band_px, WATER_BAND_BORDER, false, WATER_BAND_BORDER_WIDTH)
+
+
+# I quattro pezzi di `outer` attorno a `inner` (contenuto in outer): sopra e sotto a tutta larghezza, ai lati alti quanto
+# inner. Pezzi vuoti scartati. Usata anche da PlacementGhost3D.
+static func band_ring(outer: Rect2, inner: Rect2) -> Array[Rect2]:
+	var pieces: Array[Rect2] = []
+	for piece in [
+		Rect2(outer.position.x, outer.position.y, outer.size.x, inner.position.y - outer.position.y),
+		Rect2(outer.position.x, inner.end.y, outer.size.x, outer.end.y - inner.end.y),
+		Rect2(outer.position.x, inner.position.y, inner.position.x - outer.position.x, inner.size.y),
+		Rect2(inner.end.x, inner.position.y, outer.end.x - inner.end.x, inner.size.y),
+	]:
+		if piece.size.x > 0.0 and piece.size.y > 0.0:
+			pieces.append(piece)
+	return pieces
 
 
 func set_footprint_preview(offset: Vector2, rect_px: Vector2, door_px: Vector2) -> void:
@@ -246,6 +292,7 @@ func rotate_clockwise() -> void:
 
 
 func _draw() -> void:
+	_draw_water_band()
 	_draw_shape()
 	if show_door_marker:
 		_draw_door_marker()

@@ -5,6 +5,7 @@
 [resource]
 script = ExtResource("1_stone")
 secondary_resource_name = "stone"
+trade_base_value = 50.0
 calories_per_unit = 0.0
 is_construction_material = true
 category = 1

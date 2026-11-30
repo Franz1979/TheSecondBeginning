@@ -10,6 +10,7 @@
 [resource]
 script = ExtResource("1_domestic_oats")
 secondary_resource_name = "domestic_oats"
+trade_base_value = 2.0
 calories_per_unit = 0.0
 category = 6
 required_idea_id = "plant_domestication"

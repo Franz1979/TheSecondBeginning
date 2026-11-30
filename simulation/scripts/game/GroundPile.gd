@@ -21,6 +21,9 @@ var macro_coords: Vector2i = Vector2i.ZERO
 # Microcella del mucchio, locale alla sua macrocella (0..World.WIDTH-1).
 var microcell: Vector2i = Vector2i.ZERO
 var resources: Dictionary = {}
+# Mucchio dei mercanti (2026-11-29, scambio col mercante): id della carovana che l'ha posato, finché l'accordo è aperto;
+# nessuno lo prende né ci scarica sopra (GroundPileService.is_locked), non scade. -1 = mucchio normale. Salvato.
+var merchant_party_id: int = -1
 # Carcasse (2026-09-26, richiesta utente — carcassa a terra): contenuto SPECIALE del mucchio, non una risorsa.
 # Una voce per animale ucciso: {"id": int, "species": String, "age_band": int (GameTypes.AgeBand), "killed_year": int,
 # "killed_day": int}. `id` (2026-09-26, macellazione) è stabile e unico — la macellazione punta a una carcassa
@@ -84,6 +87,7 @@ func to_save_data() -> Dictionary:
 		# Già JSON-nativo (stesso trattamento di Building.stored_resources in GameSaveService).
 		"resources": resources,
 		"carcasses": carcasses,
+		"merchant_party_id": merchant_party_id,
 	}
 
 

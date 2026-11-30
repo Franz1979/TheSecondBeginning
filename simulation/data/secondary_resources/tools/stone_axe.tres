@@ -5,6 +5,7 @@
 [resource]
 script = ExtResource("1_stone_axe")
 secondary_resource_name = "stone_axe"
+trade_base_value = 75.0
 calories_per_unit = 0.0
 category = 4
 panel_group = "work"

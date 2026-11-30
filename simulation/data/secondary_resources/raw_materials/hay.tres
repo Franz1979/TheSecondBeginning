@@ -14,6 +14,7 @@
 [resource]
 script = ExtResource("1_hay")
 secondary_resource_name = "hay"
+trade_base_value = 1.0
 category = 1
 calories_per_unit = 0.0
 required_idea_id = "animal_husbandry"

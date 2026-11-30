@@ -10,6 +10,7 @@
 [resource]
 script = ExtResource("1_stake_pit")
 secondary_resource_name = "stake_pit"
+trade_base_value = 300.0
 calories_per_unit = 0.0
 category = 4
 panel_group = "traps_fishing"

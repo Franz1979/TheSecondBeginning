@@ -54,7 +54,7 @@ static func collect(ctx: GameContext, provider: Dictionary, _assigned: Dictionar
 		jobs.append(_job(ctx, provider, "%s:lead_tied:%d" % [KIND, int(record["id"])],
 			String(tied_entry.get("wild_species", "")), macro, lot, 0, 0.5 + float(int(record["id"])),
 			claimers[0] if not claimers.is_empty() else null, false, {"trap_id": -1, "led_id": int(record["id"]), "animal_id": -1},
-			String(tied_entry.get("species", "")) if tied_entry.has("animal_id") else ""))
+			String(tied_entry.get("species", "")) if tied_entry.has("animal_id") or bool(tied_entry.get("domestic", false)) else ""))
 	# Dal recinto alla stalla (2026-11-19).
 	for building in ctx.world.buildings:
 		if not _is_waiting_pen(building) or not ctx.live_cells.has(Vector2i(building.macro_x, building.macro_y)):
