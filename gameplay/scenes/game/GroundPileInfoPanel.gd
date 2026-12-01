@@ -14,6 +14,7 @@ extends VBoxContainer
 
 
 func _ready() -> void:
+	MicroCellInspectionPanel.add_double_click_hint(self)
 	clear()
 
 

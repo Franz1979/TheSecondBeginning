@@ -3,14 +3,31 @@ extends Node2D
 
 # Layer della mappa "Trappole" 🪤 (2026-11-29, richiesta utente — come "Percorribilità"): accende le trappole della
 # macrocella corrente, che a vista normale sono piccole (una microcella). Ogni trappola: la sua microcella piena (l'alone di
-# 3x3 tolto il 2026-11-29, richiesta utente), nel colore dello stato — gialla montata e vuota, verde con prede dentro, grigia rotta.
+# 3x3 tolto il 2026-11-29, richiesta utente), nel colore del suo tipo (2026-12-01, richiesta utente: prima era il colore dello
+# stato); una trappola rotta resta del colore del suo tipo ma spenta (BROKEN_ALPHA). Lo stato "con prede" non si vede più qui:
+# lo mostrano il disegno della trappola (cesta chiusa, imbuto) e il pannello.
 # Figlio del container della cella (MapLayerRegistry), si ridisegna da sé quando cambiano le trappole
 # (GameData.placed_traps_revision). La vista 3D legge gli stessi rettangoli (layer_rects / layer_signature, GameStateReader).
 
-const EMPTY_COLOR := Color(1.0, 0.85, 0.1)
-const CAUGHT_COLOR := Color(0.2, 0.95, 0.3)
-const BROKEN_COLOR := Color(0.65, 0.65, 0.65)
+const SNARE_COLOR := Color(1.0, 0.85, 0.1)          # lacciolo: giallo
+const STAKE_PIT_COLOR := Color(0.95, 0.2, 0.15)     # fossa a pali: rosso
+const BIRD_NET_COLOR := Color(0.35, 0.8, 1.0)       # rete per uccelli: azzurro
+const FISH_TRAP_COLOR := Color(0.65, 0.3, 0.9)      # nassa: viola (il blu si confonderebbe con l'acqua)
+const DROP_BASKET_COLOR := Color(1.0, 0.55, 0.1)    # cesta a caduta: arancione
+const HUNTING_FUNNEL_COLOR := Color(1.0, 0.45, 0.75)  # imbuto di caccia: rosa
+const OTHER_COLOR := Color(0.9, 0.9, 0.9)           # tipo sconosciuto
+const QUARRY_COLORS := {
+	"small_game": SNARE_COLOR,
+	"big_game": STAKE_PIT_COLOR,
+	"birds": BIRD_NET_COLOR,
+	"fish": FISH_TRAP_COLOR,
+	"live_small_game": DROP_BASKET_COLOR,
+	"live_big_game": HUNTING_FUNNEL_COLOR,
+}
+# Solo per la legenda: un campione grigio accanto a "rotta (colore spento)".
+const BROKEN_LEGEND_COLOR := Color(0.65, 0.65, 0.65)
 const CORE_ALPHA := 0.85
+const BROKEN_ALPHA := 0.3
 
 var _cell: LiveMacroCell = null
 var _drawn_revision: int = -1
@@ -56,14 +73,19 @@ func _rebuild() -> void:
 		return
 	_drawn_revision = game_data.placed_traps_revision
 	var macro := Vector2i(_cell.macro_x, _cell.macro_y)
-	var cores: Array = []
 	for trap in TrapService.traps_in_macro_cell(game_data, macro):
-		cores.append([trap.lot, CAUGHT_COLOR if trap.get_caught() > 0 else EMPTY_COLOR])
+		_add(Rect2i(trap.lot, Vector2i.ONE), _type_color(trap.trap_name), CORE_ALPHA)
 	for broken in TrapService.broken_in_macro_cell(game_data, macro):
-		cores.append([Vector2i(int(broken.get("lot_x", 0)), int(broken.get("lot_y", 0))), BROKEN_COLOR])
-	for core in cores:
-		_add(Rect2i(core[0], Vector2i.ONE), core[1], CORE_ALPHA)
+		var lot := Vector2i(int(broken.get("lot_x", 0)), int(broken.get("lot_y", 0)))
+		_add(Rect2i(lot, Vector2i.ONE), _type_color(String(broken.get("trap_name", ""))), BROKEN_ALPHA)
 	queue_redraw()
+
+
+static func _type_color(trap_name: String) -> Color:
+	var rules := TrapService.get_rules(trap_name)
+	if rules == null:
+		return OTHER_COLOR
+	return QUARRY_COLORS.get(rules.trap_quarry, OTHER_COLOR)
 
 
 func _add(rect: Rect2i, color: Color, alpha: float) -> void:

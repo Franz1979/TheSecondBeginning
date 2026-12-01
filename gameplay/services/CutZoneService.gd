@@ -99,7 +99,8 @@ static func get_cell_series_lot(series: Dictionary) -> Vector2i:
 # della cella viva), senza filtro per tipo; con `individual`, solo se la microcella è raggiungibile. Stessa forma di
 # list_available_plants.
 static func list_available_plants_in_lot(
-	live_cells: Dictionary, macro_coords: Vector2i, lot: Vector2i, individual: HumanIndividual, reserved: Dictionary
+	live_cells: Dictionary, macro_coords: Vector2i, lot: Vector2i, individual: HumanIndividual, reserved: Dictionary,
+	ignore_traps: bool = false
 ) -> Array[Dictionary]:
 	var plants: Array[Dictionary] = []
 	var cell: LiveMacroCell = live_cells.get(macro_coords)
@@ -107,8 +108,9 @@ static func list_available_plants_in_lot(
 		return plants
 	if individual != null and not HaulZoneService.is_cell_reachable(individual, macro_coords, lot):
 		return plants
-	# Microcella con una trappola montata (2026-11-07): le sue piante non si tagliano.
-	if TrapService.trap_lots(GameSettings.active_game_data, macro_coords).has(lot):
+	# Microcella con una trappola montata (2026-11-07): le sue piante non si tagliano. Non per il taglio di un cantiere
+	# (`ignore_traps`, 2026-11-30, SiteCutService): lì la trappola si distrugge.
+	if not ignore_traps and TrapService.trap_lots(GameSettings.active_game_data, macro_coords).has(lot):
 		return plants
 	# Individui del lotto dall'indice condiviso (VegetationLotIndex, 2026-10-28), non più un giro su tutte le piante.
 	for object_type in PLANT_OBJECT_TYPES:
@@ -128,9 +130,10 @@ static func list_available_plants_in_lot(
 # Pianta successiva di una serie su microcella: la prima delle piante vive e libere della cella (stessa microcella,
 # quindi tutte alla stessa distanza dal pipottino); {} se nessuna.
 static func choose_plant_in_lot(
-	live_cells: Dictionary, macro_coords: Vector2i, lot: Vector2i, individual: HumanIndividual, reserved: Dictionary
+	live_cells: Dictionary, macro_coords: Vector2i, lot: Vector2i, individual: HumanIndividual, reserved: Dictionary,
+	ignore_traps: bool = false
 ) -> Dictionary:
-	var plants := list_available_plants_in_lot(live_cells, macro_coords, lot, individual, reserved)
+	var plants := list_available_plants_in_lot(live_cells, macro_coords, lot, individual, reserved, ignore_traps)
 	return plants[0] if not plants.is_empty() else {}
 
 

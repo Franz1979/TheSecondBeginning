@@ -385,9 +385,13 @@ map_layer_work_areas,Work areas
 map_layer_traps,Traps
 map_layer_water_coverage,Water coverage
 map_legend_blocked,Not walkable
-map_legend_trap_empty,"Trap set, empty"
-map_legend_trap_caught,Trap with catch inside
-map_legend_trap_broken,Broken trap
+map_legend_trap_snare,Snare
+map_legend_trap_stake_pit,Stake pit
+map_legend_trap_bird_net,Bird net
+map_legend_trap_fish_trap,Fish trap
+map_legend_trap_drop_basket,Drop basket
+map_legend_trap_hunting_funnel,Hunting funnel
+map_legend_trap_broken,"Broken trap (type colour, faded)"
 map_legend_water_band,No-thirst band: no water lost here
 map_legend_water_access,Bank: drink and fill the waterskin
 map_legend_water_shelter,Jar shelter with water: drink here
@@ -1628,11 +1632,12 @@ job_site_cut,"Cutting · {building} site"
 job_site_cut_cell,"Cutting · {building} site (cell {index}/{count})"
 task_assignment_kind_site_cut,Site clearing cuts
 task_assignment_kind_clear_cut,Microcell clearing
-job_clear_plants,"Cutting · Remove everything ({count} plants)"
+job_clear_plants,"Cutting · Clear ({plants})"
 task_assignment_kind_clear_quarry,Rock clearing
-job_clear_rock,"Quarry · Remove the whole rock ({count} extractions)"
-job_clear_clay,"Quarry · Remove all the clay ({count} digs)"
-clear_order_cancel_tooltip,"Cancel the removal: the microcell is no longer marked. Whoever is already working there finishes their job of 5."
+task_assignment_kind_clear_pebbles,Pebble clearing
+job_clear_rock,"Quarry · Clear the rock ({count} extractions)"
+job_clear_clay,"Quarry · Clear the clay ({count} digs)"
+clear_order_cancel_tooltip,"Cancel the clearing: the microcell is no longer marked. Whoever is already working there finishes their job of 5."
 job_butcher,"Butchering · {species}"
 task_assignment_kind_butcher,Butchering
 job_postponed_site_cut,"Postponed by {name}: waiting for the trees to be cut"
@@ -1898,15 +1903,33 @@ drawer_order_player_transport_blocked,Nothing to take at the source or no room a
 microcell_inspection_birds,"Birds: {level}"
 microcell_inspection_pasture,"Usual grazing ground of large animals"
 microcell_inspection_pasture_hint,"Tip: place suitable traps in the area"
-microcell_clear_button,Remove everything
-microcell_clear_cancel_button,Cancel removal
-microcell_clear_plants_detail,"Mark the microcell for clearing: the job list gets one job every 5 plants, for whoever has an axe, up to 4 people at once."
-microcell_clear_rock_detail,"Mark the whole rock for removal: the job list gets one job every 5 extractions, for whoever has a pickaxe, up to 4 people at once."
-microcell_clear_clay_detail,"Mark the deposit to be dug out completely, so it can be built on: the job list gets one job every 5 digs, for whoever has a pickaxe, up to 4 people at once. The clay goes to storage."
-microcell_clear_cancel_detail,"The microcell is no longer marked: whoever is already working there finishes their job of 5."
-microcell_clear_status,"To remove: {count} plants"
-microcell_clear_rock_status,"To remove: {count} extractions"
-microcell_clear_clay_status,"To remove: {count} digs"
+microcell_clear_button,Clear
+microcell_clear_cancel_button,Cancel clearing
+microcell_clear_plants_detail,Cuts all the plants in the microcell.
+microcell_clear_rock_detail,Removes the whole rock. The pebbles stay on the ground.
+microcell_clear_clay_detail,Digs out all the clay.
+microcell_clear_cancel_detail,Whoever is already working finishes their round.
+microcell_clear_parts_status,"To clear: {parts}"
+microcell_clear_part_extractions,rock ({count} extractions)
+microcell_clear_part_digs,clay ({count} digs)
+microcell_clear_part_tree,1 tree
+microcell_clear_part_trees,{count} trees
+microcell_clear_part_shrub,1 shrub
+microcell_clear_part_shrubs,{count} shrubs
+microcell_clear_part_pebbles,{count} pebbles
+microcell_clear_finishing_status,Finishing the work in progress
+microcell_clear_all_detail,"Removes rock, trees, shrubs and pebbles. The grass stays."
+microcell_clear_rock_pebbles_detail,Removes the rock and carries the pebbles away.
+job_clear_pebbles,"Gathering · Clear the pebbles ({count} pebbles)"
+clear_order_workers_label,Assigned workers:
+clear_order_workers_tooltip,How many people work together on this clearing. You can change it later too.
+job_cut_plant,"Cutting · {plant}"
+plant_cut_button,Cut
+plant_cut_cancel_button,Cancel cutting
+plant_cut_detail,Someone with an axe will come and cut this plant.
+plant_cut_cancel_detail,Whoever is already cutting it finishes.
+plant_cut_status,To cut
+plant_cut_order_cancel_tooltip,"Cancel the cutting: the plant is no longer marked. Whoever is already cutting it finishes."
 bird_presence_none,none
 bird_presence_few,few
 bird_presence_some,several
@@ -2387,6 +2410,7 @@ drawer_order_live_product_row,"{building}: collection, take away {quantity} {res
 pending_stock_live_product,"Animal products to collect"
 pending_stock_live_product_missing,"No storage with room for the products of: {buildings}"
 microcell_inspection_building_occupied,Cell occupied by {building} — single click for details
+microcell_double_click_hint,Double click: see microcell details
 advice_header,Advice
 advice_close,Close
 options_show_strategic_hints,Show strategic advice
@@ -2453,3 +2477,10 @@ market_price_wanted_tooltip,The merchants are looking for this: ×{factor}
 market_price_unwanted_tooltip,The merchants don't want this: ×{factor}
 market_price_factor,{whole}.{tenths}
 task_trade_step_take_animal,Takes the animal to bring to the merchants
+toolkit_container_unit,"{name}: {quantity} / {capacity} ounces"
+toolkit_container_unit_water,"{name}: {quantity} / {capacity}"
+toolkit_container_unit_empty,Empty jar
+toolkit_container_unit_empty_water,Empty jar
+toolkit_container_unit_missing,Jar not mounted
+toolkit_container_unit_missing_water,Jar not mounted
+toolkit_container_unit_uses,Uses left: {uses} of {max}

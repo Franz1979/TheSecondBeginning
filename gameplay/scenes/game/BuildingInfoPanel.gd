@@ -3757,8 +3757,19 @@ func _refresh_toolkit(building: Building) -> void:
 	_container_caption.mouse_filter = Control.MOUSE_FILTER_STOP
 	if containers.is_empty():
 		_container_grid.add_child(_toolkit_empty_label("toolkit_containers_empty" + suffix))
-	for container in containers:
-		_container_grid.add_child(_build_toolkit_chip(building, container))
+	# Un riquadro per pezzo (2026-11-30, richiesta utente — come le giare singole della tettoia): pezzi occupati con la
+	# loro risorsa (StorageContainerService.unit_contents), poi i vuoti, poi i grigi dei pezzi non montati fino al massimo.
+	for container in names:
+		var contents := StorageContainerService.unit_contents(building, container)
+		var mounted := BuildingToolkitService.get_quantity(building, container)
+		var uses_list := BuildingToolkitService.get_remaining_uses_list(building, container)
+		var max_uses := ToolInstance.get_max_uses(container)
+		for index in range(mounted):
+			var content: Dictionary = contents[index] if index < contents.size() else {}
+			var uses := int(uses_list[index]) if index < uses_list.size() else -1
+			_container_grid.add_child(_build_container_unit_chip(building, container, content, uses, max_uses))
+		for index in range(maxi(BuildingToolkitService.get_units_per_type(building, container) - mounted, 0)):
+			_container_grid.add_child(_build_missing_container_slot(container))
 
 
 func _toolkit_empty_label(key: String) -> Label:
@@ -3801,6 +3812,60 @@ func _build_toolkit_chip(building: Building, tool_name: String) -> Control:
 			toolkit_withdraw_requested.emit(building, tool_name)
 	)
 	return chip
+
+
+# Riquadro di un singolo pezzo contenitore (2026-11-30, richiesta utente — un riquadro per vaso): once contenute in
+# numero, icona piccola della risorsa in alto a destra, livello a sinistra, usi del pezzo in basso; vuoto = sbiadito.
+# `content` = {resource, quantity} o vuoto; `uses` < 0 = usi sconosciuti. Clic come il riquadro di prima: torna nel
+# magazzino un pezzo vuoto (rifiutato se blocks_removal).
+func _build_container_unit_chip(building: Building, container: String, content: Dictionary, uses: int,
+		max_uses: int) -> Control:
+	var suffix := StorageContainerService.text_suffix(container)
+	var capacity := StorageContainerService.unit_capacity(container)
+	var resource_name := String(content.get("resource", ""))
+	var quantity := int(content.get("quantity", 0))
+	var chip := _build_missing_material_chip(container, quantity, str(quantity) if quantity > 0 else " ")
+	var lines: Array[String] = []
+	if resource_name == "":
+		chip.modulate = Color(1, 1, 1, 0.45)
+		lines.append(tr("toolkit_container_unit_empty" + suffix))
+	else:
+		lines.append(tr("toolkit_container_unit" + suffix).format({"name": IconRegistry.get_resource_display_name(resource_name),
+			"quantity": quantity, "capacity": capacity}))
+		var resource_icon: Control = IconRegistry.get_resource_icon_node(resource_name)
+		if resource_icon != null:
+			resource_icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			resource_icon.anchor_left = 0.5
+			resource_icon.anchor_top = 0.0
+			resource_icon.anchor_right = 1.0
+			resource_icon.anchor_bottom = 0.5
+			chip.add_child(resource_icon)
+	if capacity > 0:
+		chip.add_child(_build_container_fill_bar(float(quantity) / float(capacity)))
+	if max_uses > 0 and uses >= 0:
+		chip.add_child(_build_uses_bar(float(uses) / float(max_uses)))
+		lines.append(tr("toolkit_container_unit_uses").format({"uses": uses, "max": max_uses}))
+	lines.append(tr(("toolkit_container_click_blocked" if StorageContainerService.blocks_removal(building, container)
+		else "toolkit_container_click_return") + suffix))
+	chip.tooltip_text = TooltipText.wrap("\n".join(lines))
+	chip.mouse_filter = Control.MOUSE_FILTER_STOP
+	chip.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	chip.gui_input.connect(func(event: InputEvent) -> void:
+		if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
+			accept_event()
+			toolkit_withdraw_requested.emit(building, container)
+	)
+	return chip
+
+
+# Posto di un pezzo contenitore non montato (fino al massimo del tipo): riquadro grigio come uno slot libero.
+func _build_missing_container_slot(container: String) -> Control:
+	var slot := ColorRect.new()
+	slot.custom_minimum_size = Vector2(MISSING_MATERIAL_CHIP_SIZE, MISSING_MATERIAL_CHIP_SIZE)
+	slot.color = Color(0.25, 0.27, 0.3, 1.0)
+	slot.tooltip_text = TooltipText.wrap(tr("toolkit_container_unit_missing" + StorageContainerService.text_suffix(container)))
+	slot.mouse_filter = Control.MOUSE_FILTER_STOP
+	return slot
 
 
 # Livello di un contenitore dell'Attrezzeria (2026-11-13, vasi da semi): barra verticale a sinistra, piena dal basso.

@@ -1047,6 +1047,26 @@ static func traps_at(game_data: GameData, macro_coords: Vector2i, lot: Vector2i)
 	return result
 
 
+# Distrugge le trappole montate sulla microcella `lot` di `macro_coords` (2026-11-30, richiesta utente: cantiere piazzato
+# sopra una trappola, il suo taglio la toglie — SiteCutService.make_series). Come la rottura per usura (_consume_use):
+# prede rimaste perse e contate come marcite; nessun riposo del posto (c'è un edificio, il piazzamento lo esclude già).
+# Quante ne ha tolte.
+static func destroy_traps_at(game_data: GameData, macro_coords: Vector2i, lot: Vector2i, reason: String) -> int:
+	var removed := 0
+	for trap in traps_in_macro_cell(game_data, macro_coords):
+		if trap.lot != lot:
+			continue
+		var rules := get_rules(trap.trap_name)
+		if rules != null:
+			_count_outcome(game_data, trap, rules, HuntTrapStatsService.TRAP_SPOILED)
+		game_data.placed_traps.erase(trap)
+		removed += 1
+		log_line("%s #%d in %s %s: %s, la trappola è distrutta" % [trap.trap_name, trap.id, trap.macro_coords, trap.lot, reason])
+	if removed > 0:
+		game_data.placed_traps_revision += 1
+	return removed
+
+
 # Microcelle con una trappola montata nella macrocella (insieme: lot -> true). Il taglio le salta (CutZoneService, 2026-11-07):
 # la rete è tesa tra quelle piante.
 static func trap_lots(game_data: GameData, macro_coords: Vector2i) -> Dictionary:

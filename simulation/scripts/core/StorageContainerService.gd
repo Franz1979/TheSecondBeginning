@@ -110,6 +110,28 @@ static func units_used(building: Building, container: String, except_resource: S
 	return total
 
 
+# Contenuto di ogni contenitore occupato (2026-11-30, richiesta utente — un riquadro per vaso nel pannello): un elemento
+# {resource, quantity} per pezzo, risorse in ordine di nome, per ognuna i pezzi pieni e poi il parziale. Stesso conto di
+# units_for/units_used (un contenitore, una risorsa): nessun contenuto salvato per pezzo.
+static func unit_contents(building: Building, container: String) -> Array[Dictionary]:
+	var result: Array[Dictionary] = []
+	var per_unit := unit_capacity(container)
+	if building == null or container == "" or per_unit <= 0:
+		return result
+	var names: Array[String] = []
+	for resource_name in building.stored_resources.keys():
+		if _held_in(building, String(resource_name), container):
+			names.append(String(resource_name))
+	names.sort()
+	for resource_name in names:
+		var left := int((building.stored_resources[resource_name] as Dictionary).get("quantity", 0))
+		while left > 0:
+			var in_unit := mini(left, per_unit)
+			result.append({"resource": resource_name, "quantity": in_unit})
+			left -= in_unit
+	return result
+
+
 # Misure di `resource_name` che il magazzino può ancora ricevere: il resto del suo contenitore non pieno più i contenitori
 # liberi (un contenitore, una risorsa).
 static func room(building: Building, resource_name: String) -> int:

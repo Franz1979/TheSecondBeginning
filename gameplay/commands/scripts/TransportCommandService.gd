@@ -123,6 +123,22 @@ static func assign_pickup(
 	)
 
 
+# Sassi di uno sgombero della microcella (2026-12-01, ClearOrderService.PEBBLES_KEY): la stessa raccolta di assign_pickup
+# (zona 1×1 sulla roccia, solo sassi), ClearOrderService.PEBBLE_TRIPS viaggi, senza avvisi (lavoro preso dalla lista).
+static func assign_clear_pebbles(ctx: GameContext, worker: HumanIndividual, macro_coords: Vector2i, lot: Vector2i, effects: GameEffects) -> void:
+	if worker == null:
+		return
+	var cell: LiveMacroCell = ctx.live_cells.get(macro_coords)
+	if cell == null or cell.macro_state == null:
+		return
+	var task := TaskBuilderService.build_haul_zone_task(ClearOrderService.make_pebble_zone(macro_coords, lot), true, 0)
+	effects.wire_task(GameEffects.WireKind.HAUL_ZONE, task, worker)
+	AssignService.assign(
+		AssignRequest.create(worker, task, "task_activity_pickup", true).at_microcell(macro_coords, lot, "pickup"),
+		ctx.age_band_of(worker), effects
+	)
+
+
 # Raccolta nella zona `area` (`order`: kind/category/resource_name/repeat/trips, opzionale stock_fill). Icona al centro
 # della zona. `silent` (ordini "Raccogli" del cassetto): nessun avviso, popup né X. `drawer_order_id`: ordine del
 # cassetto, scritto nella zona (viaggia con le ripetizioni, DrawerOrderService.task_zone_info); -1 = comando.

@@ -77,9 +77,13 @@ map_layer_work_areas,Aree di lavoro
 map_layer_traps,Trappole
 map_layer_water_coverage,Copertura acqua
 map_legend_blocked,Non percorribile
-map_legend_trap_empty,"Trappola montata, vuota"
-map_legend_trap_caught,Trappola con prede dentro
-map_legend_trap_broken,Trappola rotta
+map_legend_trap_snare,Lacciolo
+map_legend_trap_stake_pit,Fossa a pali
+map_legend_trap_bird_net,Rete per uccelli
+map_legend_trap_fish_trap,Nassa
+map_legend_trap_drop_basket,Cesta a caduta
+map_legend_trap_hunting_funnel,Imbuto di caccia
+map_legend_trap_broken,"Trappola rotta (colore del tipo, spento)"
 map_legend_water_band,Fascia senza sete: qui non si perde acqua
 map_legend_water_access,Riva: si beve e si riempie l'otre
 map_legend_water_shelter,Tettoia delle giare con acqua: si beve
@@ -428,6 +432,7 @@ microcell_inspection_title,Microcella ({x}; {y})
 microcell_inspection_only_grass,Contiene solo erba.
 microcell_inspection_empty,Cella senza risorse.
 microcell_inspection_building_occupied,Cella occupata da {building} — click singolo per i dettagli
+microcell_double_click_hint,Doppio clic: vedi dettaglio microcella
 microcell_inspection_resources_header,Risorse raccoglibili:
 microcell_inspection_resource_line,- {resource}: {quantity}
 microcell_inspection_unknown_resource,- Risorsa sconosciuta
@@ -1692,11 +1697,12 @@ job_site_cut,"Taglio · Cantiere {building}"
 job_site_cut_cell,"Taglio · Cantiere {building} (cella {index}/{count})"
 task_assignment_kind_site_cut,Taglio per i cantieri
 task_assignment_kind_clear_cut,Sgombero delle microcelle
-job_clear_plants,"Taglio · Rimuovi tutto ({count} piante)"
+job_clear_plants,"Taglio · Sgombera ({plants})"
 task_assignment_kind_clear_quarry,Sgombero delle rocce
-job_clear_rock,"Cava · Rimuovi tutta la roccia ({count} estrazioni)"
-job_clear_clay,"Cava · Rimuovi tutta l'argilla ({count} scavi)"
-clear_order_cancel_tooltip,"Annulla la rimozione: la microcella non è più segnata. Chi ci sta già lavorando finisce il suo lavoro da 5."
+task_assignment_kind_clear_pebbles,Sgombero dei sassi
+job_clear_rock,"Cava · Sgombera la roccia ({count} estrazioni)"
+job_clear_clay,"Cava · Sgombera l'argilla ({count} scavi)"
+clear_order_cancel_tooltip,"Annulla lo sgombero: la microcella non è più segnata. Chi ci sta già lavorando finisce il suo lavoro da 5."
 job_butcher,"Macellazione · {species}"
 task_assignment_kind_butcher,Macellazione
 job_postponed_site_cut,"Rimandato da {name}: in attesa del taglio"
@@ -1962,15 +1968,33 @@ drawer_order_player_transport_blocked,Niente da prendere nella partenza o nessun
 microcell_inspection_birds,"Uccelli: {level}"
 microcell_inspection_pasture,"Pascolo abituale di grossi animali"
 microcell_inspection_pasture_hint,"Suggerimento: piazza trappole adeguate nella zona"
-microcell_clear_button,Rimuovi tutto
-microcell_clear_cancel_button,Annulla rimozione
-microcell_clear_plants_detail,"Segna la microcella da sgomberare: nella lista dei lavori nasce un lavoro ogni 5 piante, per chi ha l'ascia, fino a 4 persone insieme."
-microcell_clear_rock_detail,"Segna la roccia da togliere tutta: nella lista dei lavori nasce un lavoro ogni 5 estrazioni, per chi ha il piccone, fino a 4 persone insieme."
-microcell_clear_clay_detail,"Segna il giacimento da scavare tutto, così ci si può costruire: nella lista dei lavori nasce un lavoro ogni 5 scavi, per chi ha il piccone, fino a 4 persone insieme. L'argilla va al deposito."
-microcell_clear_cancel_detail,"La microcella non è più segnata: chi ci sta già lavorando finisce il suo lavoro da 5."
-microcell_clear_status,"Da rimuovere: {count} piante"
-microcell_clear_rock_status,"Da rimuovere: {count} estrazioni"
-microcell_clear_clay_status,"Da rimuovere: {count} scavi"
+microcell_clear_button,Sgombera
+microcell_clear_cancel_button,Annulla sgombero
+microcell_clear_plants_detail,Taglia tutte le piante della microcella.
+microcell_clear_rock_detail,Toglie tutta la roccia. I sassi restano a terra.
+microcell_clear_clay_detail,Scava tutta l'argilla.
+microcell_clear_cancel_detail,Chi sta già lavorando finisce il suo giro.
+microcell_clear_parts_status,"Da sgomberare: {parts}"
+microcell_clear_part_extractions,roccia ({count} estrazioni)
+microcell_clear_part_digs,argilla ({count} scavi)
+microcell_clear_part_tree,1 albero
+microcell_clear_part_trees,{count} alberi
+microcell_clear_part_shrub,1 cespuglio
+microcell_clear_part_shrubs,{count} cespugli
+microcell_clear_part_pebbles,{count} sassi
+microcell_clear_finishing_status,Si finiscono i lavori in corso
+microcell_clear_all_detail,"Toglie roccia, alberi, cespugli e sassi. L'erba resta."
+microcell_clear_rock_pebbles_detail,Toglie la roccia e porta via i sassi.
+job_clear_pebbles,"Raccolta · Sgombera i sassi ({count} sassi)"
+clear_order_workers_label,Lavoratori assegnati:
+clear_order_workers_tooltip,Quante persone lavorano insieme a questo sgombero. Puoi cambiarlo anche dopo.
+job_cut_plant,"Taglio · {plant}"
+plant_cut_button,Taglia
+plant_cut_cancel_button,Annulla taglio
+plant_cut_detail,Qualcuno con l'ascia verrà a tagliare questa pianta.
+plant_cut_cancel_detail,Chi la sta già tagliando finisce.
+plant_cut_status,Da tagliare
+plant_cut_order_cancel_tooltip,"Annulla il taglio: la pianta non è più segnata. Chi la sta già tagliando finisce."
 bird_presence_none,nessuno
 bird_presence_few,pochi
 bird_presence_some,parecchi
@@ -2540,3 +2564,10 @@ market_price_wanted_tooltip,I mercanti cercano questa merce: ×{factor}
 market_price_unwanted_tooltip,I mercanti non vogliono questa merce: ×{factor}
 market_price_factor,"{whole},{tenths}"
 task_trade_step_take_animal,Prende l'animale da portare ai mercanti
+toolkit_container_unit,"{name}: {quantity} / {capacity} once"
+toolkit_container_unit_water,"{name}: {quantity} / {capacity}"
+toolkit_container_unit_empty,Vaso vuoto
+toolkit_container_unit_empty_water,Giara vuota
+toolkit_container_unit_missing,Vaso non montato
+toolkit_container_unit_missing_water,Giara non montata
+toolkit_container_unit_uses,Usi rimasti: {uses} su {max}

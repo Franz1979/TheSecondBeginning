@@ -74,10 +74,25 @@ static func get_depleted_positions(macro_state: MacroCellState) -> Dictionary:
 static func has_waste_pebbles(macro_state: MacroCellState, position: Vector2i) -> bool:
 	if not is_depleted(macro_state, position):
 		return false
+	return get_waste_pebbles(macro_state, position) > 0
+
+
+# Sassi (risorsa di scarto dell'estrazione) sul lotto della roccia in `position`, esaurita o no: la stessa quantità che
+# conta has_waste_pebbles. 0 se non è una roccia o ROCK non lascia scarto. Usata anche dallo sgombero della microcella
+# (2026-12-01, ClearOrderService.count_pebbles).
+static func get_waste_pebbles(macro_state: MacroCellState, position: Vector2i) -> int:
+	if macro_state == null:
+		return 0
 	var rules := ResourceCalculator.get_density_rules(GameTypes.WorldObjectType.ROCK)
 	if rules == null or rules.extraction_waste_resource_name == "":
-		return false
-	return LotCapacityService.get_available(macro_state, rules.extraction_waste_resource_name, position) > 0
+		return 0
+	return LotCapacityService.get_available(macro_state, rules.extraction_waste_resource_name, position)
+
+
+# Nome della risorsa di scarto dell'estrazione ("pebble"), "" se ROCK non ne lascia.
+static func get_waste_resource_name() -> String:
+	var rules := ResourceCalculator.get_density_rules(GameTypes.WorldObjectType.ROCK)
+	return rules.extraction_waste_resource_name if rules != null else ""
 
 
 # true se in `position` c'è una roccia ancora in piedi (in stone_positions e non esaurita).

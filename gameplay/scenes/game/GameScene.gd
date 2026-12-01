@@ -709,6 +709,11 @@ func _ready() -> void:
 	vegetation_info_panel = VEGETATION_INFO_PANEL_SCENE.instantiate()
 	game_info_tabs.selection_content.add_child(vegetation_info_panel)
 	vegetation_info_panel.cut_requested.connect(_on_cut_requested)
+	# "Taglia" sul clic singolo (2026-11-30): ordine al villaggio per questa pianta, vedi _toggle_plant_cut_order.
+	vegetation_info_panel.clear_control.clear_toggled.connect(func(marked: bool) -> void:
+		if not selected_vegetation.is_empty():
+			_toggle_plant_cut_order(selected_vegetation, marked)
+	)
 	# human_individual_info_panel vive nella STESSA SelectionTab, sibling di vegetation_info_panel
 	# ed empty_selection_label — mai visibile insieme a vegetation_info_panel per costruzione
 	# (selezione reciprocamente esclusiva, vedi _select_vegetation/individual.is_selected=false),
@@ -801,6 +806,16 @@ func _ready() -> void:
 	# stesso identico principio "componente muto" degli altri quattro.
 	stone_info_panel = STONE_INFO_PANEL_SCENE.instantiate()
 	game_info_tabs.selection_content.add_child(stone_info_panel)
+	# "Sgombera roccia" sul clic singolo (2026-11-30): lo stesso ordine della vista microcella, sulla microcella della roccia.
+	stone_info_panel.clear_control.clear_toggled.connect(func(marked: bool) -> void:
+		if not selected_stone.is_empty():
+			_toggle_clear_order(selected_stone["macro_coords"], selected_stone["position"], marked,
+				stone_info_panel.clear_control.get_workers())
+	)
+	stone_info_panel.clear_control.workers_changed.connect(func(workers: int) -> void:
+		if not selected_stone.is_empty():
+			_set_clear_order_workers(selected_stone["macro_coords"], selected_stone["position"], workers)
+	)
 	# animal_info_panel (2026-09-25, richiesta utente) — altro sibling nella STESSA SelectionTab,
 	# stesso principio "componente muto" degli altri.
 	animal_info_panel = ANIMAL_INFO_PANEL_SCENE.instantiate()
@@ -818,10 +833,16 @@ func _ready() -> void:
 	# SelectionTab, stesso identico principio "componente muto" degli altri sei.
 	micro_cell_inspection_panel = MICRO_CELL_INSPECTION_PANEL_SCENE.instantiate()
 	game_info_tabs.selection_content.add_child(micro_cell_inspection_panel)
-	# "Rimuovi tutto" (2026-11-15, ClearOrderService): segna o toglie lo sgombero della microcella selezionata.
-	micro_cell_inspection_panel.clear_toggled.connect(func(marked: bool) -> void:
+	# "Sgombera" (2026-11-15, ClearOrderService): segna o toglie lo sgombero della microcella selezionata.
+	micro_cell_inspection_panel.clear_control.clear_toggled.connect(func(marked: bool) -> void:
 		if not selected_microcell.is_empty():
-			_toggle_clear_order(selected_microcell["macro_coords"], selected_microcell["lot"], marked)
+			_toggle_clear_order(selected_microcell["macro_coords"], selected_microcell["lot"], marked,
+				micro_cell_inspection_panel.clear_control.get_workers(), true)
+	)
+	# Persone dello sgombero (2026-12-01): cambiabili anche a ordine partito.
+	micro_cell_inspection_panel.clear_control.workers_changed.connect(func(workers: int) -> void:
+		if not selected_microcell.is_empty():
+			_set_clear_order_workers(selected_microcell["macro_coords"], selected_microcell["lot"], workers)
 	)
 	# "🎯 centra" (Step 3, richiesta utente 2026-09-04): non più un bottone per-pannello (era dentro
 	# human_individual_info_panel, funzionava solo per individui) — un solo bottone condiviso
@@ -3871,6 +3892,7 @@ func _refresh_stone_panel() -> void:
 		stone_info_panel.clear()
 		return
 	stone_info_panel.show_stone(RockStoneService.get_remaining_stone(cell.macro_state, rock_position))
+	_apply_clear_action(stone_info_panel.clear_control, selected_stone["macro_coords"], rock_position)
 
 
 # ============================================================================================
@@ -6573,37 +6595,55 @@ func _clear_microcell_selection() -> void:
 func _refresh_microcell_panel() -> void:
 	var lot: Vector2i = selected_microcell["lot"]
 	micro_cell_inspection_panel.show_inspection(selected_microcell.get("lines", []))
-	_refresh_microcell_clear_action()
+	_apply_clear_action(micro_cell_inspection_panel.clear_control, selected_microcell["macro_coords"], lot, true)
 	game_info_tabs.set_selection_title(tr("microcell_inspection_title").format({"x": lot.x, "y": lot.y}))
 
 
-# Pulsante "Rimuovi tutto" del pannello della microcella (2026-11-15, ClearOrderService): solo con la lista dei lavori
-# sbloccata. Microcella segnata: "Annulla rimozione" con le piante o le estrazioni che restano. Altrimenti "Rimuovi tutto"
-# se la microcella, vista adesso, ha una roccia in piedi oppure alberi o cespugli vivi, e nessun edificio.
-func _refresh_microcell_clear_action() -> void:
-	var macro: Vector2i = selected_microcell["macro_coords"]
-	var lot: Vector2i = selected_microcell["lot"]
+# Pulsante "Sgombera" (2026-11-15, ClearOrderService) della microcella `lot`, in `control`: il pannello della microcella
+# (doppio clic) o, dal 2026-11-30, quello della roccia (clic singolo). Solo con la lista dei lavori sbloccata. Microcella
+# segnata: "Annulla sgombero" con quello che resta (_clear_status_text). Altrimenti "Sgombera" se c'è qualcosa da togliere
+# e nessun edificio.
+# `whole` (2026-12-02): pannello della microcella (doppio clic), dove "Sgombera" segna lo sgombero "tutto"
+# (ClearOrderService.KIND_ALL: roccia, piante e sassi); false = pannello della roccia (clic singolo), solo estrazioni.
+# Su una microcella già segnata solo "Annulla sgombero" (2026-12-02, richiesta utente — tolto "Anche i sassi": per
+# allargare uno sgombero di sola roccia si annulla e si ripreme Sgombera).
+func _apply_clear_action(control: ClearOrderControl, macro: Vector2i, lot: Vector2i, whole: bool = false) -> void:
 	if not JobBoardService.is_enabled(human_folk):
-		micro_cell_inspection_panel.set_clear_action(MicroCellInspectionPanel.CLEAR_ACTION_NONE)
+		control.set_action(ClearOrderControl.ACTION_NONE)
 		return
 	var order := ClearOrderService.get_order(game_data, macro, lot)
-	var kind := ClearOrderService.kind_for_lot(live_cells, macro, lot)
-	if not order.is_empty():
-		kind = String(order.get("kind", ClearOrderService.KIND_PLANTS))
-	var amount := ClearOrderService.count_for(live_cells, macro, lot, kind) if kind != "" else 0
-	if not order.is_empty():
-		var status_key := "microcell_clear_status"
-		if kind == ClearOrderService.KIND_ROCK:
-			status_key = "microcell_clear_rock_status"
-		elif kind == ClearOrderService.KIND_CLAY:
-			status_key = "microcell_clear_clay_status"
-		micro_cell_inspection_panel.set_clear_action(MicroCellInspectionPanel.CLEAR_ACTION_UNMARK,
-			tr(status_key).format({"count": amount}), kind)
+	var marked := not order.is_empty()
+	if not marked:
+		order = ClearOrderService.make_order(macro, lot, ClearOrderService.kind_for_lot(live_cells, macro, lot, whole))
+	var kind := String(order.get("kind", ""))
+	var amounts := ClearOrderService.part_amounts(live_cells, order) if kind != "" else {}
+	if marked:
+		var order_pebbles := ClearOrderService.order_with_pebbles(order)
+		control.set_action(ClearOrderControl.ACTION_UNMARK, _clear_status_text(amounts), kind, ClearOrderService.order_workers(order),
+			order_pebbles)
 		return
-	var can_mark := amount > 0 and _find_building_at_microcell(macro, lot) == null
+	var can_mark := ClearOrderService.total_amount(amounts) > 0 and _find_building_at_microcell(macro, lot) == null
 	can_mark = can_mark and FogOfWarVerificationService.is_detail_visible(live_cells, macro, lot, game_data.get_absolute_day())
-	micro_cell_inspection_panel.set_clear_action(
-		MicroCellInspectionPanel.CLEAR_ACTION_MARK if can_mark else MicroCellInspectionPanel.CLEAR_ACTION_NONE, "", kind)
+	control.set_action(ClearOrderControl.ACTION_MARK if can_mark else ClearOrderControl.ACTION_NONE, "", kind)
+
+
+# "Da sgomberare: …" con le sole parti che restano (2026-12-02, richiesta utente — niente "0 estrazioni"). Tutto tolto ma
+# qualcuno ancora al lavoro: "si finiscono i lavori in corso".
+func _clear_status_text(amounts: Dictionary) -> String:
+	var parts: Array[String] = []
+	var extractions := int(amounts.get(ClearOrderService.PART_EXTRACTIONS, 0))
+	if extractions > 0:
+		var clay := String(amounts.get("source", "")) == ExtractionSourceService.SOURCE_CLAY
+		parts.append(tr("microcell_clear_part_digs" if clay else "microcell_clear_part_extractions").format({"count": extractions}))
+	var plants := ClearOrderService.plants_text(amounts)
+	if plants != "":
+		parts.append(plants)
+	var pebbles := int(amounts.get(ClearOrderService.PART_PEBBLES, 0))
+	if pebbles > 0:
+		parts.append(tr("microcell_clear_part_pebbles").format({"count": pebbles}))
+	if parts.is_empty():
+		return tr("microcell_clear_finishing_status")
+	return tr("microcell_clear_parts_status").format({"parts": ", ".join(parts)})
 
 
 # Comando manuale di scarico "U + destro" RIMOSSO (2026-09-27, richiesta utente): non serviva più e il suo bugfix
@@ -9226,8 +9266,9 @@ func _job_board_providers() -> Array[Dictionary]:
 			"rejection": func(worker: HumanIndividual, job: Dictionary) -> String: return ClearOrderJobProvider.rejection(_game_context(), worker, job),
 			"assign": _assign_clear_order_job,
 			"workers": func(job: Dictionary) -> Array[HumanIndividual]: return ClearOrderJobProvider.workers(_game_context(), job),
-			"cancel_fields": func(_job: Dictionary) -> Dictionary: return {"cancel_disabled": false, "cancel_tooltip": tr("clear_order_cancel_tooltip")},
-			"cancel": func(job: Dictionary) -> void: _toggle_clear_order(job["macro"], job["cell"], false),
+			"cancel_fields": func(job: Dictionary) -> Dictionary: return {"cancel_disabled": false,
+				"cancel_tooltip": tr("plant_cut_order_cancel_tooltip" if job.has("plant") else "clear_order_cancel_tooltip")},
+			"cancel": _cancel_clear_cut_job,
 			"release": _site_cut_job_release,
 		})
 		# Sgombero della roccia di una microcella (2026-11-15): lavori da 5 estrazioni, vedi ClearOrderJobProvider.collect_rock.
@@ -9237,6 +9278,19 @@ func _job_board_providers() -> Array[Dictionary]:
 			"probe_key": func(job: Dictionary) -> String: return String(job["key"]),
 			"rejection": func(worker: HumanIndividual, job: Dictionary) -> String: return ClearOrderJobProvider.rejection_rock(_game_context(), worker, job),
 			"assign": _assign_clear_rock_job,
+			"workers": func(job: Dictionary) -> Array[HumanIndividual]: return ClearOrderJobProvider.workers(_game_context(), job),
+			"cancel_fields": func(_job: Dictionary) -> Dictionary: return {"cancel_disabled": false, "cancel_tooltip": tr("clear_order_cancel_tooltip")},
+			"cancel": func(job: Dictionary) -> void: _toggle_clear_order(job["macro"], job["cell"], false),
+			"release": _site_cut_job_release,
+		})
+		# Sassi dello sgombero della microcella (2026-12-01): la raccolta di sempre sulla roccia, vedi
+		# ClearOrderJobProvider.collect_pebbles. La X toglie l'intero sgombero, come sugli altri lavori dello sgombero.
+		_job_board_provider_list.append({
+			"name": "clear_pebbles",
+			"collect": func(provider: Dictionary, assigned: Dictionary) -> Array[Dictionary]: return ClearOrderJobProvider.collect_pebbles(_game_context(), provider, assigned),
+			"probe_key": func(job: Dictionary) -> String: return String(job["key"]),
+			"rejection": func(worker: HumanIndividual, job: Dictionary) -> String: return ClearOrderJobProvider.rejection_pebbles(_game_context(), worker, job),
+			"assign": _assign_clear_pebbles_job,
 			"workers": func(job: Dictionary) -> Array[HumanIndividual]: return ClearOrderJobProvider.workers(_game_context(), job),
 			"cancel_fields": func(_job: Dictionary) -> Dictionary: return {"cancel_disabled": false, "cancel_tooltip": tr("clear_order_cancel_tooltip")},
 			"cancel": func(job: Dictionary) -> void: _toggle_clear_order(job["macro"], job["cell"], false),
@@ -10311,11 +10365,14 @@ func _assign_site_cut_job(worker: HumanIndividual, job: Dictionary) -> void:
 func _assign_clear_order_job(worker: HumanIndividual, job: Dictionary) -> void:
 	var macro: Vector2i = job["macro"]
 	var lot: Vector2i = job["cell"]
-	var plant := ClearOrderService.pick_plant(_game_context(), worker, macro, lot)
+	# Taglio di una pianta sola (2026-11-30, ClearOrderService.KIND_PLANT): quella pianta, nessuna serie.
+	var single_plant := job.has("plant")
+	var plant := ClearOrderService.pick_order_plant(_game_context(), worker, job["plant"]) if single_plant \
+		else ClearOrderService.pick_plant(_game_context(), worker, macro, lot)
 	if plant.is_empty():
 		return
 	var fetch_plan := ToolFetchService.plan_fetch(macro_world, worker, ClearOrderService.TOOL_CATEGORIES)
-	_assign_cut_task(worker, plant, -1, ClearOrderService.make_series(macro, lot), true)
+	_assign_cut_task(worker, plant, -1, {} if single_plant else ClearOrderService.make_series(macro, lot), true)
 	var job_keys: Array[String] = [String(job["key"])]
 	_forget_job_board_wait(job_keys)
 	_start_zone_order_tool_fetch(worker, fetch_plan, String(job["key"]))
@@ -10344,23 +10401,99 @@ func _assign_clear_rock_job(worker: HumanIndividual, job: Dictionary) -> void:
 	_start_zone_order_tool_fetch(worker, fetch_plan, String(job["key"]))
 
 
+# Lavoro "sassi" di uno sgombero preso dalla coda (2026-12-01): PEBBLE_TRIPS viaggi della raccolta di sempre sulla roccia.
+func _assign_clear_pebbles_job(worker: HumanIndividual, job: Dictionary) -> void:
+	var macro: Vector2i = job["macro"]
+	var lot: Vector2i = job["cell"]
+	if ClearOrderService.count_pebbles(live_cells, macro, lot) <= 0:
+		return
+	var effects := GameEffects.new()
+	TransportCommandService.assign_clear_pebbles(_game_context(), worker, macro, lot, effects)
+	_apply_effects(effects)
+	var job_keys: Array[String] = [String(job["key"])]
+	_forget_job_board_wait(job_keys)
+
+
 # Segna (`marked` true) o toglie lo sgombero della microcella (pulsante del pannello della microcella, X della lista):
 # roccia se sulla microcella c'è una roccia in piedi, altrimenti piante. Segnando, l'icona del taglio o della cava
 # lampeggia sulla microcella. Chi sta già lavorando lì finisce la sua serie da 5.
-func _toggle_clear_order(macro: Vector2i, lot: Vector2i, marked: bool) -> void:
+# `whole` (2026-12-02): "Sgombera" della microcella (doppio clic), sgombero "tutto" (ClearOrderService.KIND_ALL); false =
+# "Sgombera roccia" del clic singolo, solo estrazioni. L'icona è quella della prima parte che c'è (cava, taglio, raccolta).
+func _toggle_clear_order(macro: Vector2i, lot: Vector2i, marked: bool, workers: int = ClearOrderService.MAX_WORKERS,
+		whole: bool = false) -> void:
 	if marked:
-		var kind := ClearOrderService.kind_for_lot(live_cells, macro, lot)
+		var kind := ClearOrderService.kind_for_lot(live_cells, macro, lot, whole)
 		if kind == "":
 			return
-		ClearOrderService.mark(game_data, macro, lot, kind)
+		ClearOrderService.mark(game_data, macro, lot, kind, workers)
+		var amounts := ClearOrderService.part_amounts(live_cells, ClearOrderService.get_order(game_data, macro, lot))
+		var icon := "pickup"
+		if int(amounts[ClearOrderService.PART_EXTRACTIONS]) > 0:
+			icon = "quarry"
+		elif int(amounts[ClearOrderService.PART_PLANTS]) > 0:
+			icon = "cut"
 		var cell: LiveMacroCell = live_cells.get(macro)
 		if cell != null:
-			_spawn_command_icon_at_microcell(cell, lot, "cut" if kind == ClearOrderService.KIND_PLANTS else "quarry")
+			_spawn_command_icon_at_microcell(cell, lot, icon)
 	else:
 		ClearOrderService.unmark(game_data, macro, lot)
 	if _selection_kind == SelectionKind.MICROCELL and not selected_microcell.is_empty() \
 			and selected_microcell["macro_coords"] == macro and selected_microcell["lot"] == lot:
 		_refresh_microcell_panel()
+	elif _selection_kind == SelectionKind.STONE and not selected_stone.is_empty() \
+			and selected_stone["macro_coords"] == macro and selected_stone["position"] == lot:
+		_refresh_stone_panel()
+
+
+# Persone di uno sgombero già segnato (2026-12-01, selettore accanto a "Sgombera"): la lista dei lavori lo rilegge al giro
+# dopo (clear_orders_revision); chi lavora già oltre il nuovo numero finisce la sua serie.
+func _set_clear_order_workers(macro: Vector2i, lot: Vector2i, workers: int) -> void:
+	ClearOrderService.set_workers(game_data, macro, lot, workers)
+
+
+# X della lista sul lavoro "clear_cut": lo sgombero della microcella o il taglio di una pianta sola.
+func _cancel_clear_cut_job(job: Dictionary) -> void:
+	if job.has("plant"):
+		_toggle_plant_cut_order(job["plant"], false)
+	else:
+		_toggle_clear_order(job["macro"], job["cell"], false)
+
+
+# "Taglia" / "Annulla taglio" sul clic singolo di albero o cespuglio (2026-11-30, ClearOrderService.KIND_PLANT). `plant`:
+# macro_coords, object_type, individual_key. Segnando, l'icona del taglio lampeggia sulla microcella. Chi la sta già
+# tagliando finisce.
+func _toggle_plant_cut_order(plant: Dictionary, marked: bool) -> void:
+	var macro: Vector2i = plant["macro_coords"]
+	var key: Vector3i = plant["individual_key"]
+	if marked:
+		if not ClearOrderService.is_plant_alive(live_cells, plant):
+			return
+		ClearOrderService.mark_plant(game_data, macro, plant["object_type"], key)
+		var cell: LiveMacroCell = live_cells.get(macro)
+		if cell != null:
+			_spawn_command_icon_at_microcell(cell, Vector2i(key.x, key.y), "cut")
+	else:
+		ClearOrderService.unmark_plant(game_data, macro, plant["object_type"], key)
+	if _selection_kind == SelectionKind.VEGETATION and not selected_vegetation.is_empty() \
+			and selected_vegetation["macro_coords"] == macro and selected_vegetation["individual_key"] == key \
+			and int(selected_vegetation["object_type"]) == int(plant["object_type"]):
+		_refresh_vegetation_panel()
+
+
+# Pulsante "Taglia" del pannello della pianta viva selezionata: con la lista dei lavori sbloccata, sulla microcella visibile,
+# senza edificio né trappola. Pianta segnata: "Annulla taglio" con la riga "Da tagliare".
+func _apply_plant_cut_action(control: ClearOrderControl) -> void:
+	var macro: Vector2i = selected_vegetation["macro_coords"]
+	var key: Vector3i = selected_vegetation["individual_key"]
+	var lot := Vector2i(key.x, key.y)
+	if not JobBoardService.is_enabled(human_folk):
+		control.set_action(ClearOrderControl.ACTION_NONE)
+		return
+	if not ClearOrderService.get_plant_order(game_data, macro, selected_vegetation["object_type"], key).is_empty():
+		control.set_action(ClearOrderControl.ACTION_UNMARK, tr("plant_cut_status"), ClearOrderService.KIND_PLANT)
+		return
+	var can_mark := _find_building_at_microcell(macro, lot) == null and not TrapService.trap_lots(game_data, macro).has(lot)
+	control.set_action(ClearOrderControl.ACTION_MARK if can_mark else ClearOrderControl.ACTION_NONE, "", ClearOrderService.KIND_PLANT)
 
 
 # Rimetti in coda / Blocca di un taglio per il cantiere: chi lo sta facendo smette (salta la lista una volta).
@@ -12629,6 +12762,7 @@ func _refresh_vegetation_panel() -> void:
 		_select_timing_add_sub("get_individual_info", _timing_usec)
 		_select_timing_add_sub_ms("di cui _lot_extent_counts", cell.renderer.debug_last_lot_extent_counts_ms)
 		vegetation_info_panel.show_vegetation(object_type, info["subtype_name"], info["age_band"], info["years_lived"])
+		_apply_plant_cut_action(vegetation_info_panel.clear_control)
 		return
 
 	var blocked_info := cell.renderer.get_blocked_marker_info(object_type, individual_key)
@@ -12636,6 +12770,7 @@ func _refresh_vegetation_panel() -> void:
 		_clear_vegetation_selection()
 		return
 	vegetation_info_panel.show_cut_marker(object_type, blocked_info["state"], blocked_info["years_ago"])
+	vegetation_info_panel.clear_control.set_action(ClearOrderControl.ACTION_NONE)
 
 
 # Da richiamare a fine _refresh_resource_visuals(cell) per QUALUNQUE cella viva (non solo il

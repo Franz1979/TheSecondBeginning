@@ -73,9 +73,11 @@ static func all_cell_claimers(individuals: Array[HumanIndividual]) -> Dictionary
 
 
 # Pianta da tagliare per `worker` sulla microcella `cell` del cantiere ({} se nessuna viva, libera e raggiungibile).
+# Una trappola sulla cella non la esclude (2026-11-30): la toglie make_series.
 static func pick_plant(ctx: GameContext, worker: HumanIndividual, site: Building, cell: Vector2i) -> Dictionary:
 	return CutZoneService.choose_plant_in_lot(
-		ctx.live_cells, Vector2i(site.macro_x, site.macro_y), cell, worker, CutZoneService.collect_reserved_plants(ctx.individuals)
+		ctx.live_cells, Vector2i(site.macro_x, site.macro_y), cell, worker, CutZoneService.collect_reserved_plants(ctx.individuals),
+		true
 	)
 
 
@@ -91,9 +93,13 @@ static func pick_cell(ctx: GameContext, worker: HumanIndividual, site: Building)
 	return null
 
 
-# Serie "taglia tutto" sulla microcella `cell` del cantiere (fino a cella libera).
+# Serie "taglia tutto" sulla microcella `cell` del cantiere (fino a cella libera). Chiamata quando il taglio viene
+# assegnato: una trappola montata sulla cella (piazzata prima del cantiere) si distrugge qui (2026-11-30, richiesta
+# utente), così il resto della serie trova la cella libera.
 static func make_series(ctx: GameContext, site: Building, cell: Vector2i) -> Dictionary:
 	var macro := Vector2i(site.macro_x, site.macro_y)
+	if GameSettings.active_game_data != null:
+		TrapService.destroy_traps_at(GameSettings.active_game_data, macro, cell, "taglio del cantiere #%d" % site.id)
 	var plants := CutZoneService.list_available_plants_in_lot(ctx.live_cells, macro, cell, null, {})
 	return CutZoneService.make_cell_series(macro, cell, plants.size())
 

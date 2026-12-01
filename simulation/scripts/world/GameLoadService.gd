@@ -267,6 +267,16 @@ func load_game_from_json(file_path: String) -> LoadedGame:
 			"macro_x": int(saved_order.get("macro_x", 0)), "macro_y": int(saved_order.get("macro_y", 0)),
 			"x": int(saved_order.get("x", 0)), "y": int(saved_order.get("y", 0)), "kind": String(saved_order.get("kind", "")),
 		}
+		# Persone dello sgombero (2026-12-01): assente nei save precedenti, ClearOrderService.order_workers dà il massimo.
+		if saved_order.has(ClearOrderService.WORKERS_KEY):
+			game_data.clear_orders[String(order_key)][ClearOrderService.WORKERS_KEY] = int(saved_order[ClearOrderService.WORKERS_KEY])
+		# Sgombero della microcella con i sassi (2026-12-01): assente nei save precedenti = solo estrazioni.
+		if bool(saved_order.get(ClearOrderService.PEBBLES_KEY, false)):
+			game_data.clear_orders[String(order_key)][ClearOrderService.PEBBLES_KEY] = true
+		# Taglio di una pianta sola (2026-11-30, ClearOrderService.KIND_PLANT): tipo di pianta e terza coordinata.
+		if saved_order.has("object_type"):
+			game_data.clear_orders[String(order_key)]["object_type"] = int(saved_order["object_type"])
+			game_data.clear_orders[String(order_key)]["z"] = int(saved_order.get("z", 0))
 	game_data.clear_orders_revision += 1
 	# Visite in corso (2026-10-30) — .get() per i save precedenti: nessuna visita. Le ricostruisce alla prima mossa
 	# WildAnimalVisitService (collisione, edifici, animali usciti dal branco).

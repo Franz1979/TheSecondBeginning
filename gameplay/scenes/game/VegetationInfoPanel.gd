@@ -26,11 +26,18 @@ const CUT_BUTTON_ENABLED := false
 @onready var subtype_label: Label = $SubtypeLabel
 @onready var age_label: Label = $AgeLabel
 @onready var cut_button: Button = $CutButton
+# "Taglia" (2026-11-30, richiesta utente): ordine al villaggio per questa pianta (ClearOrderService.KIND_PLANT), lo stesso
+# pulsante a icona dello sgombero (ClearOrderControl). Niente a che vedere col vecchio cut_button sospeso sopra (taglio
+# istantaneo di debug). GameScene lo riempie con _apply_plant_cut_action e ne ascolta clear_toggled.
+var clear_control: ClearOrderControl
 
 
 func _ready() -> void:
 	cut_button.text = tr("vegetation_cut_button")
 	cut_button.pressed.connect(func(): cut_requested.emit())
+	clear_control = ClearOrderControl.new()
+	add_child(clear_control)
+	MicroCellInspectionPanel.add_double_click_hint(self)
 	clear()
 
 

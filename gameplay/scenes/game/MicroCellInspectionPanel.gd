@@ -6,7 +6,7 @@ extends VBoxContainer
 # TerrainScatteredResourceInfoPanel: istanziato dinamicamente da GameScene, "muto" (riceve solo
 # testo già risolto/tradotto dal chiamante, non conosce MacroCellState/TerrainScatteredResourceService/
 # IndividualVegetationService). Nessuna Task assegnabile a un pipottino da qui (richiesta esplicita utente); dal
-# 2026-11-15 un solo pulsante, "Rimuovi tutto", che è un ordine al villaggio (lista dei lavori), vedi set_clear_action.
+# 2026-11-15 un solo pulsante, "Sgombera", che è un ordine al villaggio (lista dei lavori), vedi clear_control.
 #
 # RIVISTO 2026-09-16 (richiesta utente) — SOSTITUISCE MicroCellInspectionPopup.gd/.tscn (Window,
 # rimossi): il contenuto va nella sidebar come ogni altra selezione, non in un popup separato — la
@@ -23,78 +23,30 @@ const SEPARATOR_LINE := "\u0001separator"
 # Separatori ed etichette aggiunte dopo ContentLabel, rifatte a ogni show_inspection.
 var _extra_nodes: Array[Node] = []
 
-# "Rimuovi tutto" (2026-11-15, richiesta utente — ClearOrderService): unico pulsante del pannello, un ordine al villaggio
-# che passa dalla lista dei lavori. GameScene decide se mostrarlo e cosa scrive (set_clear_action); qui solo il segnale.
-signal clear_toggled(marked: bool)
-const CLEAR_ACTION_NONE := ""
-const CLEAR_ACTION_MARK := "mark"
-const CLEAR_ACTION_UNMARK := "unmark"
-# Pulsante a icona come Demolisci del pannello edificio (2026-11-15, richiesta utente): stessa misura (il 🎯 col tema di
-# base), IconButtonStyle e un BuildingCommandIcon a tutto riquadro meno CLEAR_ICON_INSET, in una riga in fondo.
-const CLEAR_ICON_SIZE_PROBE_TEXT := "🎯"
-const CLEAR_ICON_INSET: float = 4.0
-var _clear_status_label: Label
-var _clear_row: HBoxContainer
-var _clear_button: Button
-var _clear_icon: BuildingCommandIcon
-var _clear_action: String = CLEAR_ACTION_NONE
+# "Sgombera" (2026-11-15, richiesta utente — ClearOrderService): unico pulsante del pannello, un ordine al villaggio che
+# passa dalla lista dei lavori. Dal 2026-11-30 è un ClearOrderControl, lo stesso del pannello della roccia: GameScene lo
+# riempie con _apply_clear_action e ne ascolta clear_toggled.
+var clear_control: ClearOrderControl
 
 
 func _ready() -> void:
-	_clear_status_label = Label.new()
-	_clear_status_label.add_theme_font_size_override("font_size", 11)
-	_clear_status_label.autowrap_mode = TextServer.AUTOWRAP_WORD
-	add_child(_clear_status_label)
-	_clear_row = HBoxContainer.new()
-	add_child(_clear_row)
-	var probe := Button.new()
-	probe.text = CLEAR_ICON_SIZE_PROBE_TEXT
-	add_child(probe)
-	var button_size := probe.get_combined_minimum_size()
-	remove_child(probe)
-	probe.free()
-	_clear_button = Button.new()
-	_clear_button.custom_minimum_size = button_size
-	_clear_button.focus_mode = Control.FOCUS_NONE
-	IconButtonStyle.apply(_clear_button)
-	_clear_icon = BuildingCommandIcon.new()
-	_clear_button.add_child(_clear_icon)
-	_clear_icon.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	_clear_icon.offset_left = CLEAR_ICON_INSET
-	_clear_icon.offset_top = CLEAR_ICON_INSET
-	_clear_icon.offset_right = -CLEAR_ICON_INSET
-	_clear_icon.offset_bottom = -CLEAR_ICON_INSET
-	_clear_button.pressed.connect(func() -> void: clear_toggled.emit(_clear_action == CLEAR_ACTION_MARK))
-	_clear_row.add_child(_clear_button)
-	set_clear_action(CLEAR_ACTION_NONE)
+	clear_control = ClearOrderControl.new()
+	add_child(clear_control)
 	clear()
 
 
-# `action`: CLEAR_ACTION_MARK ("Rimuovi tutto"), CLEAR_ACTION_UNMARK ("Annulla rimozione") o CLEAR_ACTION_NONE (nascosto).
-# `status`: riga sopra il pulsante ("" = nessuna). `kind`: tipo d'ordine (ClearOrderService.KIND_*), sceglie icona e testi:
-# piante (ascia), roccia (piccone) o argilla (piccone sulla chiazza).
-func set_clear_action(action: String, status: String = "", kind: String = ClearOrderService.KIND_PLANTS) -> void:
-	_clear_action = action
-	_clear_row.visible = action != CLEAR_ACTION_NONE
-	var cancel := action == CLEAR_ACTION_UNMARK
-	match kind:
-		ClearOrderService.KIND_ROCK:
-			_clear_icon.kind = BuildingCommandIcon.KIND_CANCEL_CLEAR_ROCK if cancel else BuildingCommandIcon.KIND_CLEAR_ROCK
-		ClearOrderService.KIND_CLAY:
-			_clear_icon.kind = BuildingCommandIcon.KIND_CANCEL_CLEAR_CLAY if cancel else BuildingCommandIcon.KIND_CLEAR_CLAY
-		_:
-			_clear_icon.kind = BuildingCommandIcon.KIND_CANCEL_CLEAR_PLANTS if cancel else BuildingCommandIcon.KIND_CLEAR_PLANTS
-	if cancel:
-		_clear_button.tooltip_text = TooltipText.wrap("%s\n%s" % [tr("microcell_clear_cancel_button"), tr("microcell_clear_cancel_detail")])
-	else:
-		var detail := tr("microcell_clear_plants_detail")
-		if kind == ClearOrderService.KIND_ROCK:
-			detail = tr("microcell_clear_rock_detail")
-		elif kind == ClearOrderService.KIND_CLAY:
-			detail = tr("microcell_clear_clay_detail")
-		_clear_button.tooltip_text = TooltipText.wrap("%s\n%s" % [tr("microcell_clear_button"), detail])
-	_clear_status_label.text = status
-	_clear_status_label.visible = status != ""
+# Riga grigia "Doppio clic: tutta la microcella" (2026-11-30, richiesta utente): in fondo ai pannelli del clic singolo
+# su un oggetto di una microcella (pianta, roccia, mucchio), perché il doppio clic si scopra. Solo testo.
+const DOUBLE_CLICK_HINT_COLOR := Color(0.6, 0.6, 0.6)
+
+
+static func add_double_click_hint(panel: Control) -> void:
+	var hint := Label.new()
+	hint.text = panel.tr("microcell_double_click_hint")
+	hint.add_theme_font_size_override("font_size", 10)
+	hint.add_theme_color_override("font_color", DOUBLE_CLICK_HINT_COLOR)
+	hint.autowrap_mode = TextServer.AUTOWRAP_WORD
+	panel.add_child(hint)
 
 
 # Aggiunge a `lines` un separatore di sezione, solo se c'è già del testo prima e l'ultima riga non è già un separatore.
@@ -138,8 +90,7 @@ func show_inspection(lines: Array) -> void:
 		add_child(label)
 		_extra_nodes.append(label)
 	# Riga dello sgombero e pulsante sempre in fondo.
-	move_child(_clear_status_label, -1)
-	move_child(_clear_row, -1)
+	move_child(clear_control, -1)
 
 
 func clear() -> void:

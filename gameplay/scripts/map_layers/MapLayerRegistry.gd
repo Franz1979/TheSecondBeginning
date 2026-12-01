@@ -46,9 +46,13 @@ const LAYERS: Array[Dictionary] = [
 		"map_overlay": _TRAP_LAYER_OVERLAY,
 		"minimap_method": "_draw_traps_minimap",
 		"legend": [
-			[_TRAP_LAYER_OVERLAY.EMPTY_COLOR, "map_legend_trap_empty"],
-			[_TRAP_LAYER_OVERLAY.CAUGHT_COLOR, "map_legend_trap_caught"],
-			[_TRAP_LAYER_OVERLAY.BROKEN_COLOR, "map_legend_trap_broken"],
+			[_TRAP_LAYER_OVERLAY.SNARE_COLOR, "map_legend_trap_snare"],
+			[_TRAP_LAYER_OVERLAY.STAKE_PIT_COLOR, "map_legend_trap_stake_pit"],
+			[_TRAP_LAYER_OVERLAY.BIRD_NET_COLOR, "map_legend_trap_bird_net"],
+			[_TRAP_LAYER_OVERLAY.FISH_TRAP_COLOR, "map_legend_trap_fish_trap"],
+			[_TRAP_LAYER_OVERLAY.DROP_BASKET_COLOR, "map_legend_trap_drop_basket"],
+			[_TRAP_LAYER_OVERLAY.HUNTING_FUNNEL_COLOR, "map_legend_trap_hunting_funnel"],
+			[_TRAP_LAYER_OVERLAY.BROKEN_LEGEND_COLOR, "map_legend_trap_broken"],
 		],
 	},
 	# Copertura acqua (2026-11-29, richiesta utente): fascia senza calo della sete, rive e tettoie delle giare, vedi
@@ -200,7 +204,7 @@ static func _draw_traps_minimap(canvas: Control, cell_px: float, world: World, v
 		marked[trap.macro_coords] = true
 	for broken in game_data.broken_traps:
 		marked[Vector2i(int(broken.get("macro_x", -1)), int(broken.get("macro_y", -1)))] = true
-	var color := Color(_TRAP_LAYER_OVERLAY.EMPTY_COLOR, TRAPS_MINIMAP_ALPHA)
+	var color := Color(_TRAP_LAYER_OVERLAY.SNARE_COLOR, TRAPS_MINIMAP_ALPHA)
 	for coords in marked:
 		if visible_cells.has(coords):
 			canvas.draw_rect(Rect2(Vector2(coords) * cell_px, Vector2(cell_px, cell_px)), color)
