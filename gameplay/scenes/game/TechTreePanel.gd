@@ -126,7 +126,9 @@ func _ready() -> void:
 	research_button.pressed.connect(_on_research_button_pressed)
 
 
-func open_dialog(human_folk: Folk, game_data: GameData) -> void:
+# `focus_idea_id` (2026-12-04, richiesta utente): idea da mettere al centro al posto di quella in ricerca — l'idea appena
+# scoperta, quando il pannello si apre dopo una scoperta; "" = l'idea in ricerca, come sempre.
+func open_dialog(human_folk: Folk, game_data: GameData, focus_idea_id: String = "") -> void:
 	_human_folk = human_folk
 	_game_data = game_data
 	# All'apertura il dettaglio mostra l'idea attiva, se c'è; altrimenti resta vuoto con l'invito a
@@ -138,9 +140,10 @@ func open_dialog(human_folk: Folk, game_data: GameData) -> void:
 	show()
 	# Idea in ricerca al centro dello schermo (2026-11-28, richiesta utente). Un fotogramma d'attesa: lo
 	# ScrollContainer aggiorna i limiti di scorrimento solo dopo aver preso la nuova misura del tree_canvas.
-	if _selected_idea_id != "":
+	var center_id := focus_idea_id if focus_idea_id != "" else _selected_idea_id
+	if center_id != "":
 		await get_tree().process_frame
-		_center_on_idea(_selected_idea_id)
+		_center_on_idea(center_id)
 
 
 func _center_on_idea(idea_id: String) -> void:

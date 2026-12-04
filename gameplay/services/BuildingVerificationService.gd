@@ -109,7 +109,7 @@ static func is_position_buildable(
 		if rules.requires_narrow_stream and not StreamMicrocellService.is_ford_site(cell.stream_positions, microcell):
 			return false
 
-		# Criterio 15 (2026-11-15, appezzamenti): accanto a un campo finito, dentro il suo quadrato, mai tra due campi.
+		# Criterio 15 (2026-11-15, appezzamenti): accanto a un campo finito, dentro il suo quadrato (più campi: si sceglie).
 		if rules.extends_field and not is_field_extension_spot(macro_world, macro_coords, microcell):
 			return false
 
@@ -141,27 +141,24 @@ static func is_position_buildable(
 	return true
 
 
-# Criterio 15 (2026-11-15, richiesta utente — appezzamenti): `microcell` tocca per un lato (non di sbieco) le microcelle di
-# UN SOLO campo, finito, e sta dentro il suo quadrato di lato BuildingRules.field_max_side che parte dal capanno
-# (FieldShape.base_cell_of). Un campo ancora in costruzione accanto conta come "secondo campo": rifiuto. Le altre regole
-# (microcella libera, mucchi, piante) restano quelle di sempre.
+# Criterio 15 (2026-11-15, richiesta utente — appezzamenti): `microcell` tocca per un lato (non di sbieco) almeno un campo
+# finito e sta dentro il suo quadrato di lato BuildingRules.field_max_side che parte dal capanno (FieldShape.base_cell_of).
+# Le altre regole (microcella libera, mucchi, piante) restano quelle di sempre.
+# Più campi vicini (2026-12-02, richiesta utente): prima era un rifiuto (anche con un cantiere di campo accanto); ora si
+# sceglie al piazzamento a quale attaccarlo (GameScene, Building.plot_field_id). I cantieri non sono tra le scelte e non
+# bloccano più.
 static func is_field_extension_spot(macro_world: World, macro_coords: Vector2i, microcell: Vector2i) -> bool:
-	var touched := find_extended_field(macro_world, macro_coords, microcell)
-	if touched == null or not touched.is_complete or touched.rules == null:
-		return false
-	var side := touched.rules.field_max_side
-	var base := FieldShape.base_cell_of(touched, microcell)
-	return base.x >= 0 and base.y >= 0 and base.x < side and base.y < side and not touched.field_extra_cells.has(base)
+	return not fields_extendable_at(macro_world, macro_coords, microcell).is_empty()
 
 
-# Campo che la microcella tocca per un lato (2026-11-15, appezzamenti): null se nessuno o se ne tocca due (anche un
-# cantiere di campo conta). Lo usa anche la fusione a costruzione finita (BuildingLifecycleService.merge_field_plot).
-static func find_extended_field(macro_world: World, macro_coords: Vector2i, microcell: Vector2i) -> Building:
+# Campi (FieldShape.is_field: il campo e domani il prato) finiti in cui l'appezzamento su `microcell` può entrare: lo
+# toccano per un lato e la microcella sta nel loro quadrato massimo, non già loro.
+static func fields_extendable_at(macro_world: World, macro_coords: Vector2i, microcell: Vector2i) -> Array[Building]:
+	var result: Array[Building] = []
 	if macro_world == null:
-		return null
-	var touched: Building = null
+		return result
 	for building in macro_world.buildings:
-		if building.building_type_name != FieldShape.TYPE or building.is_demolished:
+		if not FieldShape.is_field(building) or building.is_demolished or not building.is_complete:
 			continue
 		if building.macro_x != macro_coords.x or building.macro_y != macro_coords.y:
 			continue
@@ -172,10 +169,23 @@ static func find_extended_field(macro_world: World, macro_coords: Vector2i, micr
 				break
 		if not touches:
 			continue
-		if touched != null:
-			return null
-		touched = building
-	return touched
+		var side := building.rules.field_max_side
+		var base := FieldShape.base_cell_of(building, microcell)
+		if base.x < 0 or base.y < 0 or base.x >= side or base.y >= side or building.field_extra_cells.has(base):
+			continue
+		result.append(building)
+	return result
+
+
+# Campo in cui entra l'appezzamento su `microcell` (2026-11-15; scelta 2026-12-02): quello scelto al piazzamento
+# (`chosen_field_id`, Building.plot_field_id) se è ancora tra quelli possibili, altrimenti l'unico possibile; null se
+# nessuno o se ce ne sono più d'uno senza scelta. Lo usa la fusione a costruzione finita (BuildingLifecycleService.merge_field_plot).
+static func find_extended_field(macro_world: World, macro_coords: Vector2i, microcell: Vector2i, chosen_field_id: int = -1) -> Building:
+	var candidates := fields_extendable_at(macro_world, macro_coords, microcell)
+	for building in candidates:
+		if building.id == chosen_field_id:
+			return building
+	return candidates[0] if candidates.size() == 1 else null
 
 
 # Rettangolo dell'edificio col mouse al centro (2026-10-17, ingombro): {"cell": LiveMacroCell, "anchor": Vector2i,

@@ -166,6 +166,13 @@ corner_radius_top_right = 4
 corner_radius_bottom_right = 4
 corner_radius_bottom_left = 4
 
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_military_fill"]
+bg_color = Color(0.75, 0.3, 0.3, 1)
+corner_radius_top_left = 4
+corner_radius_top_right = 4
+corner_radius_bottom_right = 4
+corner_radius_bottom_left = 4
+
 [sub_resource type="StyleBoxFlat" id="StyleBoxFlat_fishing_fill"]
 bg_color = Color(0.3, 0.55, 0.8, 1)
 corner_radius_top_left = 4
@@ -710,6 +717,33 @@ layout_mode = 2
 custom_minimum_size = Vector2(18, 70)
 
 [node name="HusbandryCaption" type="Label" parent="SkillsBox/SkillsBoxMargin/SkillsBoxContent/SkillsRowMargin/SkillsRow/HusbandryColumn/HusbandryCaptionWrapper"]
+layout_mode = 0
+offset_left = -25.0
+offset_top = 25.0
+offset_right = 43.0
+offset_bottom = 45.0
+pivot_offset = Vector2(34, 10)
+rotation_degrees = -90.0
+theme_override_font_sizes/font_size = 9
+horizontal_alignment = 2
+vertical_alignment = 1
+
+[node name="MilitaryColumn" type="VBoxContainer" parent="SkillsBox/SkillsBoxMargin/SkillsBoxContent/SkillsRowMargin/SkillsRow"]
+layout_mode = 2
+
+[node name="MilitaryBar" type="ProgressBar" parent="SkillsBox/SkillsBoxMargin/SkillsBoxContent/SkillsRowMargin/SkillsRow/MilitaryColumn"]
+layout_mode = 2
+custom_minimum_size = Vector2(14, 70)
+fill_mode = 3
+theme_override_styles/background = SubResource("StyleBoxFlat_stamina_bg")
+theme_override_styles/fill = SubResource("StyleBoxFlat_military_fill")
+show_percentage = false
+
+[node name="MilitaryCaptionWrapper" type="Control" parent="SkillsBox/SkillsBoxMargin/SkillsBoxContent/SkillsRowMargin/SkillsRow/MilitaryColumn"]
+layout_mode = 2
+custom_minimum_size = Vector2(18, 70)
+
+[node name="MilitaryCaption" type="Label" parent="SkillsBox/SkillsBoxMargin/SkillsBoxContent/SkillsRowMargin/SkillsRow/MilitaryColumn/MilitaryCaptionWrapper"]
 layout_mode = 0
 offset_left = -25.0
 offset_top = 25.0

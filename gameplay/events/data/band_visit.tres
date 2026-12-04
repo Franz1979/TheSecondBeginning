@@ -1,0 +1,17 @@
+[gd_resource type="Resource" script_class="RandomEventRules" format=3]
+
+[ext_resource type="Script" path="res://gameplay/events/scripts/RandomEventRules.gd" id="1_rules"]
+[ext_resource type="Script" path="res://gameplay/events/scripts/events/BandVisitEvent.gd" id="2_event"]
+
+[resource]
+script = ExtResource("1_rules")
+id = "band_visit"
+display_name = "random_event_band_visit_name"
+annual_probability = 0.0
+event_script = ExtResource("2_event")
+population_band_upper_limits = Array[int]([20, 30, 50, 75, 100])
+population_band_probabilities = Array[float]([0.0, 0.1, 0.15, 0.2, 0.25])
+probability_above_last_band = 0.3
+requires_village_center = true
+culture_sensitivity = 0.0
+category = "bands"

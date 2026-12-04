@@ -539,6 +539,12 @@ selection_title_type,Tipo: {type}
 game_info_tab_buildings,Edifici
 buildings_panel_summary_label,"Edifici: {total} ({complete} completi, {under_construction} in costruzione)"
 buildings_panel_center_button_tooltip,Centra e seleziona
+buildings_panel_integrity_short,Integrità {percent}%
+buildings_panel_integrity_tooltip,"Integrità: {points}/{max} punti"
+buildings_panel_residents_short,👤{count}/{max}
+buildings_panel_residents_tooltip,"Abitanti: {count} su {max} posti"
+buildings_panel_waste_fill_short,Riempimento {percent}%
+building_construction_phase_finishing_short,In finitura
 buildings_panel_group_complete,{count} completi
 buildings_panel_group_under_construction,{count} in costruzione
 buildings_panel_group_marked_for_demolition,{count} da demolire
@@ -821,6 +827,7 @@ visitor_member_boy,Bambino di {age} anni
 visitor_member_girl,Bambina di {age} anni
 random_event_family_arrival_name,Arrivo di una famiglia
 random_event_merchant_visit_name,Visita del mercante
+random_event_band_visit_name,Visita della banda
 discovery_popup_title,Scoperta
 options_show_discovery_hints,Mostra spiegazioni delle scoperte
 discovery_first_thought_building_title,Il centro del villaggio
@@ -1323,6 +1330,7 @@ task_assignment_cargo_return,Riporta il carico
 task_assignment_cargo_return_tooltip,Riporta al magazzino il carico del lavoro annullato (premi H di nuovo per posarlo a terra)
 task_assignment_cargo_generic,Carico
 building_integrity_percent_label,Integrità: {percent}%
+building_integrity_fire_damaged,danneggiato da un incendio
 task_repair_name,Riparazione
 task_repair_step_repair,Riparando
 task_activity_repair,riparare
@@ -1505,7 +1513,7 @@ pending_village_without_center,{village}: senza centro
 pending_village_without_center_detail,Costruisci un nuovo Cerchio di sassi per ripristinarlo.
 statistics_scope_label,Mostra:
 statistics_scope_folk,{folk} (tutto il popolo)
-statistics_tab_influence,Influenze
+statistics_tab_influence,Tradizioni
 statistics_tab_parameters,Par. vitali
 statistics_caption_current_parameters,Valori medi attuali
 statistics_caption_parameters_per_year,Valori medi per anno
@@ -1548,6 +1556,9 @@ statistics_caption_deaths_per_year,Morti per anno
 statistics_caption_births_per_year,Nascite per anno
 statistics_caption_age_band_distribution,Distribuzione per fascia d'età
 statistics_caption_population_per_year,Popolazione per anno
+statistics_caption_housing,Abitazioni
+statistics_housing_summary,"Con abitazione: {housed} · Senza abitazione: {homeless}"
+statistics_housing_homeless,Senza abitazione
 statistics_caption_buildings_per_year,Edifici per anno
 statistics_caption_building_type_distribution,Distribuzione per tipo
 statistics_not_available,N/D
@@ -1557,7 +1568,10 @@ statistics_death_row,"{name} — età {age}, {cause} (anno {year}, giorno {day})
 statistics_total_births,Parti: {count}
 statistics_survived,Sopravvissuti: {count}
 statistics_average_children,Media figli per donna fertile: {value}
-statistics_fertile_woman_row,{name} — {count} figli
+statistics_fertile_woman_row,{name} — {count} figli · {partner}
+statistics_fertile_woman_partner_fertile,compagno fertile ({partner})
+statistics_fertile_woman_partner_not_fertile,compagno non fertile ({partner})
+statistics_fertile_woman_no_partner,senza compagno
 statistics_pregnant_women,Donne incinte ora: {count}
 statistics_pregnant_woman_row,{name} — parto tra circa {months} mesi
 statistics_pregnant_woman_row_one,{name} — parto tra circa un mese
@@ -1592,7 +1606,13 @@ build_bar_teaching_stump_tooltip,"Ceppo dell'insegnamento: si costruisce dove è
 building_category_cultural,Culturale
 building_category_recreational,Ricreativo
 build_blocked_needs_tree_stump,Serve una microcella con almeno un albero tagliato (un ceppo)
-build_blocked_plot_needs_field,"L'appezzamento va accanto a un campo finito, dentro il quadrato di 5×5 che parte dal capanno, e mai tra due campi"
+build_blocked_plot_needs_field,"L'appezzamento va accanto a un campo o a un prato finito, dentro il suo quadrato massimo dal capanno (5×5 il campo, 10×10 il prato)"
+plot_field_choice_title,Quale campo allargare?
+plot_field_choice_message,L'appezzamento tocca più campi: scegli in quale entrerà quando sarà finito.
+plot_field_side_north,a nord
+plot_field_side_south,a sud
+plot_field_side_east,a est
+plot_field_side_west,a ovest
 rite_oral_lesson_name,Lezione
 social_rite_reject_no_convocable,Nessuno da convocare nel villaggio (per la lezione servono bambini)
 building_pebble_path,Sentiero di ciottoli
@@ -1785,7 +1805,7 @@ domestication_pack_aggression,Aggressività media del branco
 domestication_pack_hint,"Ogni visita tranquilla lo calma e porta punti; gli attacchi no, e cacciarlo lo innervosisce."
 domestication_pack_none,Nessun branco nei dintorni
 domestication_state_in_progress,Addomesticazione in corso
-domestication_wild_group,{species} selvatico
+animal_wild_name,{species} selvatico
 domestication_wild_group_dog,Branco selvatico di lupi
 domestication_species_unknown,"Specie non ancora scoperta: cattura vivo un animale e portalo in una tettoia delle gabbie per conoscerla."
 domestication_species_discovered,"Nuova specie da addomesticare: {species}. Ne deriverà: {domestic}.
@@ -1797,9 +1817,9 @@ building_kept_open_domestication,Addomesticazioni
 building_kept_open_domestication_tooltip,"Apre il pannello delle Addomesticazioni: punti, catturati, morti e nati per specie."
 domestication_capture_hint,"Ogni animale catturato vivo e portato in una tettoia delle gabbie porta punti: le femmine adulte più dei maschi, i giovani poco, gli anziani pochissimo."
 domestication_no_method_hint,Non c'è ancora un modo per catturarlo vivo.
-domestication_wild_group_chicken,{species}
-domestication_wild_group_donkey,{species}
-domestication_wild_group_goat,{species}
+animal_wild_name_chicken,{species}
+animal_wild_name_donkey,{species}
+animal_wild_name_goat,{species}
 domestication_will_become,Ne deriverà: {species}
 domestication_done,"Da: {species}, addomesticazione nell'anno {year}"
 domestication_done_no_year,Da: {species}
@@ -2062,6 +2082,12 @@ drawer_weapon_without_ammo,"{weapon} in deposito, ma mancano le munizioni: {ammo
 idea_fermentation,Fermentazione
 idea_fermentation_summary,Cereali e succhi lasciati riposare nelle giare diventano bevande nuove.
 idea_fermentation_description,"Una pappa di cereali dimenticata qualche giorno in una giara comincia a fare le bollicine e prende un sapore nuovo. Il gruppo capisce che, con il tempo e i recipienti giusti, ciò che si raccoglie può trasformarsi: è l'inizio della birra."
+idea_village_defense,Difesa del villaggio
+idea_village_defense_summary,"Si scopre subendo la prima razzia. Il villaggio impara a difendersi; apre la strada alle Fortificazioni."
+idea_village_defense_description,"Dopo che una banda ci ha portato via il frutto del nostro lavoro, capiamo che non basta lavorare: bisogna anche sapersi difendere."
+idea_fortifications,Fortificazioni
+idea_fortifications_summary,"Sblocca la palizzata e il cancello."
+idea_fortifications_description,"Chi ha imparato a difendersi capisce che un recinto di pali robusti tiene lontani i predoni meglio di qualunque guardia."
 idea_advanced_traps,Trappole avanzate
 idea_advanced_traps_summary,"Recinti e trappole che prendono vivi gli animali grossi, da portare al recinto."
 idea_advanced_traps_description,"Chi sa già tenere e allevare gli animali piccoli capisce che anche una preda grossa può essere presa senza ucciderla. Con recinti a imbuto e trappole robuste gli animali grossi catturati vivi potranno essere tenuti e allevati."
@@ -2213,6 +2239,7 @@ building_slaughter_above_unit,animali
 building_kept_over_capacity,"Troppo piena: {days} giorni prima che i più giovani in più scappino"
 building_kept_over_capacity_tooltip,"Con una soglia «Macella oltre» i piccoli entrano anche oltre la capienza. Se dopo 10 giorni la tettoia è ancora troppo piena, i più giovani in più scappano nei dintorni."
 notification_kept_animals_escaped,"{building} troppo piena: {count} {species} sono scappati nei dintorni."
+notification_kept_animals_escaped_lost_building,"{building} non c'è più: {count} {species} senza posto sono scappati nei dintorni."
 domestic_animals_tab_all,Tutte
 domestic_animals_age_young,Giovani
 domestic_animals_age_adult,Adulti
@@ -2241,6 +2268,9 @@ build_bar_clay_oven_tooltip,Forno d'argilla
 build_bar_clay_oven_description,"Una cupola d'argilla refrattaria su una base di pietre, con la bocca davanti. Dentro si fa il fuoco, poi si toglie la brace e si cuoce sulla pietra calda: la pita con la semola d'orzo, il pane con la farina di grano, il pane nero con quella di segale, le gallette con i fiocchi d'avena. Tiene una scorta di legna; semola e farina arrivano per ogni ordine."
 building_field_plot,Appezzamento
 build_bar_field_plot_tooltip,Appezzamento
+building_hay_meadow,Prato da foraggio
+build_bar_hay_meadow_tooltip,Prato da foraggio
+building_hay_meadow_plot,Appezzamento di prato
 build_bar_field_plot_description,"Una microcella di terra da dissodare accanto a un campo finito, per allargarlo: va messa a contatto con un lato del campo, dentro il quadrato di 5×5 che parte dal capanno, e mai tra due campi. Serve il piccone."
 building_farmer_hut,Capanna degli attrezzi agricoli
 build_bar_farmer_hut_tooltip,Capanna degli attrezzi agricoli
@@ -2250,6 +2280,9 @@ build_bar_trial_garden_tooltip,Orto dell'addomesticazione
 build_bar_trial_garden_description,"Un fazzoletto di terra smossa dentro un recinto alla buona. Si semina con i semi selvatici: anno dopo anno la specie si addomestica, e da allora il raccolto dà i semi domestici per i campi."
 building_category_agriculture,Agricoltura
 carried_resource_tooltip_wild_wheat,Grano selvatico
+discovery_first_band_raid_title,La prima razzia
+discovery_first_band_raid_p1,"Una banda di stranieri armati si è gettata sul villaggio per portarci via quello che abbiamo. Nessuno sapeva cosa fare: chi scappava, chi restava a guardare."
+discovery_first_band_raid_p2,"Non deve succedere più. Il villaggio scopre la Difesa del villaggio: la prossima volta che arriva una banda potremo avvicinarci, per parlarci o per mostrarci in forze. E da qui si potrà pensare alle Fortificazioni."
 discovery_first_wild_wheat_title,Grano selvatico
 discovery_first_wild_wheat_p1,"Tra i semi raccolti dall'erba qualcuno nota che alcuni sono più grossi e pesanti degli altri, con una spiga diversa: non è orzo, è grano selvatico."
 discovery_first_wild_wheat_p2,"Si tiene nei vasi da semi, separato dall'orzo, e si può dare agli animali. Un giorno, nell'orto dell'addomesticazione, si potrà provare a renderlo domestico."
@@ -2486,6 +2519,19 @@ advice_no_time_to_think_tip_lesson,"Ordina una lezione al Ceppo dell'insegnament
 advice_no_time_to_think_tip_build_stump,Costruisci un Ceppo dell'insegnamento: con le lezioni gli insegnanti hanno buone probabilità di avere un'idea.
 advice_no_time_to_think_tip_breath,"Lascia un po' di respiro: con meno ordini aperti la gente ha tempo per lo svago, e dalle chiacchierate e dai momenti di quiete nascono le idee."
 advice_no_time_to_think_tip_elders,Rispetta gli anziani: pensano più dei giovani e sono i migliori insegnanti.
+advice_cage_shelter_full_title,La tettoia delle gabbie è piena
+advice_cage_shelter_full_p1,"Tettoia delle gabbie senza posto ({species}): fra {days} giorni nascono i piccoli. Quelli che non ci stanno scapperanno, e ogni fuga toglie punti di addomesticamento."
+advice_cage_shelter_full_p2,"Più punti hai, più a lungo vivono gli animali in gabbia e meno posti si liberano: per questo gli ultimi punti sono i più difficili."
+advice_cage_shelter_full_tip_slaughter,"Macella i maschi in più e gli animali vecchi, tieni un maschio adulto e femmine giovani: perdi pochi punti ora per non perderne di più dopo."
+advice_cage_shelter_full_tip_threshold,Attiva «Macella oltre» sulla tettoia.
+advice_cage_shelter_full_tip_build,Costruisci un'altra tettoia delle gabbie.
+advice_tools_all_borrowed_title,Attrezzi tutti in prestito
+advice_tools_all_borrowed_p1,"{name} aspetta un attrezzo per {tools}: nei depositi non ce ne sono, e quelli del villaggio ({count}: {tool_names}) sono in prestito a chi li sta usando."
+advice_tools_all_borrowed_p2,"Chi tiene un attrezzo in prestito lo riporta in deposito solo quando ha finito i lavori che lo usano."
+advice_tools_all_borrowed_tip_min,"Alza il minimo in Gestione scorte: il numero azzurro tra parentesi nella colonna Qtà dice quanti sono in prestito."
+advice_tools_all_borrowed_tip_requeue,"Oppure rimetti in coda il lavoro di chi aspetta: lo prenderà chi ha già l'attrezzo."
+advice_tools_all_borrowed_others,{name} e altri {count}
+warehouse_column_quantity_tooltip,"Quanti ne ha il villaggio. Il numero azzurro tra parentesi è la parte in prestito, nella cintura di chi la sta usando: torna in deposito da sola e conta già nella scorta."
 random_event_building_fire_name,Incendio in un edificio
 rubble_origin_fire,Incendio di {building}
 notification_building_fire,"Al fuoco! {name} vede le fiamme: {building} brucia"
@@ -2529,6 +2575,8 @@ market_merchant_empty,Il mercante non ha merci da offrire.
 market_want_tooltip,Quantità chiesta ai mercanti
 market_column_merchant,Mercante
 market_column_village,Villaggio
+market_column_quantity,Quantità
+market_column_price,Prezzo
 market_trade,Commercia
 market_check_later,Decidi dopo
 market_let_them_go,Lasciali andare
@@ -2554,7 +2602,45 @@ market_deal_waiting_days,"Accordo preso: qualcuno del villaggio deve arrivare en
 market_deal_negotiating,Accordo preso: si sta trattando coi mercanti.
 market_deal_goods_down,"Accordo preso: le merci dei mercanti sono a terra, consegnati {done} su {total}."
 market_deal_open_tooltip,C'è già un accordo con questa carovana
-notification_merchants_arrived,"È arrivata una carovana di mercanti allo Spiazzo delle feste. Restano {days} giorni."
+notification_merchants_arrived,"È arrivata una carovana di mercanti allo Spiazzo delle feste. Restano {days} giorni. Clicca su di loro per parlarci."
+notification_band_arrived,"Una banda di {count} uomini armati si è fermata vicino al villaggio. Clicca su di loro per osservarli."
+band_dialog_title,Banda di stranieri
+band_option_ignore,Ignorali
+band_option_ignore_tooltip,"Non fai nulla: la banda decide da sola. Chiude la finestra."
+band_label_armament,Equipaggiamento
+band_label_strength,Forza
+band_label_hunger,Fame
+band_label_nature,Indole
+band_label_attitude,Atteggiamento
+band_raiding_now,Stanno razziando il villaggio!
+band_report_loot,Bottino
+band_report_by_building,Da dove
+band_outcome_left_in_peace,Se ne vanno in pace, senza toccare il villaggio.
+band_outcome_raid_success,Razzia riuscita: se ne vanno col bottino.
+band_outcome_raid_empty,Razzia fallita: se ne vanno a mani vuote.
+band_outcome_nothing_to_take,Non hanno trovato niente da prendere e se ne vanno.
+band_armament_poor,Poco armati
+band_armament_armed,Ben armati
+band_armament_well,Armati fino ai denti
+band_balance_us,Villaggio
+band_balance_them,Banda
+band_strength_weaker,Inferiore a noi
+band_strength_equal,Uguale a noi
+band_strength_stronger,Superiore a noi
+band_hunger_fed,Ben nutriti
+band_hunger_hungry,Affamati
+band_hunger_desperate,Disperati
+notification_band_raid_loot,"Razzia riuscita: {loot}."
+notification_band_raid_empty,"La banda fugge a mani vuote."
+notification_band_raid_nothing,"La banda non trova niente da prendere e se ne va."
+notification_band_left,"La banda se ne va senza toccare il villaggio."
+notification_band_attack,"La banda attacca il villaggio!"
+band_nature_peaceful,Pacifici
+band_nature_neutral,Né pacifici né bellicosi
+band_nature_warlike,Bellicosi
+band_attitude_curious,Curiosi
+band_attitude_wary,Sospettosi
+band_attitude_hostile,Ostili
 market_close,Chiudi
 market_thoughts_row,Suggerimenti: {idea}
 market_price_merchant_tooltip,Prezzo per unità: il mercante vende a +{percent}% del valore
@@ -2571,3 +2657,33 @@ toolkit_container_unit_empty_water,Giara vuota
 toolkit_container_unit_missing,Vaso non montato
 toolkit_container_unit_missing_water,Giara non montata
 toolkit_container_unit_uses,Usi rimasti: {uses} su {max}
+military_tooltip,Militare
+notification_band_arrived_known,"Una banda di {count} uomini armati si è fermata vicino al villaggio. Clicca su di loro per decidere cosa fare."
+band_first_encounter,"Uomini armati che non conosciamo. Non sappiamo chi siano né cosa vogliano, e non sappiamo come avvicinarli. Forse un giorno impareremo."
+band_dialog_exit,Esci
+band_option_approach,Avvicinati
+band_option_approach_soon,"Avvicinarsi alla banda: parlarci, o mostrarsi in forze. (Non ancora attivo.)"
+military_tab_status,Stato
+military_tab_events,Avvenimenti
+military_status_none,Nessun militare pronto: il villaggio non ha ancora forze organizzate.
+military_events_empty,Non è ancora successo niente.
+military_event_year,Anno
+military_event_band_title,"Banda di {count} uomini, giorno {day}"
+military_event_band_present,"Una banda è ferma vicino al villaggio. Clicca per i dettagli."
+military_event_band_peace,"Una banda se n'è andata in pace. Clicca per i dettagli."
+military_event_band_raid,"Razzia. Clicca per i dettagli."
+military_event_band_raid_empty,"Razzia a mani vuote. Clicca per i dettagli."
+military_event_band_nothing,"Una banda ha attaccato ma non ha trovato niente da prendere. Clicca per i dettagli."
+notification_click_to_go,Clicca per andare lì.
+military_label_raid_duration,Durata della razzia
+military_hours,"{hours} ore"
+military_hour_one,1 ora
+military_label_response,Nostra risposta
+military_response_none,nessun intervento
+danger_band_raid,Razziatori
+skill_military_label,Militare
+skill_military_short,Mil.
+statistics_influence_military,Militare
+statistics_influence_value_events,{name}: {value} (solo dagli avvenimenti)
+military_experience_value,Esperienza militare: {value}
+military_experience_tooltip,"Cresce con gli avvenimenti militari del villaggio: per ora, ogni razzia subita."

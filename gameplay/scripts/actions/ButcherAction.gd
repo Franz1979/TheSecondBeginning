@@ -109,6 +109,12 @@ func activate(individual: Variant, context: Dictionary) -> void:
 	_duration = maxf(float(meat_units) / MEAT_UNITS_PER_DAY, MIN_DURATION_DAYS)
 
 
+# Carcassa di un animale ucciso in un edificio con Attrezzeria (2026-12-04): la lama che copre non serve in cintura.
+func get_tool_categories_for_individual() -> Array[TaskTypes.ToolCategory]:
+	var toolkit := DomesticAnimalSlaughterService.carcass_toolkit(GameSettings.active_world, _get_carcass())
+	return DomesticAnimalSlaughterService.worker_categories(toolkit, ToolGateService.get_action_required_categories(self))
+
+
 func get_stamina_delta(individual: Variant, context: Dictionary, delta: float) -> float:
 	if _done:
 		return 0.0
@@ -158,7 +164,9 @@ func _finish_butchering(individual: Variant, context: Dictionary) -> void:
 			"helpers": helper_ids.duplicate(),
 			"macro_x": pile_macro_coords.x, "macro_y": pile_macro_coords.y, "micro_x": pile_microcell.x, "micro_y": pile_microcell.y,
 		}
-	var broken := ToolGateService.consume_tool_uses(individual, required_tool_categories, null)
+	# Animale ucciso in un edificio con Attrezzeria (2026-12-04): l'uso va sulla lama dell'edificio se la copre.
+	var broken := DomesticAnimalSlaughterService.wear_tools(individual,
+		DomesticAnimalSlaughterService.carcass_toolkit(GameSettings.active_world, carcass), required_tool_categories)
 	if not broken.is_empty():
 		report_broken_tools(individual, broken)
 	# Anche con i log della caccia (2026-09-27, diagnosi macellazione doppia): mostra quante volte la stessa carcassa

@@ -17,8 +17,10 @@ extends RefCounted
 
 
 # Spazio della mangiatoia (0 = nessuna).
+# Danneggiato (2026-12-02, richiesta utente): spazio a metà (Building.get_effective_capacity). Il cibo già dentro oltre
+# la nuova capienza resta e si mangia; non se ne versa altro finché non si scende sotto.
 static func capacity(building: Building) -> int:
-	return building.rules.feeder_space_capacity if building != null and building.rules != null else 0
+	return building.get_effective_capacity(building.rules.feeder_space_capacity) if building != null and building.rules != null else 0
 
 
 # true per un edificio finito, in piedi, con una mangiatoia.

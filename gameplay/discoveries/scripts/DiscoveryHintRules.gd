@@ -59,4 +59,6 @@ func matches(trigger: DiscoveryTypes.TriggerType, data: Dictionary) -> bool:
 			return species == "" or String(data.get("species", "")) == species
 		DiscoveryTypes.TriggerType.RESOURCE_FIRST_COLLECTED:
 			return collected_resource == "" or String(data.get("resource_name", "")) == collected_resource
+		DiscoveryTypes.TriggerType.BAND_RAID_SUFFERED:
+			return true
 	return false

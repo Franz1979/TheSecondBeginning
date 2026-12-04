@@ -17,6 +17,8 @@ const PAN_SPEED_PER_DISTANCE := 1.1
 const ZOOM_FACTOR := 0.88
 const MIN_DISTANCE := 10.0
 const MAX_DISTANCE := 450.0
+# Distanza di partenza senza una salvata (partita nuova, salvataggio precedente).
+const DEFAULT_DISTANCE := 80.0
 const PITCH_NEAR_DEG := 35.0
 const PITCH_FAR_DEG := 60.0
 # Correzione a mano col tasto destro, attorno all'angolo automatico.
@@ -46,10 +48,10 @@ func setup(reader: GameStateReader) -> void:
 	fov = FOV_DEG
 	near = 0.5
 	far = 2000.0
-	# Distanza iniziale simile all'inquadratura del 2D: stessa larghezza di mondo visibile.
-	var viewport_height := get_viewport().get_visible_rect().size.y
-	var visible_microcells := viewport_height / maxf(reader.camera_zoom(), 0.01) / float(MicroCellRenderer.CELL_SIZE)
-	_distance = clampf(visible_microcells / (2.0 * tan(deg_to_rad(FOV_DEG) * 0.5)), MIN_DISTANCE, MAX_DISTANCE)
+	# Distanza iniziale (2026-12-02, richiesta utente): quella salvata nella partita; senza, DEFAULT_DISTANCE. Non più
+	# ricavata dallo zoom 2D, che non segue la rotella del 3D e al caricamento portava quasi sempre a MAX_DISTANCE.
+	var saved := reader.camera_3d_distance()
+	_distance = clampf(saved if saved > 0.0 else DEFAULT_DISTANCE, MIN_DISTANCE, MAX_DISTANCE)
 	_update_transform()
 
 
@@ -93,8 +95,10 @@ func _unhandled_input(event: InputEvent) -> void:
 				_pass_right_click(button)
 		if button.pressed and button.button_index == MOUSE_BUTTON_WHEEL_UP:
 			_distance = maxf(MIN_DISTANCE, _distance * ZOOM_FACTOR)
+			_reader.set_camera_3d_distance(_distance)
 		elif button.pressed and button.button_index == MOUSE_BUTTON_WHEEL_DOWN:
 			_distance = minf(MAX_DISTANCE, _distance / ZOOM_FACTOR)
+			_reader.set_camera_3d_distance(_distance)
 		# Il tasto sinistro (click e doppio click) passa al gioco, che seleziona come nel 2D (View3D allinea la mappa 2D
 		# nascosta al puntatore). Gli altri tasti restano della camera: destro e centrale trascinati muovono la vista.
 		if button.button_index != MOUSE_BUTTON_LEFT:

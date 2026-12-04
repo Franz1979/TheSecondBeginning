@@ -17,6 +17,8 @@ enum TriggerType {
 	BUILDING_COMPLETED,
 	ANIMAL_DOMESTICATED,
 	RESOURCE_FIRST_COLLECTED,
+	# Una banda ha attaccato il villaggio (2026-12-03, BandVisitService.raid_emitter): la prima volta regala Difesa del villaggio.
+	BAND_RAID_SUFFERED,
 }
 
 # Azione eseguita da GameScene dopo l'OK del DiscoveryPopup (o subito, se non c'è nulla da mostrare).

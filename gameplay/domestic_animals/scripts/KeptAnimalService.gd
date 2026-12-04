@@ -117,10 +117,15 @@ static func current_species(game_data: GameData, building: Building, reserved: A
 
 
 # Posti dell'edificio. Con i posti per specie (stalla, 2026-11-19): quelli di `species`, o della specie tenuta adesso; senza
-# specie (Qualunque vuota, Nessuna) il massimo, animal_capacity.
+# specie (Qualunque vuota, Nessuna) il massimo, animal_capacity. Danneggiato (2026-12-02, richiesta utente): a metà
+# (Building.get_effective_capacity); chi resta fuori segue la regola dell'oltre-capienza (_check_over_capacity).
 static func capacity(building: Building, species: String = "") -> int:
 	if building == null or building.rules == null:
 		return 0
+	return building.get_effective_capacity(_base_capacity(building, species))
+
+
+static func _base_capacity(building: Building, species: String) -> int:
 	var by_species := building.rules.animal_capacity_by_species
 	if by_species.is_empty():
 		return building.rules.animal_capacity
@@ -160,22 +165,66 @@ static func has_room_for(game_data: GameData, building: Building, species: Strin
 # `same_kind_as` (2026-11-16): solo edifici dello stesso tipo di quello (tettoia → tettoie, allevamento → allevamenti):
 # lo spostamento istantaneo dei piccoli non porta mai in conigliera, ci si arriva col trasporto.
 # `wild`: selvatico appena catturato, solo tettoie (has_room_for).
+# Selvatici (2026-12-03, richiesta utente — prima vinceva sempre la prima costruita della macrocella): fra le tettoie della
+# macrocella più vicina vince quella con più giorni di cibo per animale (_food_days, contando anche il nuovo), a parità la
+# più vicina in microcelle a `micro_coords` (la trappola; (-1, -1) = non nota, resta l'ordine degli edifici).
 static func find_building_with_room(game_data: GameData, world: World, species: String, macro_coords: Vector2i,
-		reserved: Array = [], same_kind_as: Building = null, wild: bool = false) -> Building:
+		reserved: Array = [], same_kind_as: Building = null, wild: bool = false,
+		micro_coords: Vector2i = Vector2i(-1, -1)) -> Building:
 	if world == null:
 		return null
 	var best: Building = null
 	var best_distance := INF
+	var best_food_days := -1.0
+	var best_micro_distance := INF
 	for building in world.buildings:
 		if not has_room_for(game_data, building, species, reserved, wild):
 			continue
 		if same_kind_as != null and is_breeding(building) != is_breeding(same_kind_as):
 			continue
 		var distance := Vector2(Vector2i(building.macro_x, building.macro_y) - macro_coords).length()
-		if distance < best_distance:
+		if distance > best_distance:
+			continue
+		if not wild:
+			if distance < best_distance:
+				best_distance = distance
+				best = building
+			continue
+		var food_days := _food_days(game_data, building, species, reserved)
+		var micro_distance := 0.0
+		if micro_coords.x >= 0:
+			micro_distance = Vector2(Vector2i(building.micro_x, building.micro_y) - micro_coords).length()
+		var better := distance < best_distance
+		if not better:
+			if absf(food_days - best_food_days) > FOOD_DAYS_TIE:
+				better = food_days > best_food_days
+			else:
+				better = micro_distance < best_micro_distance
+		if better:
 			best_distance = distance
+			best_food_days = food_days
+			best_micro_distance = micro_distance
 			best = building
 	return best
+
+
+# Scarto sotto cui due tettoie hanno "gli stessi" giorni di cibo (decide la distanza).
+const FOOD_DAYS_TIE := 0.01
+
+
+# Giorni di cibo per animale di `building` se ci arriva un `species` in più: calorie in mangiatoia diviso il fabbisogno del
+# giorno di chi c'è, di chi ci sta arrivando (`reserved`) e del nuovo (razione da adulto della specie).
+static func _food_days(game_data: GameData, building: Building, species: String, reserved: Array) -> float:
+	var rules := DomesticAnimalCalculator.get_rules(species)
+	var ration := rules.daily_calories if rules != null else 0.0
+	var incoming := 1
+	for entry in reserved:
+		if int(entry.get("building_id", -1)) == building.id:
+			incoming += 1
+	var needed := AnimalFeederService.daily_calories_needed(game_data, building) + ration * incoming
+	if needed <= 0.0:
+		return 0.0
+	return AnimalFeederService.calories(game_data, building) / needed
 
 
 # Cambia la specie scelta: solo a edificio vuoto e fra quelle ammesse ("" = Qualunque, NO_SPECIES = Nessuna). true se
@@ -191,7 +240,8 @@ static func set_kept_species(game_data: GameData, building: Building, species: S
 	return true
 
 
-# Nome mostrato di un animale tenuto: la selvatica d'origine finché non è addomesticato ("Coniglio"), poi la domestica.
+# Nome mostrato di un animale tenuto: la selvatica d'origine finché non è addomesticato ("Coniglio selvatico"), poi la
+# domestica.
 static func display_name(animal: DomesticAnimal) -> String:
 	return species_display_name(animal.species, animal.is_wild)
 
@@ -201,7 +251,13 @@ static func species_display_name(species: String, wild: bool) -> String:
 	if rules == null:
 		return species
 	if wild and rules.wild_species_name != "":
-		return GameContext.tr_text("animal_species_%s" % rules.wild_species_name)
+		# Nome unico del selvatico (2026-12-03, richiesta utente): lo stesso in ogni pannello, "{specie} selvatico" o la
+		# riga propria della specie (animal_wild_name_<specie>, es. il gallo che si chiama già "Gallo selvatico").
+		var specific_key := "animal_wild_name_%s" % species
+		var pattern := GameContext.tr_text(specific_key)
+		if pattern == specific_key:
+			pattern = GameContext.tr_text("animal_wild_name")
+		return pattern.format({"species": GameContext.tr_text("animal_species_%s" % rules.wild_species_name)})
 	return GameContext.tr_text(rules.display_name)
 
 

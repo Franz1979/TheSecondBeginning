@@ -55,6 +55,38 @@ static func draw_ground(canvas: CanvasItem, center: Vector2, neighbor_mask: int,
 	LinearShape.draw_ground(canvas, center, neighbor_mask, clip_mask, fill_mask, PalisadeShape.STYLE, color)
 
 
+# Vicini con cui disegnare il cancello (2026-12-03, richiesta utente: da solo o su una strada veniva sempre orizzontale):
+# - con vallo o palizzata accanto (wall_mask), quelli, come prima;
+# - altrimenti, su una strada dritta (road_mask, i pezzi di sentiero accanto), il varco di traverso alla strada: pali ai
+#   due lati della strada;
+# - altrimenti dalla rotazione (tasto R): ante verso nord/sud = varco orizzontale, verso est/ovest = verticale.
+# Il risultato è una maschera finta "dritta" che _axis legge come le altre.
+static func effective_mask(wall_mask: int, road_mask: int, rotation: int) -> int:
+	if wall_mask != 0:
+		return wall_mask
+	var road_north_south := (road_mask & NORTH_SOUTH_MASK) != 0
+	var road_east_west := (road_mask & EAST_WEST_MASK) != 0
+	if road_north_south and not road_east_west:
+		return EAST_WEST_MASK
+	if road_east_west and not road_north_south:
+		return NORTH_SOUTH_MASK
+	if rotation == GameTypes.Direction.EAST or rotation == GameTypes.Direction.WEST:
+		return NORTH_SOUTH_MASK
+	return EAST_WEST_MASK
+
+
+# true se il verso del varco lo sceglie la rotazione (niente cinta né strada dritta accanto): il tasto R allora passa
+# per tutte e quattro le direzioni (BuildingGhost.rotate_clockwise).
+static func axis_from_rotation(wall_mask: int, road_mask: int) -> bool:
+	if wall_mask != 0:
+		return false
+	return ((road_mask & NORTH_SOUTH_MASK) != 0) == ((road_mask & EAST_WEST_MASK) != 0)
+
+
+const NORTH_SOUTH_MASK: int = (1 << 0) | (1 << 2)
+const EAST_WEST_MASK: int = (1 << 1) | (1 << 3)
+
+
 # Lato verso cui si aprono le ante: perpendicolare all'asse, dalla parte di `outward` (parallelo all'asse: `outward`
 # ruotato di 90° in senso orario, come la palizzata).
 static func open_side(neighbor_mask: int, outward: Vector2) -> Vector2:

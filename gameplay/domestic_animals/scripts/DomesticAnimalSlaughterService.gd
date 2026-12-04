@@ -8,6 +8,9 @@ extends RefCounted
 # 2026-11-18, richiesta utente): la sua macellazione è lavoro di Allevamento (crescita e velocità, ButcherAction). Salvata
 # con la carcassa (GroundPileService).
 const CARCASS_KEPT_KEY := "kept_in_building"
+# Id dell'edificio dove l'animale è stato ucciso (2026-12-04, richiesta utente — attrezzeria degli edifici con animali): la
+# macellazione della carcassa usa la lama della sua Attrezzeria prima di quella in cintura. Salvato con la carcassa.
+const CARCASS_SHELTER_KEY := "shelter_id"
 
 # Suono dell'uccisione (GameScene): Callable(DomesticAnimal), chiamata prima che il corpo sparisca.
 static var kill_sound_emitter: Callable = Callable()
@@ -73,6 +76,7 @@ static func kill(game_data: GameData, animal: DomesticAnimal) -> Dictionary:
 	var pile := GroundPileService.drop_carcass(game_data, macro, position, carcass_species, int(band))
 	if pile != null and animal.building_id >= 0:
 		pile.carcasses[-1][CARCASS_KEPT_KEY] = true
+		pile.carcasses[-1][CARCASS_SHELTER_KEY] = animal.building_id
 	if animal.body_id != 0:
 		AnimalGroupRenderer.remove_live_individual(animal.body_id)
 	game_data.domestic_animals.erase(animal)
@@ -82,4 +86,55 @@ static func kill(game_data: GameData, animal: DomesticAnimal) -> Dictionary:
 		"macro_x": pile.macro_coords.x, "macro_y": pile.macro_coords.y,
 		"micro_x": pile.microcell.x, "micro_y": pile.microcell.y,
 		"id": int(pile.carcasses[-1]["id"]),
+		CARCASS_SHELTER_KEY: animal.building_id,
 	}
+
+
+# Attrezzeria degli edifici con animali (2026-12-04, richiesta utente): tettoia, conigliera, pollaio, recinto e stalla hanno
+# un'Attrezzeria (BuildingToolkitService, dati dell'edificio) per gli attrezzi del lavoro con gli animali, per ora il coltello.
+# Uccisione (SlaughterAction) e macellazione della carcassa (ButcherAction) usano prima quella dell'edificio dov'è l'animale,
+# poi la cintura; chi prende il lavoro non va a prendere la lama se l'Attrezzeria la copre.
+
+# L'edificio `building_id` se ha un'Attrezzeria, altrimenti null.
+static func toolkit_building(world: World, building_id: int) -> Building:
+	if building_id < 0 or world == null:
+		return null
+	var building := WarehouseManagerService.find_building(world, building_id)
+	return building if BuildingToolkitService.has_toolkit(building) else null
+
+
+# Attrezzeria dell'edificio che tiene `animal` (null se libero o senza Attrezzeria).
+static func animal_toolkit(world: World, animal: DomesticAnimal) -> Building:
+	return toolkit_building(world, animal.building_id) if animal != null else null
+
+
+# Attrezzeria dell'edificio dove è stato ucciso l'animale della carcassa (null per le prede di caccia).
+static func carcass_toolkit(world: World, carcass: Dictionary) -> Building:
+	return toolkit_building(world, int(carcass.get(CARCASS_SHELTER_KEY, -1)))
+
+
+# Categorie di `categories` che deve coprire la persona: quelle che `toolkit` (può essere null) non copre.
+static func worker_categories(toolkit: Building, categories: Array) -> Array[TaskTypes.ToolCategory]:
+	var typed: Array[TaskTypes.ToolCategory] = []
+	for category in categories:
+		typed.append(category)
+	return BuildingToolkitService.filter_uncovered(toolkit, typed) if toolkit != null else typed
+
+
+# Un uso per categoria: sul pezzo dell'Attrezzeria che la copre, altrimenti in cintura (come CultivationService.wear_tools).
+# Ritorna gli attrezzi rotti.
+static func wear_tools(individual: HumanIndividual, toolkit: Building, categories: Array[TaskTypes.ToolCategory]) -> Array[String]:
+	var broken: Array[String] = []
+	var toolkit_tools: Array[String] = []
+	var belt_categories: Array[TaskTypes.ToolCategory] = []
+	for category in categories:
+		var tool_name := BuildingToolkitService.find_tool_for(toolkit, category) if toolkit != null else ""
+		if tool_name == "":
+			belt_categories.append(category)
+		elif not toolkit_tools.has(tool_name):
+			toolkit_tools.append(tool_name)
+	for tool_name in toolkit_tools:
+		if BuildingToolkitService.consume_use(toolkit, tool_name):
+			broken.append(tool_name)
+	broken.append_array(ToolGateService.consume_tool_uses(individual, belt_categories, null))
+	return broken

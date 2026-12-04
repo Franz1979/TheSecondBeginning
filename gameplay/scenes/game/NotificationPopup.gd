@@ -29,18 +29,40 @@ const VISIT_ICON_PREFIX := "👣 "
 const VISIT_DISPLAY_SECONDS := 6.0
 const VISIT_TYPES: Array[NotificationTypes.NotificationPopupType] = [
 	NotificationTypes.NotificationPopupType.MERCHANTS_ARRIVED,
+	NotificationTypes.NotificationPopupType.BAND_ARRIVED,
+	NotificationTypes.NotificationPopupType.BAND_LEFT,
+	# Esito della visita della banda (2026-12-03, richiesta utente): bottino, a mani vuote, niente da prendere.
+	NotificationTypes.NotificationPopupType.BAND_RAID_LOOT,
+	NotificationTypes.NotificationPopupType.BAND_RAID_NOTHING,
 ]
 const VISIT_TEXT_COLOR := Color(1.0, 0.93, 0.78)
+
+# Quattro stili, un significato ciascuno (2026-12-03, richiesta utente):
+#   normale  = notizia, nessuna azione richiesta;
+#   alert    = qualcosa si è bloccato, deve intervenire il giocatore (giallo, ⚠️);
+#   pericolo = qualcosa minaccia la gente adesso (rosso scuro, bordo acceso, a schermo a lungo come gli arrivi);
+#   arrivi   = qualcuno arriva o se ne va, e com'è andata la visita.
+const DANGER_ICON_PREFIX := "❗ "
+const DANGER_DISPLAY_SECONDS := 6.0
+const DANGER_TYPES: Array[NotificationTypes.NotificationPopupType] = [
+	NotificationTypes.NotificationPopupType.BUILDING_FIRE,
+	NotificationTypes.NotificationPopupType.WILD_ANIMAL_ATTACK,
+	NotificationTypes.NotificationPopupType.BAND_ATTACK,
+]
+const DANGER_TEXT_COLOR := Color(1.0, 0.9, 0.86)
 
 # Emesso quando si entra/esce da una voce requires_ack in attesa di OK (una sola volta per sequenza
 # di voci consecutive con OK) — GameScene lo usa per fermare il tempo come per i dialoghi bloccanti.
 signal ack_wait_changed(waiting: bool)
+# Clic sull'avviso a schermo che ha un bersaglio (2026-12-04, richiesta utente): GameScene centra la telecamera lì.
+signal target_clicked(target: Dictionary)
 
 var _waiting_ack: bool = false
 var _label: Label
 var _ok_button: Button
 var _timer: Timer
 var _queue: Array[Dictionary] = []
+var _current_target: Dictionary = {}
 
 # Due StyleBoxFlat pronti in _ready(), MAI ricreati ad ogni _show_next() (2026-09-14, richiesta
 # utente — variante "alert" gialla/triangolo per MATERIAL_NEEDED, PRIMA distinzione visiva tra tipi
@@ -51,6 +73,7 @@ var _queue: Array[Dictionary] = []
 var _style_default: StyleBoxFlat
 var _style_alert: StyleBoxFlat
 var _style_visit: StyleBoxFlat
+var _style_danger: StyleBoxFlat
 
 
 func _ready() -> void:
@@ -92,6 +115,11 @@ func _ready() -> void:
 	_style_visit.content_margin_top = 10.0
 	_style_visit.content_margin_bottom = 10.0
 
+	# Pericolo (2026-12-03): stessa forma degli arrivi, in rosso.
+	_style_danger = _style_visit.duplicate() as StyleBoxFlat
+	_style_danger.bg_color = Color(0.42, 0.06, 0.05, 0.95)
+	_style_danger.border_color = Color(1.0, 0.35, 0.22, 1.0)
+
 	add_theme_stylebox_override("panel", _style_default)
 
 	# VBox (label + OK) invece del solo Label: il pulsante OK serve alle voci "richiede conferma"
@@ -118,6 +146,7 @@ func _ready() -> void:
 	_timer.wait_time = DISPLAY_SECONDS
 	_timer.timeout.connect(_on_timer_timeout)
 	add_child(_timer)
+	gui_input.connect(_on_gui_input)
 
 
 # Punto d'ingresso pubblico — il chiamante (oggi solo GameScene, per la morte di un individuo)
@@ -127,8 +156,9 @@ func _ready() -> void:
 #
 # requires_ack (2026-09-21, richiesta utente — popup "Nuova idea completata"): invece del Timer,
 # la voce resta visibile finché il giocatore preme OK. Le voci successive in coda attendono.
-func enqueue(popup_type: NotificationTypes.NotificationPopupType, text: String, requires_ack: bool = false) -> void:
-	_queue.append({"type": popup_type, "text": text, "requires_ack": requires_ack})
+func enqueue(popup_type: NotificationTypes.NotificationPopupType, text: String, requires_ack: bool = false,
+		target: Dictionary = {}) -> void:
+	_queue.append({"type": popup_type, "text": text, "requires_ack": requires_ack, "target": target})
 	if not visible:
 		_show_next()
 
@@ -152,13 +182,16 @@ func _show_next() -> void:
 		NotificationTypes.NotificationPopupType.TOOL_REQUIRED,
 		NotificationTypes.NotificationPopupType.TASK_REJECTED,
 		NotificationTypes.NotificationPopupType.PROCESSING_STATION_FULL,
-		NotificationTypes.NotificationPopupType.WILD_ANIMAL_ATTACK,
 		NotificationTypes.NotificationPopupType.THIRST_ZERO,
 		NotificationTypes.NotificationPopupType.THOUGHT_BUILDING_FAR_FROM_WATER,
-		NotificationTypes.NotificationPopupType.BUILDING_FIRE,
 	].has(entry["type"])
 	var is_visit: bool = VISIT_TYPES.has(entry["type"])
-	if is_visit:
+	var is_danger: bool = DANGER_TYPES.has(entry["type"])
+	if is_danger:
+		add_theme_stylebox_override("panel", _style_danger)
+		_label.add_theme_color_override("font_color", DANGER_TEXT_COLOR)
+		_label.text = DANGER_ICON_PREFIX + String(entry["text"])
+	elif is_visit:
 		add_theme_stylebox_override("panel", _style_visit)
 		_label.add_theme_color_override("font_color", VISIT_TEXT_COLOR)
 		_label.text = VISIT_ICON_PREFIX + String(entry["text"])
@@ -166,8 +199,14 @@ func _show_next() -> void:
 		add_theme_stylebox_override("panel", _style_alert if is_alert else _style_default)
 		_label.add_theme_color_override("font_color", Color(0.15, 0.1, 0.0) if is_alert else Color.WHITE)
 		_label.text = (ALERT_ICON_PREFIX + String(entry["text"])) if is_alert else entry["text"]
-	_timer.wait_time = VISIT_DISPLAY_SECONDS if is_visit else DISPLAY_SECONDS
+	_timer.wait_time = DANGER_DISPLAY_SECONDS if is_danger else (VISIT_DISPLAY_SECONDS if is_visit else DISPLAY_SECONDS)
 	var requires_ack: bool = entry.get("requires_ack", false)
+	# Cliccabile solo con un bersaglio (2026-12-04): altrimenti il clic passa alla mappa come prima.
+	_current_target = entry.get("target", {})
+	var clickable := not _current_target.is_empty()
+	mouse_filter = Control.MOUSE_FILTER_STOP if clickable else Control.MOUSE_FILTER_IGNORE
+	mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND if clickable else Control.CURSOR_ARROW
+	tooltip_text = TooltipText.wrap(tr("notification_click_to_go")) if clickable else ""
 	_ok_button.visible = requires_ack
 	_set_waiting_ack(requires_ack)
 	# Reset esplicito: un PanelContainer cresce con il contenuto ma non si restringe da solo, e le
@@ -195,3 +234,11 @@ func _set_waiting_ack(waiting: bool) -> void:
 
 func _on_ok_pressed() -> void:
 	_show_next()
+
+
+func _on_gui_input(event: InputEvent) -> void:
+	var click := event as InputEventMouseButton
+	if click == null or not click.pressed or click.button_index != MOUSE_BUTTON_LEFT or _current_target.is_empty():
+		return
+	target_clicked.emit(_current_target)
+	accept_event()

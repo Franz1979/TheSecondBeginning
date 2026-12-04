@@ -25,6 +25,26 @@ var target_point: Vector2 = Vector2.ZERO
 # Momento di partenza in giorni di gioco (assoluti + frazione) per chi resta da solo (fase STAYING, i mercanti —
 # MerchantVisitService): fissato al primo giro dopo l'arrivo; -1 = non ancora fissato. Salvato ("depart_day").
 var depart_day: float = -1.0
+# Fame della banda (2026-12-03, VisitorTypes.BandHunger, tirata all'arrivo da BandVisitEvent): -1 per gli altri gruppi.
+# Salvata ("band_hunger").
+var band_hunger: int = -1
+# Indole della banda (VisitorTypes.BandNature, -1 per le bande salvate prima che ci fosse). Salvata ("band_nature").
+var band_nature: int = -1
+# Atteggiamento della banda (2026-12-03): punteggio, all'arrivo forza + fame + indole (BandVisitEvent.attitude_score), poi
+# spostato dalla scelta del giocatore; a parole con BandVisitService.attitude_tier. BAND_ATTITUDE_UNKNOWN per gli altri
+# gruppi. Salvato ("band_attitude"); dalle partite col vecchio "band_mood" (fascia) si riprende un punteggio di quella fascia.
+const BAND_ATTITUDE_UNKNOWN: int = -1000
+const LEGACY_MOOD_SCORES := [-1, 0, 2]
+var band_attitude: int = BAND_ATTITUDE_UNKNOWN
+# Razzia (2026-12-03, BandRaidService): in fuga col bottino (più svelta della marcia) e il bottino (nome -> quantità).
+# Salvati ("band_fleeing", "band_loot"). Nei membri: "raid_building" (id dell'edificio), "raid_done", "loot", salvati.
+var band_fleeing: bool = false
+var band_loot: Dictionary = {}
+# Resoconto (2026-12-03): esito (VisitorTypes.BandOutcome) e bottino per edificio, "id" (String) -> {"type": tipo
+# dell'edificio, "loot": nome -> quantità}, scritto da BandRaidService.step a ogni carico. Salvati ("band_outcome",
+# "band_loot_by_building").
+var band_outcome: int = VisitorTypes.BandOutcome.NONE
+var band_loot_by_building: Dictionary = {}
 # Merci della carovana dei mercanti (2026-11-29, MerchantVisitService.roll_goods all'arrivo): nome risorsa -> quantità
 # (int). Vuoto per gli altri gruppi. Salvato ("goods"); calerà con gli scambi.
 var goods: Dictionary = {}
@@ -45,7 +65,8 @@ var unwanted_goods: Array[String] = []
 #   tratti d'aspetto (HumanTypes.*), sorteggiati alla creazione così la figura disegnata e l'individuo
 #   accolto si somigliano, "offset": Vector2 (posto nella formazione, microcelle, nel riferimento della
 #   direzione di marcia: x in avanti, y di lato), "partner_index"/"mother_index"/"father_index": indici
-#   in questo stesso array (-1 = nessuno), trasformati in id veri all'accoglienza.
+#   in questo stesso array (-1 = nessuno), trasformati in id veri all'accoglienza, "weapon": String (2026-12-01, solo
+#   la banda: nome della risorsa dell'arma, "" = nessuna).
 var members: Array[Dictionary] = []
 
 # Percorso del punto centrale (2026-09-27, pathfinding step 5 — VisitorService.advance): waypoint (centri di microcella)
@@ -87,6 +108,10 @@ func to_save_data() -> Dictionary:
 			"partner_index": int(member.get("partner_index", -1)),
 			"mother_index": int(member.get("mother_index", -1)),
 			"father_index": int(member.get("father_index", -1)),
+			"weapon": String(member.get("weapon", "")),
+			"raid_building": int(member.get("raid_building", -1)),
+			"raid_done": bool(member.get("raid_done", true)),
+			"loot": (member.get("loot", {}) as Dictionary).duplicate(),
 		})
 	return {
 		"id": id,
@@ -105,6 +130,13 @@ func to_save_data() -> Dictionary:
 		"target_x": target_point.x,
 		"target_y": target_point.y,
 		"depart_day": depart_day,
+		"band_hunger": band_hunger,
+		"band_nature": band_nature,
+		"band_attitude": band_attitude,
+		"band_fleeing": band_fleeing,
+		"band_loot": band_loot.duplicate(),
+		"band_outcome": band_outcome,
+		"band_loot_by_building": band_loot_by_building.duplicate(true),
 		"goods": goods.duplicate(),
 		"deal": deal.duplicate(true),
 		"thought_idea_id": thought_idea_id,
@@ -155,6 +187,21 @@ static func from_save_data(data: Dictionary) -> VisitorParty:
 	party.exit_point = Vector2(float(data.get("exit_x", 0.0)), float(data.get("exit_y", 0.0)))
 	party.target_point = Vector2(float(data.get("target_x", 0.0)), float(data.get("target_y", 0.0)))
 	party.depart_day = float(data.get("depart_day", -1.0))
+	party.band_hunger = int(data.get("band_hunger", -1))
+	party.band_nature = int(data.get("band_nature", -1))
+	party.band_fleeing = bool(data.get("band_fleeing", false))
+	party.band_loot = _int_dictionary(data.get("band_loot", {}))
+	party.band_outcome = int(data.get("band_outcome", VisitorTypes.BandOutcome.NONE))
+	var raw_by_building = data.get("band_loot_by_building", {})
+	if raw_by_building is Dictionary:
+		for key in raw_by_building:
+			var entry = raw_by_building[key]
+			if entry is Dictionary:
+				party.band_loot_by_building[String(key)] = {
+					"type": String(entry.get("type", "")), "loot": _int_dictionary(entry.get("loot", {}))}
+	var legacy_mood := int(data.get("band_mood", -1))
+	party.band_attitude = int(data.get("band_attitude",
+		LEGACY_MOOD_SCORES[legacy_mood] if legacy_mood >= 0 and legacy_mood < LEGACY_MOOD_SCORES.size() else BAND_ATTITUDE_UNKNOWN))
 	var raw_goods: Variant = data.get("goods", {})
 	if raw_goods is Dictionary:
 		for resource_name in raw_goods:
@@ -195,6 +242,12 @@ static func from_save_data(data: Dictionary) -> VisitorParty:
 			"partner_index": int(raw_member.get("partner_index", -1)),
 			"mother_index": int(raw_member.get("mother_index", -1)),
 			"father_index": int(raw_member.get("father_index", -1)),
+			# Arma del membro della banda (2026-12-01); "" per gli altri e nei salvataggi precedenti.
+			"weapon": String(raw_member.get("weapon", "")),
+			# Razzia (2026-12-03); assenti nei salvataggi precedenti.
+			"raid_building": int(raw_member.get("raid_building", -1)),
+			"raid_done": bool(raw_member.get("raid_done", true)),
+			"loot": _int_dictionary(raw_member.get("loot", {})),
 		})
 		if bool(raw_member.get("has_pos", false)):
 			party.members[party.members.size() - 1]["pos"] = Vector2(float(raw_member.get("pos_x", 0.0)), float(raw_member.get("pos_y", 0.0)))
@@ -207,3 +260,12 @@ static func from_save_data(data: Dictionary) -> VisitorParty:
 	if party.members.is_empty():
 		return null
 	return party
+
+
+# Dizionario nome -> quantità letto dal JSON (le quantità tornano float).
+static func _int_dictionary(raw: Variant) -> Dictionary:
+	var result: Dictionary = {}
+	if raw is Dictionary:
+		for key in raw:
+			result[String(key)] = int(raw[key])
+	return result

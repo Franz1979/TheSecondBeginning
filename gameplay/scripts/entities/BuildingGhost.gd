@@ -162,6 +162,8 @@ var show_door_marker: bool = false:
 var _linear_mask: int = LinearShape.STRAIGHT_MASK
 var _linear_clip: int = 0
 var _linear_offset: Vector2 = Vector2.ZERO
+# Cancello (2026-12-03): true se il verso del varco lo sceglie la R (GateShape.axis_from_rotation); lo scrive GameScene.
+var gate_axis_from_rotation: bool = false
 
 
 func set_linear_preview(neighbor_mask: int, clip_mask: int, offset: Vector2) -> void:
@@ -283,6 +285,10 @@ func rotate_clockwise() -> void:
 		return
 	var next: int = (rotation_dir + 1) % 4
 	if LinearShapes.has_side(building_type_name):
+		# Cancello senza cinta né strada accanto (2026-12-03): la R gira anche il varco, quindi nessuna direzione si salta.
+		if gate_axis_from_rotation:
+			rotation_dir = next
+			return
 		var current := LinearShapes.side_signature(building_type_name, _linear_mask, PalisadeShape.side_vector(rotation_dir))
 		for i in range(3):
 			if LinearShapes.side_signature(building_type_name, _linear_mask, PalisadeShape.side_vector(next)) != current:
@@ -410,8 +416,8 @@ func _draw_shape() -> void:
 		PlaceholderBuildingShapes.draw(self, building_type_name, Vector2.ZERO, not is_buildable, 1.0, rotation_dir)
 		return
 	# Campo con capanno (2026-11-15): lo stesso disegno della mappa; la rotazione sceglie l'angolo del capanno.
-	if building_type_name == FieldShape.TYPE:
-		FieldShape.draw(self, Vector2.ZERO, rotation_dir, not is_buildable)
+	if FieldShape.is_field_type(building_type_name):
+		FieldShape.draw_type(self, building_type_name, Vector2.ZERO, rotation_dir, not is_buildable)
 		return
 	# Capanna del vestiario (2026-10-20): lo stesso disegno della mappa, semitrasparente.
 	if building_type_name == ClothingHutShape.TYPE:

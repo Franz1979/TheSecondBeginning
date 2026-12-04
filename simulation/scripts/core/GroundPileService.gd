@@ -556,6 +556,9 @@ static func from_save_data(data: Dictionary, parse_resources: Callable) -> Groun
 				# Animale tenuto in un edificio (2026-11-18, DomesticAnimalSlaughterService.CARCASS_KEPT_KEY): .get per i vecchi.
 				if bool(raw_carcass.get(DomesticAnimalSlaughterService.CARCASS_KEPT_KEY, false)):
 					pile.carcasses[-1][DomesticAnimalSlaughterService.CARCASS_KEPT_KEY] = true
+					# Edificio dell'uccisione (2026-12-04, Attrezzeria degli edifici con animali): .get per i vecchi.
+					pile.carcasses[-1][DomesticAnimalSlaughterService.CARCASS_SHELTER_KEY] = int(raw_carcass.get(
+						DomesticAnimalSlaughterService.CARCASS_SHELTER_KEY, -1))
 				# Compagni di caccia (2026-11-11, ButcherAction.CARCASS_HELPERS_KEY): .get per i salvataggi precedenti.
 				var raw_helpers = raw_carcass.get("helpers", [])
 				if raw_helpers is Array and not (raw_helpers as Array).is_empty():

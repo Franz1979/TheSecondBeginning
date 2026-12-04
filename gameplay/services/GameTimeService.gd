@@ -7,7 +7,7 @@ extends RefCounted
 # _run_annual_human_conception sotto). Riattivabili a `true` senza dover riscrivere nulla. Non
 # tocca "[HUMAN MORTALITY DEBUG]" (diagnostico per-individuo, tag distinto, non menzionato dalla
 # richiesta) né alcun'altra logica dei due service.
-const DEBUG_LOG_MORTALITY := false
+const DEBUG_LOG_MORTALITY := true
 const DEBUG_LOG_COUPLING := false
 # Log spenti il 2026-11-09 (richiesta utente: restano accesi solo concepimento e parto): [HUMAN DEATH]/[DEATH LOG]/
 # [DEAD BODY LOG] e gli altri di questo file ([RANDOM EVENTS], [EXPIRED OBJECTS CLEANUP]). Riattivabili a true.
@@ -1050,26 +1050,12 @@ func _run_annual_human_mortality_determination() -> void:
 	# lo mostravano OLD. Stessa fonte già usata da GameScene per i pannelli, un solo posto di verità.
 	var durations_male := _game_data.era_effective_age_band_durations_male
 	var durations_female := _game_data.era_effective_age_band_durations_female
-	# DIAGNOSTICO TEMPORANEO (richiesta utente, 2026-09-05 — verifica numeri reali invece di
-	# continuare a supporre): stampa età/age_band/probabilità calcolata per OGNI individuo (non
-	# solo i marcati), PRIMA della determinazione vera e propria. Da rimuovere quando non serve
-	# più. Dietro DEBUG_LOG_MORTALITY (2026-10-03, richiesta utente — riordino dei log): spento con il resto.
-	if DebugLogging.ENABLED and DEBUG_LOG_MORTALITY:
-		for individual in _human_individuals:
-			var age := individual.get_age_years(_game_data.get_absolute_day())
-			var age_band := HumanCalculator.get_age_band(durations_male, durations_female, individual.sex, individual.get_age(_game_data.get_absolute_day()))
-			var probability := HumanCalculator.get_annual_death_probability(
-				age, _human_folk.human_rules_ref, durations_male, durations_female
-			)
-			# Salute al tiro (2026-10-25): proporzione, moltiplicatore e probabilità finale usata da check_mortality.
-			var health_ratio := HumanMortalityIndividualService.get_health_ratio(individual)
-			var health_multiplier := HumanCalculator.get_mortality_health_multiplier(_human_folk.human_rules_ref, health_ratio)
-			print("[HUMAN MORTALITY DEBUG] #%d %s eta'=%d age_band=%s probabilita'=%.4f salute=%.0f%% x%.2f -> %.4f" % [
-				individual.id, individual.name, age, HumanTypes.AgeBand.keys()[age_band], probability,
-				health_ratio * 100.0, health_multiplier, probability * health_multiplier
-			])
+	# Tiro per abitante (2026-12-03, richiesta utente: chi muore, cosa è uscito e quanto serviva): stampato da
+	# check_mortality ([HUMAN MORTALITY ROLL], solo maturi e anziani: gli altri non tirano), dietro DEBUG_LOG_MORTALITY.
+	# Sostituisce il vecchio [HUMAN MORTALITY DEBUG], che mostrava la soglia ma non il tiro.
 	var marked := HumanMortalityIndividualService.check_mortality(
-		_human_individuals, _human_folk.human_rules_ref, _game_data.get_absolute_day(), durations_male, durations_female
+		_human_individuals, _human_folk.human_rules_ref, _game_data.get_absolute_day(), durations_male, durations_female,
+		DebugLogging.ENABLED and DEBUG_LOG_MORTALITY
 	)
 	for individual in marked:
 		_game_data.human_event_schedule.add(HumanEventSchedule.Kind.DEATH, _death_absolute_day(individual), individual)

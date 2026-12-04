@@ -1,0 +1,274 @@
+class_name MilitaryPanel
+extends VBoxContainer
+
+# Pannello militare (2026-12-04, richiesta utente — filone militare): scheda 🛡️ dell'info panel, prima della lente. Come
+# le altre schede non ferma il gioco. Compare con l'idea «Difesa del villaggio» (GameScene._refresh_military_tab).
+# Due sottoschede, come negli Animali:
+#   - Stato: le forze militari del villaggio; per ora "nessun militare pronto";
+#   - 📖 Avvenimenti: una riga per avvenimento, dalla più recente, "Anno 50" e il simbolo di cosa è successo
+#     (EVENT_SYMBOLS). Il clic apre i dettagli sotto la riga, dentro la scheda (non una finestra, che fermerebbe il gioco);
+#     un altro clic li richiude. Oggi gli avvenimenti sono le bande (GameData.band_history, BandHistoryService).
+# Si rifà da sola quando lo storico cambia (una banda arriva o se ne va), controllata ogni REFRESH_SECONDS e solo a
+# scheda aperta. Lo scorrimento è quello della scheda (GameInfoTabs, MilitaryScroll).
+
+const DEFENSE_IDEA_ID := "village_defense"
+const REFRESH_SECONDS: float = 1.0
+const FONT_SIZE: int = 14
+const ROW_HEIGHT: float = 28.0
+const STATUS_TAB := 0
+const EVENTS_TAB := 1
+# Simbolo e colore per VisitorTypes.BandOutcome: banda ancora qui, se ne va in pace, razzia (con o senza bottino), niente
+# da prendere.
+const EVENT_SYMBOLS: Array[String] = ["👣", "🕊️", "⚔️", "⚔️", "⚔️"]
+const EVENT_TOOLTIP_KEYS: Array[String] = ["military_event_band_present", "military_event_band_peace",
+	"military_event_band_raid", "military_event_band_raid_empty", "military_event_band_nothing"]
+const RAID_COLOR := Color(1.0, 0.55, 0.3)
+const PEACE_COLOR := Color(0.6, 0.85, 0.6)
+const ICON_SIZE := Vector2(22, 17)
+# Righe dei dettagli su una riga sola, carattere più piccolo (2026-12-04, richiesta utente).
+const DETAIL_FONT_SIZE: int = 12
+const DETAIL_BG_COLOR := Color(1, 1, 1, 0.04)
+const DETAIL_BORDER_COLOR := Color(1, 1, 1, 0.18)
+
+var _game_data: GameData
+var _tabs: TabContainer
+var _status_box: VBoxContainer
+var _experience_label: Label
+var _experience_bar: ProgressBar
+var _events_box: VBoxContainer
+var _signature: String = "-"
+var _elapsed: float = 0.0
+# Avvenimenti con i dettagli aperti (party_id → true), mantenuti tra un rifacimento e l'altro.
+var _expanded: Dictionary = {}
+
+
+static func is_available(human_folk: Folk) -> bool:
+	return human_folk != null and human_folk.completed_ideas.has(DEFENSE_IDEA_ID)
+
+
+func setup(game_data: GameData) -> void:
+	if _game_data == game_data:
+		return
+	_game_data = game_data
+	_expanded.clear()
+	_signature = "-"
+
+
+func _ready() -> void:
+	size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_tabs = TabContainer.new()
+	_tabs.add_theme_font_size_override("font_size", FONT_SIZE)
+	add_child(_tabs)
+	_status_box = _make_page(tr("military_tab_status"))
+	_events_box = _make_page("📖")
+	_tabs.set_tab_tooltip(EVENTS_TAB, tr("military_tab_events"))
+	_fill_status()
+
+
+func _make_page(title: String) -> VBoxContainer:
+	var page := VBoxContainer.new()
+	page.name = title.validate_node_name()
+	page.add_theme_constant_override("separation", 4)
+	_tabs.add_child(page)
+	_tabs.set_tab_title(_tabs.get_tab_count() - 1, title)
+	return page
+
+
+# Stato militare (2026-12-04): ancora niente forze organizzate. Sotto, l'esperienza militare del popolo (2026-12-05,
+# MilitaryExperienceService): barra con fondo scala provvisorio, valore preciso nel testo.
+func _fill_status() -> void:
+	_status_box.add_child(_label(tr("military_status_none"), true))
+	_status_box.add_child(HSeparator.new())
+	_experience_label = _label("", false)
+	_experience_label.tooltip_text = TooltipText.wrap(tr("military_experience_tooltip"))
+	_experience_label.mouse_filter = Control.MOUSE_FILTER_PASS
+	_status_box.add_child(_experience_label)
+	_experience_bar = ProgressBar.new()
+	_experience_bar.max_value = MilitaryExperienceService.BAR_MAX
+	_experience_bar.show_percentage = false
+	_experience_bar.custom_minimum_size = Vector2(0, 14)
+	var fill := StyleBoxFlat.new()
+	fill.bg_color = RAID_COLOR.darkened(0.25)
+	fill.set_corner_radius_all(4)
+	_experience_bar.add_theme_stylebox_override("fill", fill)
+	_status_box.add_child(_experience_bar)
+	_refresh_status()
+
+
+func _refresh_status() -> void:
+	if _experience_bar == null:
+		return
+	var folk: Folk = GameSettings.active_human_folk
+	var value := folk.get_military_experience() if folk != null else 0.0
+	_experience_label.text = tr("military_experience_value").format({"value": roundi(value)})
+	_experience_bar.value = minf(value, MilitaryExperienceService.BAR_MAX)
+
+
+func _process(delta: float) -> void:
+	if not is_visible_in_tree():
+		return
+	_elapsed += delta
+	if _elapsed < REFRESH_SECONDS and _signature != "-":
+		return
+	_elapsed = 0.0
+	_refresh_status()
+	var signature := _history_signature()
+	if signature != _signature:
+		_signature = signature
+		_rebuild_events()
+
+
+# Cambia quando arriva una banda (una voce in più) o quando una se ne va (l'esito).
+func _history_signature() -> String:
+	if _game_data == null:
+		return ""
+	var parts := PackedStringArray()
+	for entry in _game_data.band_history:
+		parts.append("%d:%d" % [int(entry.get("party_id", -1)), int(entry.get("outcome", 0))])
+	return ",".join(parts)
+
+
+func _rebuild_events() -> void:
+	if _events_box == null:
+		return
+	for child in _events_box.get_children():
+		_events_box.remove_child(child)
+		child.queue_free()
+	if _game_data == null or _game_data.band_history.is_empty():
+		_events_box.add_child(_label(tr("military_events_empty"), true))
+		return
+	for i in range(_game_data.band_history.size() - 1, -1, -1):
+		var entry: Dictionary = _game_data.band_history[i]
+		var party_id := int(entry.get("party_id", -1))
+		var outcome := clampi(int(entry.get("outcome", 0)), 0, EVENT_SYMBOLS.size() - 1)
+		var row := Button.new()
+		row.text = "%s %d   %s" % [tr("military_event_year"), int(entry.get("year", 0)), EVENT_SYMBOLS[outcome]]
+		row.alignment = HORIZONTAL_ALIGNMENT_LEFT
+		row.custom_minimum_size = Vector2(0, ROW_HEIGHT)
+		row.toggle_mode = true
+		row.button_pressed = _expanded.has(party_id)
+		row.tooltip_text = TooltipText.wrap(tr(EVENT_TOOLTIP_KEYS[outcome]))
+		if outcome == VisitorTypes.BandOutcome.LEFT_IN_PEACE:
+			row.add_theme_color_override("font_color", PEACE_COLOR)
+		elif outcome != VisitorTypes.BandOutcome.NONE:
+			row.add_theme_color_override("font_color", RAID_COLOR)
+		_events_box.add_child(row)
+		var details := _band_details(entry)
+		details.visible = row.button_pressed
+		_events_box.add_child(details)
+		row.toggled.connect(func(on: bool) -> void:
+			details.visible = on
+			if on:
+				_expanded[party_id] = true
+			else:
+				_expanded.erase(party_id)
+		)
+
+
+# Dettagli di una banda (gli stessi della sua finestra, BandHistoryService.entry_info), uno sotto l'altro con il disegno
+# a destra: la scheda è stretta per i riquadri a due colonne.
+func _band_details(entry: Dictionary) -> PanelContainer:
+	var info := BandHistoryService.entry_info(entry)
+	var panel := PanelContainer.new()
+	var style := StyleBoxFlat.new()
+	style.bg_color = DETAIL_BG_COLOR
+	style.border_color = DETAIL_BORDER_COLOR
+	style.set_border_width_all(1)
+	style.set_corner_radius_all(4)
+	style.set_content_margin_all(6)
+	panel.add_theme_stylebox_override("panel", style)
+	var box := VBoxContainer.new()
+	box.add_theme_constant_override("separation", 3)
+	panel.add_child(box)
+	box.add_child(_label(tr("military_event_band_title").format({
+		"day": int(entry.get("day", 0)) + 1, "count": int(entry.get("members", 0))}), true))
+
+	var weapon_icon: Control = null
+	var main_weapon := String(info.get("main_weapon", ""))
+	if main_weapon != "":
+		weapon_icon = IconRegistry.get_resource_icon_node(main_weapon)
+		if weapon_icon != null:
+			weapon_icon.custom_minimum_size = ICON_SIZE
+	box.add_child(_detail_row("band_label_armament", String(info.get("armament", "")), weapon_icon))
+	# Niente quadrante della forza qui (2026-12-04, richiesta utente: dettagli più corti); resta nella finestra della banda.
+	box.add_child(_detail_row("band_label_strength", String(info.get("strength", "")), null))
+	var hunger := int(info.get("hunger", -1))
+	if hunger >= 0:
+		var bowl := BandDialog.HungerBowl.new()
+		bowl.hunger = hunger
+		bowl.custom_minimum_size = ICON_SIZE
+		box.add_child(_detail_row("band_label_hunger", String(info.get("hunger_text", "")), bowl))
+	var nature := int(info.get("nature", -1))
+	if nature >= 0:
+		var nature_icon := BandDialog.NatureIcon.new()
+		nature_icon.nature = nature
+		nature_icon.custom_minimum_size = ICON_SIZE
+		box.add_child(_detail_row("band_label_nature", String(info.get("nature_text", "")), nature_icon))
+	var attitude := int(info.get("attitude", -1))
+	if attitude >= 0:
+		var face := BandDialog.AttitudeFace.new()
+		face.attitude = attitude
+		face.custom_minimum_size = ICON_SIZE
+		box.add_child(_detail_row("band_label_attitude", String(info.get("attitude_text", "")), face))
+
+	var report: Dictionary = info.get("report", {})
+	var outcome_text := String(report.get("outcome_text", ""))
+	if outcome_text != "":
+		box.add_child(HSeparator.new())
+		box.add_child(_label(outcome_text, true))
+	# Durata della razzia e nostra risposta (2026-12-04, richiesta utente). Poi verranno feriti e morti, nostri e loro.
+	var hours := BandHistoryService.raid_hours(entry)
+	if hours >= 0.0:
+		var duration := tr("duration_less_than_hour")
+		if hours >= 1.0:
+			duration = tr("military_hour_one") if roundi(hours) == 1 else tr("military_hours").format({"hours": roundi(hours)})
+		box.add_child(_detail_row("military_label_raid_duration", duration, null))
+	var response := BandHistoryService.response_text(entry)
+	if response != "":
+		box.add_child(_detail_row("military_label_response", response, null))
+	var loot: Dictionary = report.get("loot", {})
+	if not loot.is_empty():
+		box.add_child(_label(tr("band_report_loot") + ":", false))
+		var flow := HFlowContainer.new()
+		flow.add_theme_constant_override("h_separation", 10)
+		flow.add_theme_constant_override("v_separation", 4)
+		for resource_name in loot:
+			var item := HBoxContainer.new()
+			item.add_theme_constant_override("separation", 4)
+			var icon := IconRegistry.get_resource_icon_node(String(resource_name))
+			if icon != null:
+				icon.custom_minimum_size = ICON_SIZE
+				item.add_child(icon)
+			var amount := Label.new()
+			amount.text = "%d %s" % [int(loot[resource_name]), IconRegistry.get_resource_display_name(String(resource_name))]
+			item.add_child(amount)
+			flow.add_child(item)
+		box.add_child(flow)
+	return panel
+
+
+# "Argomento: valore" su una riga sola, carattere piccolo, col disegno a destra (2026-12-04, richiesta utente).
+func _detail_row(label_key: String, value: String, art: Control) -> HBoxContainer:
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 6)
+	var text := _label("%s: %s" % [tr(label_key), value], false)
+	text.add_theme_font_size_override("font_size", DETAIL_FONT_SIZE)
+	text.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	text.clip_text = true
+	text.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	text.tooltip_text = text.text
+	text.mouse_filter = Control.MOUSE_FILTER_PASS
+	row.add_child(text)
+	if art != null:
+		art.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		row.add_child(art)
+	return row
+
+
+func _label(text: String, wrap: bool) -> Label:
+	var label := Label.new()
+	label.text = text
+	if wrap:
+		label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	return label

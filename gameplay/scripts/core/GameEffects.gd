@@ -73,8 +73,10 @@ var animals_domesticated: Array[String] = []
 var strategic_hints: Array[Dictionary] = []
 
 
-func notify(popup_type: NotificationTypes.NotificationPopupType, text: String, requires_ack: bool = false) -> void:
-	notifications.append({"type": popup_type, "text": text, "requires_ack": requires_ack})
+# `target` (2026-12-04): dove porta il clic sull'avviso (NotificationTypes.target_*), vuoto = nessun clic.
+func notify(popup_type: NotificationTypes.NotificationPopupType, text: String, requires_ack: bool = false,
+		target: Dictionary = {}) -> void:
+	notifications.append({"type": popup_type, "text": text, "requires_ack": requires_ack, "target": target})
 
 
 func refresh_cell(macro_coords: Vector2i) -> void:

@@ -1741,10 +1741,11 @@ func _draw_buildings(canvas: CanvasItem) -> void:
 				PlaceholderBuildingShapes.draw_species_sign(canvas, String(entry["kept_species"]), ground)
 			continue
 		# Campo con capanno (2026-11-15): terra a solchi, capanno nell'angolo, recinto e cancellino (FieldShape).
-		if building_type_name == FieldShape.TYPE:
+		# Campo generico (2026-12-02): anche il Prato da foraggio, col suo disegno (FieldShape.draw_type).
+		if FieldShape.is_field_type(building_type_name):
 			var field_cells: Array[Vector2i] = []
 			field_cells.assign(entry.get("field_cells", []))
-			FieldShape.draw(canvas, ground, entry.get("rotation", GameTypes.Direction.SOUTH), false, 1.0, field_cells)
+			FieldShape.draw_type(canvas, building_type_name, ground, entry.get("rotation", GameTypes.Direction.SOUTH), false, 1.0, field_cells)
 			continue
 		# Capanna del vestiario (2026-10-20): vista dall'alto, ruota con la porta (ClothingHutShape).
 		if building_type_name == ClothingHutShape.TYPE:

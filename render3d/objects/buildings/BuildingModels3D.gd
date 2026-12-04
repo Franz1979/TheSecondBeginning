@@ -48,6 +48,10 @@ const MODELS := {
 	# nomi qui segnano solo le fasi (cantiere, finito). Appezzamento (1x1): modello normale finché non entra nel campo.
 	"field": ["", "field_cantiere", "field_finito"],
 	"field_plot": ["", "field_plot_1_cantiere", "field_plot_2_finito"],
+	# Prato da foraggio (2026-12-02, hay_meadow.py): montato a pezzi come il campo (MEADOW_TYPE, _meadow_mesh), l'erba per
+	# lotto col suo stadio. Appezzamento (1x1): modello normale finché non entra nel prato.
+	"hay_meadow": ["", "hay_meadow_cantiere", "hay_meadow_finito"],
+	"hay_meadow_plot": ["", "hay_meadow_plot_1_cantiere", "hay_meadow_plot_2_finito"],
 	# Filatoio (2026-11-28, spinning_hut.py, 1x1): .tres senza soglie. Capanna a graticcio alla buona, fuori la rocca col
 	# fuso, il ceppo e il paletto con la matassa.
 	"spinning_hut": ["", "spinning_hut_1_cantiere", "spinning_hut_2_finita"],
@@ -148,6 +152,14 @@ const EARTHWORK_ARM := "earthwork_braccio"
 const EARTHWORK_CORNER := "earthwork_angolo"
 # Maschera dell'angolo -> quarti di giro in senso orario dal pezzo "angolo" (nord+est). Bit: N 1, E 2, S 4, O 8.
 const EARTHWORK_CORNER_TURNS := {0b0011: 0, 0b0110: 1, 0b1100: 2, 0b1001: 3}
+# Pezzo dritto (2026-12-05): con i vicini su due lati opposti l'argine intero da bordo a bordo, senza il cumulo in mezzo
+# (gobba e arco a ogni microcella). Maschera -> quarti di giro dal pezzo "dritto" (nord-sud).
+const EARTHWORK_STRAIGHT := "earthwork_dritto"
+const EARTHWORK_STRAIGHT_TURNS := {0b0101: 0, 0b1010: 1}
+# Varianti dell'angolo (2026-12-05): cumulo solo dove serve. Bit 1 = cumulo al capo nord del pezzo, 2 = al capo est;
+# su un capo il cui vicino è un angolo di vallo che continua la stessa diagonale niente cumulo (i due tratti combaciano
+# da soli, i cumuli sovrapposti facevano una righetta a ogni microcella). Vedi _earthwork_corner_domes.
+const EARTHWORK_CORNER_VARIANTS := {3: "earthwork_angolo", 1: "earthwork_angolo_n", 2: "earthwork_angolo_e", 0: "earthwork_angolo_nudo"}
 const EARTHWORK_CANTIERE_HEIGHT := 0.45   # CANTIERE_HEIGHT della ricetta
 static var _earthwork_meshes: Dictionary = {}
 
@@ -195,6 +207,17 @@ const FIELD_CELL_METERS := 10.0
 const FIELD_FENCE_INSET := 0.6            # FieldShape.FENCE_INSET
 const FIELD_SIDES: Array[Vector2i] = [Vector2i(0, -1), Vector2i(1, 0), Vector2i(0, 1), Vector2i(-1, 0)]   # N E S O
 static var _field_meshes: Dictionary = {}
+
+# Prato da foraggio (2026-12-02, SOURCES_PER_GIOCO/blender/scripts/hay_meadow.py): come il campo, sulle celle NON ruotate
+# del 5x5 più gli appezzamenti. Per cella l'erba a cuscino del suo stadio (rasa nel cantiere), i bordi delle celle che
+# si toccano allo stesso livello, così i lotti sembrano un prato solo; la "gonna" del bordo (fatta per il nord) sui lati
+# che danno fuori o verso un lotto più basso; il capanno su SHED_CELL; da finito il recinto a X sui lati esterni.
+const MEADOW_TYPE := "hay_meadow"
+const MEADOW_GRASS := ["hay_meadow_erba_rasa", "hay_meadow_erba_crescita", "hay_meadow_erba_piena"]
+const MEADOW_SKIRT := ["hay_meadow_bordo_rasa", "hay_meadow_bordo_crescita", "hay_meadow_bordo_piena"]
+const MEADOW_SHED := ["hay_meadow_capanno_1_cantiere", "hay_meadow_capanno_2_finito"]
+const MEADOW_FENCE := "hay_meadow_recinto"
+const MEADOW_BASE_SIZE := Vector2i(5, 5)
 
 # Cancello (2026-11-27, SOURCES_PER_GIOCO/blender/scripts/gate.py): un modello intero per microcella con l'asse del
 # varco lungo X e le ante aperte verso -Z; si gira con -Z verso GateShape.open_side (dai vicini e dalla direzione
@@ -367,6 +390,7 @@ static func build(snapshot: BuildingModelsSnapshot3D, base_global: Vector2, stre
 	if snapshot.size() == 0:
 		return null
 	var root := Node3D.new()
+	var earthwork_masks := _earthwork_masks(snapshot)
 	for i in range(snapshot.size()):
 		var center := snapshot.centers[i]
 		var y := GroundHeight3D.land_height(base_global.x + center.x, base_global.y + center.y)
@@ -386,12 +410,24 @@ static func build(snapshot: BuildingModelsSnapshot3D, base_global: Vector2, stre
 		var mesh := _mesh_for(snapshot.type_names[i], snapshot.stages[i], linear_mask, snapshot.doors[i])
 		if mesh == null:
 			continue
+		if snapshot.type_names[i] == EARTHWORK_TYPE and EARTHWORK_CORNER_TURNS.has(linear_mask):
+			var earthwork_stage := snapshot.stages[i]
+			var earthwork_finished := earthwork_stage == BuildingConstructionStage.COMPLETE 				or earthwork_stage == (MODELS[EARTHWORK_TYPE] as Array).size() - 1
+			var domes := _earthwork_corner_domes(Vector2i(center.floor()), linear_mask, earthwork_masks)
+			mesh = _earthwork_mesh(linear_mask, earthwork_finished, domes)
 		# Campo (2026-11-28): la forma vera, appezzamenti compresi.
 		if snapshot.type_names[i] == FIELD_TYPE and i < snapshot.field_cells.size():
 			var field_stage := snapshot.stages[i]
 			var field_finished := field_stage == BuildingConstructionStage.COMPLETE \
 				or field_stage == (MODELS[FIELD_TYPE] as Array).size() - 1
 			mesh = _field_mesh(snapshot.field_cells[i], field_finished)
+		# Prato da foraggio (2026-12-02): la forma vera con l'erba di ogni lotto.
+		if snapshot.type_names[i] == MEADOW_TYPE and i < snapshot.field_cells.size():
+			var meadow_stage := snapshot.stages[i]
+			var meadow_finished := meadow_stage == BuildingConstructionStage.COMPLETE \
+				or meadow_stage == (MODELS[MEADOW_TYPE] as Array).size() - 1
+			var lot_stages: Dictionary = snapshot.meadow_stages[i] if i < snapshot.meadow_stages.size() else {}
+			mesh = _meadow_mesh(snapshot.field_cells[i], lot_stages, meadow_finished)
 		var door := snapshot.doors[i]
 		# Guado (2026-11-26): centro, verso e lunghezza dal ruscello disegnato (ford_fit), non dalla microcella.
 		if snapshot.type_names[i] == FORD_TYPE:
@@ -732,6 +768,8 @@ static func _mesh_for(type_name: String, stage: int, linear_mask: int = 0, outwa
 		return _palisade_mesh(linear_mask, index == names.size() - 1, outward)
 	if type_name == FIELD_TYPE:
 		return _field_mesh(FieldShape.base_cells(), index == names.size() - 1)
+	if type_name == MEADOW_TYPE:
+		return _meadow_mesh(FieldShape.base_cells(MEADOW_BASE_SIZE), {}, index == names.size() - 1)
 	return _load_mesh(names[index])
 
 
@@ -781,17 +819,53 @@ static func _field_mesh(cells: Array, finished: bool) -> Mesh:
 	return result
 
 
+# Forma del prato da foraggio (vedi MEADOW_TYPE): celle NON ruotate ((0,0) = capanno, il 5x5 da (0,0) a (4,4)), stadio di
+# ogni lotto (cella -> 0/1/2, GameStateReader.meadow_stage; senza voce = rasa) e fase. Una forma per combinazione.
+static func _meadow_mesh(cells: Array, stages: Dictionary, finished: bool) -> Mesh:
+	var sorted_cells: Array[Vector2i] = []
+	sorted_cells.assign(cells if not cells.is_empty() else FieldShape.base_cells(MEADOW_BASE_SIZE))
+	sorted_cells.sort()
+	var levels := {}
+	for cell in sorted_cells:
+		levels[cell] = int(stages.get(cell, 0)) if finished and cell != FieldShape.SHED_CELL else -1
+	var key := [sorted_cells, levels.values(), finished]
+	if _field_meshes.has(key):
+		return _field_meshes[key]
+	var middle := Vector2(MEADOW_BASE_SIZE / 2)
+	var placed: Array = []
+	for cell in sorted_cells:
+		var offset := (Vector2(cell) - middle) * FIELD_CELL_METERS
+		var origin := Vector3(-offset.x, 0.0, -offset.y)
+		var level: int = levels[cell]
+		if level < 0:
+			placed.append([_load_mesh(MEADOW_SHED[1 if finished else 0]), Transform3D(Basis.IDENTITY, origin)])
+		else:
+			placed.append([_load_mesh(MEADOW_GRASS[level]), Transform3D(Basis.IDENTITY, origin)])
+		for side in range(FIELD_SIDES.size()):
+			var neighbor := cell + FIELD_SIDES[side]
+			var outside := not levels.has(neighbor)
+			if level >= 0 and (outside or int(levels[neighbor]) < level):
+				placed.append([_load_mesh(MEADOW_SKIRT[level]), Transform3D(_quarter_turns(side).basis, origin)])
+			if finished and outside:
+				placed.append([_load_mesh(MEADOW_FENCE), Transform3D(_quarter_turns(side).basis, origin)])
+	var result := _merge_meshes(placed)
+	_field_meshes[key] = result
+	return result
+
+
 # Forma di un pezzo di vallo per la sua maschera dei vicini (bit 1 << lato, N E S O = 0..3, LinearShape): angolo = il
 # pezzo "angolo" girato per la sua coppia di lati; altrimenti il cumulo più un braccio per lato. Cantiere: la stessa
 # forma schiacciata (EARTHWORK_CANTIERE_HEIGHT). Una forma per maschera e fase, fatta una volta.
-static func _earthwork_mesh(mask: int, finished: bool) -> Mesh:
-	var key := mask * 2 + (1 if finished else 0)
+static func _earthwork_mesh(mask: int, finished: bool, corner_domes: int = 3) -> Mesh:
+	var key := (mask * 2 + (1 if finished else 0)) * 4 + corner_domes
 	if _earthwork_meshes.has(key):
 		return _earthwork_meshes[key]
 	var squash := Vector3(1.0, 1.0 if finished else EARTHWORK_CANTIERE_HEIGHT, 1.0)
 	var pieces: Array = []
 	if EARTHWORK_CORNER_TURNS.has(mask):
-		pieces.append([_load_mesh(EARTHWORK_CORNER), int(EARTHWORK_CORNER_TURNS[mask])])
+		pieces.append([_load_mesh(String(EARTHWORK_CORNER_VARIANTS[corner_domes])), int(EARTHWORK_CORNER_TURNS[mask])])
+	elif EARTHWORK_STRAIGHT_TURNS.has(mask):
+		pieces.append([_load_mesh(EARTHWORK_STRAIGHT), int(EARTHWORK_STRAIGHT_TURNS[mask])])
 	else:
 		pieces.append([_load_mesh(EARTHWORK_CENTER), 0])
 		for side in range(4):
@@ -805,6 +879,32 @@ static func _earthwork_mesh(mask: int, finished: bool) -> Mesh:
 	var result := _merge_meshes(placed)
 	_earthwork_meshes[key] = result
 	return result
+
+
+# Maschere dei vicini dei pezzi di vallo della macrocella, per microcella (per le varianti dell'angolo).
+static func _earthwork_masks(snapshot: BuildingModelsSnapshot3D) -> Dictionary:
+	var masks := {}
+	for i in range(snapshot.size()):
+		if snapshot.type_names[i] == EARTHWORK_TYPE and i < snapshot.linear_masks.size():
+			masks[Vector2i(snapshot.centers[i].floor())] = snapshot.linear_masks[i]
+	return masks
+
+
+# Cumuli di un angolo di vallo (bit di EARTHWORK_CORNER_VARIANTS). Girato di t quarti di giro, il capo nord del pezzo
+# sta sul lato t e quello est sul lato t + 1; su un capo niente cumulo se lì c'è un angolo di vallo con i lati opposti ai
+# due capi (continua la stessa diagonale). Un vicino fuori dalla macrocella non si vede: il cumulo resta.
+static func _earthwork_corner_domes(cell: Vector2i, mask: int, earthwork_masks: Dictionary) -> int:
+	var turns := int(EARTHWORK_CORNER_TURNS[mask])
+	var sides := [turns, (turns + 1) % 4]
+	var domes := 0
+	for k in range(2):
+		var side: int = sides[k]
+		var other: int = sides[1 - k]
+		var wanted := (1 << ((side + 2) % 4)) | (1 << ((other + 2) % 4))
+		var neighbor := cell + Vector2i(LinearShape.SIDE_DIRECTIONS[side])
+		if int(earthwork_masks.get(neighbor, -1)) != wanted:
+			domes |= 1 << k
+	return domes
 
 
 # Edifici lineari composti dai pezzi secondo i vicini (vallo, sentiero): il modello non si gira con la porta.

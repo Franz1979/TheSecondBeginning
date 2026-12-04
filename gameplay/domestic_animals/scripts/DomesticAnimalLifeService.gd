@@ -448,10 +448,29 @@ static func _check_over_capacity(ctx: GameContext, building: Building, today: in
 	_escape_youngest(ctx, building, animals, extra, effects)
 
 
+# Edificio con animali tolto dal mondo (2026-12-02, richiesta utente — prima restavano legati a un edificio sparito):
+# crollo a Integrità zero o demolizione. Stessa regola dell'oltre-capienza (_escape_youngest): prima un'altra tettoia della
+# specie con posto, poi la fuga nella mandria selvatica. L'incendio li ha già fatti scappare (flee_from_fire). Da chiamare
+# dopo che l'edificio è uscito da World.buildings, così non ritrova posto in sé stesso.
+static func release_from_removed_building(ctx: GameContext, building: Building, effects: GameEffects) -> void:
+	if ctx == null or ctx.game_data == null or building == null:
+		return
+	var by_species: Dictionary = {}
+	for animal in DomesticAnimalService.get_kept_animals(ctx.game_data, building.id):
+		if not by_species.has(animal.species):
+			by_species[animal.species] = [] as Array[DomesticAnimal]
+		(by_species[animal.species] as Array[DomesticAnimal]).append(animal)
+	for species: String in by_species:
+		var animals: Array[DomesticAnimal] = by_species[species]
+		_escape_youngest(ctx, building, animals, animals.size(), effects, "notification_kept_animals_escaped_lost_building",
+			"edificio crollato o demolito")
+
+
 # I `count` più giovani di `animals` lasciano la tettoia e vanno nella mandria selvatica d'origine (WildFaunaService.
 # release_animals, ciascuno nella sua fascia d'età); un messaggio. Nessuna statistica e nessun punto.
+# `message_key`/`reason` (2026-12-02): testo dell'avviso e motivo nel log (oltre-capienza o edificio tolto).
 static func _escape_youngest(ctx: GameContext, building: Building, animals: Array[DomesticAnimal], count: int,
-		effects: GameEffects) -> void:
+		effects: GameEffects, message_key: String = "notification_kept_animals_escaped", reason: String = "troppo piena") -> void:
 	var game_data := ctx.game_data
 	var species := animals[0].species
 	var rules := DomesticAnimalCalculator.get_rules(species)
@@ -484,16 +503,16 @@ static func _escape_youngest(ctx: GameContext, building: Building, animals: Arra
 		_remove(game_data, animal)
 		escaped += 1
 	if moved > 0:
-		DebugLogging.print_event("[DOMESTIC] %s nell'edificio %d: troppo piena, spostati %d in altre tettoie" % [species, building.id, moved])
+		DebugLogging.print_event("[DOMESTIC] %s nell'edificio %d: %s, spostati %d in altre tettoie" % [species, building.id, reason, moved])
 	if escaped == 0:
 		return
 	var joined := 0
 	for band: int in by_band:
 		joined += WildFaunaService.release_animals(ctx.world, game_data, rules.wild_species_name,
 			Vector2i(building.macro_x, building.macro_y), int(by_band[band]), band)
-	DebugLogging.print_event("[DOMESTIC] %s nell'edificio %d: troppo piena, scappati i %d più giovani (%d nella mandria)" % [species,
-		building.id, escaped, joined])
-	var message := GameContext.tr_text("notification_kept_animals_escaped").format({
+	DebugLogging.print_event("[DOMESTIC] %s nell'edificio %d: %s, scappati i %d più giovani (%d nella mandria)" % [species,
+		building.id, reason, escaped, joined])
+	var message := GameContext.tr_text(message_key).format({
 		"building": building.get_display_name(),
 		"count": escaped,
 		"species": GameContext.tr_text("animal_species_" + rules.wild_species_name),

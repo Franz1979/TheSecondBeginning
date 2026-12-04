@@ -257,7 +257,9 @@ modifiche (fatte nello script) o lo ritocca a mano (diventa "a mano"). Si esport
 - earthwork (vallo di terra) - buildings - script (earthwork.py) - 3 pezzi: centro, braccio (verso nord), angolo
   (nord+est); BuildingModels3D._earthwork_mesh li gira e li fonde per la maschera dei vicini del 2D (linear_neighbors,
   come LinearShape); cantiere = stessa forma schiacciata (EARTHWORK_CANTIERE_HEIGHT); anteprima dal _linear_mask del
-  BuildingGhost (2026-11-23)
+  BuildingGhost (2026-11-23). 2026-12-05: 4° pezzo "dritto" (bordo a bordo, per i vicini su lati opposti, senza
+  cumulo in mezzo), ombre morbide e colore dalla posizione che si spegne al bordo, così i pezzi non mostrano la riga;
+  varianti angolo_n/angolo_e/angolo_nudo senza cumulo sul capo che continua la diagonale (_earthwork_corner_domes)
 - pile (mucchietto segnaposto delle scorte) - props - script (pile.py) - 3 forme neutre (cumulo, fagotti, sacchi)
   colorate per risorsa (2026-11-19); NON PIÙ USATE dal 2026-11-21: in Piles3D ogni risorsa senza modello è un
   adesivo con la sua icona del 2D (PileStickers3D), e le risorse col modello stanno nell'elenco Piles3D.MODELS

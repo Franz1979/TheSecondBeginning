@@ -63,6 +63,7 @@ func save_game_to_json(
 			# Zoom camera GameScene (vedi GameData) — deve sopravvivere a save/load come la
 			# posizione del player, ma è un solo float (zoom.x == zoom.y sempre).
 			"camera_zoom": game_data.camera_zoom,
+			"camera_3d_distance": game_data.camera_3d_distance,
 			# Posizione camera GameScene (vedi GameData — Step 3, 2026-09-02: la camera non segue
 			# più nessun individuo, la sua posizione va salvata per conto proprio).
 			"camera_x": game_data.camera_x,
@@ -230,6 +231,8 @@ func save_game_to_json(
 			# Gruppi di visitatori (2026-09-27): VisitorParty.to_save_data è già JSON-nativo.
 			"visitor_parties": game_data.visitor_parties.map(func(party: VisitorParty) -> Dictionary: return party.to_save_data()),
 			"next_visitor_party_id": game_data.next_visitor_party_id,
+			# Storico delle bande (2026-12-04): già JSON-nativo.
+			"band_history": game_data.band_history,
 			# Zone di lavoro (2026-09-27): WorkArea.to_save_data è già JSON-nativo.
 			"work_areas": game_data.work_areas.map(func(area: WorkArea) -> Dictionary: return area.to_save_data()),
 			"next_work_area_id": game_data.next_work_area_id,
@@ -378,6 +381,12 @@ func save_game_to_json(
 			for pos in state.tree_claimed_lots.keys():
 				tree_claimed_lots_data.append({"x": pos.x, "y": pos.y})
 			state_data["tree_claimed_lots"] = tree_claimed_lots_data
+		if not state.neighbor_seed_origins.is_empty():
+			var seed_origins_data: Dictionary = {}
+			for object_type in state.neighbor_seed_origins.keys():
+				var origin: Vector2i = state.neighbor_seed_origins[object_type]
+				seed_origins_data[str(int(object_type))] = {"x": origin.x, "y": origin.y}
+			state_data["neighbor_seed_origins"] = seed_origins_data
 		if not state.shrub_claimed_lots.is_empty():
 			var shrub_claimed_lots_data: Array = []
 			for pos in state.shrub_claimed_lots.keys():
@@ -527,6 +536,8 @@ func save_game_to_json(
 			"crop_lots": building.crop_lots.map(func(lot: CropLot) -> Dictionary: return lot.to_dict()),
 			# Appezzamenti entrati nel campo (2026-11-15).
 			"field_extra_cells": building.field_extra_cells.map(func(cell: Vector2i) -> Array: return [cell.x, cell.y]),
+			# Campo scelto per l'appezzamento (2026-12-02), -1 = nessuna scelta.
+			"plot_field_id": building.plot_field_id,
 			# Guado sul gradino diagonale (2026-11-28): microcella compagna, [-1, -1] = nessuna.
 			"ford_partner": [building.ford_partner.x, building.ford_partner.y],
 			# Materiali davvero usati (2026-11-15, materiali con opzioni).
@@ -792,6 +803,7 @@ func save_game_to_json(
 				"skill_fishing": individual.skill_fishing,
 				"skill_farming": individual.skill_farming,
 				"skill_husbandry": individual.skill_husbandry,
+				"skill_military": individual.skill_military,
 				# Capacità di trasporto (2026-09-08, richiesta utente) — lo zaino è l'unico stato "posseduto"
 				# da un individuo che sparirebbe silenziosamente al reload senza persistenza (stesso
 				# principio di dependent_child_id sopra: un possesso, non un dato ricalcolabile al volo).
@@ -903,5 +915,7 @@ func _serialize_villages(folk: Folk) -> Array:
 			"influence_values": village.influence_values,
 			# Coesione (2026-10-14).
 			"cohesion": village.cohesion,
+			# Esperienza militare (2026-12-05).
+			"military_experience": village.military_experience,
 		})
 	return result

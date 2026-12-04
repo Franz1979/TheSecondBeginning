@@ -1,0 +1,16 @@
+[gd_resource type="Resource" script_class="Idea" format=3]
+
+[ext_resource type="Script" uid="uid://cqx38hirrk3s1" path="res://human/scripts/core/Idea.gd" id="1_fortifications"]
+
+; Fortificazioni (2026-12-03, richiesta utente — filone militare): cosa si costruisce per difendersi. Solo dopo Difesa del
+; villaggio (2026-12-04, richiesta utente: tolte le costruzioni avanzate, ramo militare a sé). Sblocca palizzata e cancello (prima su advanced_paleolithic_
+; constructions); il vallo resta alle costruzioni primitive. Più avanti forse vedetta, siepe di rovi, pali appuntiti.
+[resource]
+script = ExtResource("1_fortifications")
+id = "fortifications"
+display_name = "idea_fortifications"
+summary = "idea_fortifications_summary"
+description = "idea_fortifications_description"
+thoughts_cost = 50
+prerequisites = Array[String](["village_defense"])
+era = "paleolithic"

@@ -56,7 +56,8 @@ static func check_mortality(
 	rules: HumanRules,
 	today: int,
 	durations_male: Array[float],
-	durations_female: Array[float]
+	durations_female: Array[float],
+	log_rolls: bool = false
 ) -> Array[HumanIndividual]:
 	var marked_for_death: Array[HumanIndividual] = []
 	for individual in individuals:
@@ -65,9 +66,17 @@ static func check_mortality(
 		if age_band != HumanTypes.AgeBand.MATURE_ADULT and age_band != HumanTypes.AgeBand.OLD:
 			continue
 		# Salute al momento del tiro (2026-10-25, richiesta utente): moltiplicatore da HumanRules.mortality_health_*.
-		var probability := HumanCalculator.get_annual_death_probability(age, rules, durations_male, durations_female) \
-			* HumanCalculator.get_mortality_health_multiplier(rules, get_health_ratio(individual))
-		if randf() < probability:
+		var base_probability := HumanCalculator.get_annual_death_probability(age, rules, durations_male, durations_female)
+		var health_ratio := get_health_ratio(individual)
+		var health_multiplier := HumanCalculator.get_mortality_health_multiplier(rules, health_ratio)
+		var probability := base_probability * health_multiplier
+		var roll := randf()
+		# Tiro per abitante (2026-12-03, richiesta utente): muore se il tiro esce SOTTO la soglia.
+		if log_rolls:
+			print("[HUMAN MORTALITY ROLL] #%d %s eta'=%d %s: base %.4f x salute %.0f%% (x%.2f) = soglia %.4f, tiro %.4f -> %s" % [
+				individual.id, individual.name, age, HumanTypes.AgeBand.keys()[age_band], base_probability,
+				health_ratio * 100.0, health_multiplier, probability, roll, "MUORE" if roll < probability else "vive"])
+		if roll < probability:
 			# 0..DAYS_PER_YEAR-1 (0..364), non 0..365: stesso range di GameData.current_day — 365
 			# non è mai un giorno valido (GameData.advance_day avvolge a 0 prima di raggiungerlo).
 			individual.scheduled_death_day = randi() % GameData.DAYS_PER_YEAR

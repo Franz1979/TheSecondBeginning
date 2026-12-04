@@ -46,6 +46,8 @@ const INFLUENCE_DISPLAY := [
 	{"type": InfluenceService.InfluenceType.POLITICAL, "name": "statistics_influence_political", "color": Color(0.9, 0.45, 0.35)},
 	{"type": InfluenceService.InfluenceType.CULTURAL, "name": "statistics_influence_cultural", "color": Color(0.95, 0.8, 0.3)},
 	{"type": InfluenceService.InfluenceType.RELIGIOUS, "name": "statistics_influence_religious", "color": Color(0.6, 0.5, 0.95)},
+	# Esperienza militare (2026-12-05, MilitaryExperienceService): solo dagli avvenimenti, nessuna crescita prevista.
+	{"type": MilitaryExperienceService.SNAPSHOT_KEY, "name": "statistics_influence_military", "color": Color(0.75, 0.3, 0.3)},
 ]
 # Parametri della scheda Parametri, nell'ordine di VitalsAverageService.PARAMETERS: nome (chiave tr) e colore.
 const PARAMETER_DISPLAY := {
@@ -72,6 +74,7 @@ const SKILL_DISPLAY := {
 	"fishing": {"name": "skill_fishing_label", "short": "skill_fishing_short", "color": Color(0.3, 0.55, 0.8)},
 	"farming": {"name": "skill_farming_label", "short": "skill_farming_short", "color": Color(0.75, 0.65, 0.25)},
 	"husbandry": {"name": "skill_husbandry_label", "short": "skill_husbandry_short", "color": Color(0.7, 0.45, 0.3)},
+	"military": {"name": "skill_military_label", "short": "skill_military_short", "color": Color(0.75, 0.3, 0.3)},
 }
 # Didascalie dei grafici nella scena: percorso del Label -> chiave di traduzione.
 const CHART_CAPTIONS := [
@@ -80,6 +83,7 @@ const CHART_CAPTIONS := [
 	["MarginContainer/VBoxContainer/TabContainer/BirthsTab/BirthsContent/BirthsPerYearCaption", "statistics_caption_births_per_year"],
 	["MarginContainer/VBoxContainer/TabContainer/PopulationTab/PopulationContent/AgeBandDistributionCaption", "statistics_caption_age_band_distribution"],
 	["MarginContainer/VBoxContainer/TabContainer/PopulationTab/PopulationContent/PopulationPerYearCaption", "statistics_caption_population_per_year"],
+	["MarginContainer/VBoxContainer/TabContainer/PopulationTab/PopulationContent/HousingCaption", "statistics_caption_housing"],
 	["MarginContainer/VBoxContainer/TabContainer/ParametersTab/ParametersContent/CurrentParametersCaption", "statistics_caption_current_parameters"],
 	["MarginContainer/VBoxContainer/TabContainer/ParametersTab/ParametersContent/ParametersPerYearCaption", "statistics_caption_parameters_per_year"],
 	["MarginContainer/VBoxContainer/TabContainer/SkillsTab/SkillsContent/CurrentSkillsCaption", "statistics_caption_current_parameters"],
@@ -119,6 +123,9 @@ const SCOPE_ALL := 0
 @onready var population_average_age_label: Label = $MarginContainer/VBoxContainer/TabContainer/PopulationTab/PopulationContent/PopulationAverageAgeLabel
 @onready var age_band_distribution_chart: PieChart = $MarginContainer/VBoxContainer/TabContainer/PopulationTab/PopulationContent/AgeBandDistributionChart
 @onready var population_per_year_chart: LineChart = $MarginContainer/VBoxContainer/TabContainer/PopulationTab/PopulationContent/PopulationPerYearChart
+# Dove abita la gente (2026-12-03, richiesta utente): riga con/senza abitazione e torta per tipo di edificio.
+@onready var housing_label: Label = $MarginContainer/VBoxContainer/TabContainer/PopulationTab/PopulationContent/HousingLabel
+@onready var housing_chart: PieChart = $MarginContainer/VBoxContainer/TabContainer/PopulationTab/PopulationContent/HousingChart
 
 @onready var parameters_bar_chart: BarChart = $MarginContainer/VBoxContainer/TabContainer/ParametersTab/ParametersContent/ParametersBarChart
 @onready var parameter_series_row: HFlowContainer = $MarginContainer/VBoxContainer/TabContainer/ParametersTab/ParametersContent/ParameterSeriesRow
@@ -138,11 +145,13 @@ const SCOPE_ALL := 0
 	$MarginContainer/VBoxContainer/TabContainer/InfluenceTab/InfluenceContent/PoliticalValueLabel,
 	$MarginContainer/VBoxContainer/TabContainer/InfluenceTab/InfluenceContent/CulturalValueLabel,
 	$MarginContainer/VBoxContainer/TabContainer/InfluenceTab/InfluenceContent/ReligiousValueLabel,
+	$MarginContainer/VBoxContainer/TabContainer/InfluenceTab/InfluenceContent/MilitaryValueLabel,
 ]
 @onready var influence_checks: Array[CheckBox] = [
 	$MarginContainer/VBoxContainer/TabContainer/InfluenceTab/InfluenceContent/SeriesRow/PoliticalCheck,
 	$MarginContainer/VBoxContainer/TabContainer/InfluenceTab/InfluenceContent/SeriesRow/CulturalCheck,
 	$MarginContainer/VBoxContainer/TabContainer/InfluenceTab/InfluenceContent/SeriesRow/ReligiousCheck,
+	$MarginContainer/VBoxContainer/TabContainer/InfluenceTab/InfluenceContent/SeriesRow/MilitaryCheck,
 ]
 @onready var influence_per_year_chart: LineChart = $MarginContainer/VBoxContainer/TabContainer/InfluenceTab/InfluenceContent/InfluencePerYearChart
 # Coesione (2026-10-14, VillageCohesionService): stessa scheda, grafico a parte (scala 0–100, media e non somma).
@@ -154,11 +163,13 @@ const SCOPE_ALL := 0
 	$MarginContainer/VBoxContainer/TabContainer/InfluenceTab/InfluenceContent/PiesContainer/PoliticalPieCaption,
 	$MarginContainer/VBoxContainer/TabContainer/InfluenceTab/InfluenceContent/PiesContainer/CulturalPieCaption,
 	$MarginContainer/VBoxContainer/TabContainer/InfluenceTab/InfluenceContent/PiesContainer/ReligiousPieCaption,
+	$MarginContainer/VBoxContainer/TabContainer/InfluenceTab/InfluenceContent/PiesContainer/MilitaryPieCaption,
 ]
 @onready var influence_pie_charts: Array[PieChart] = [
 	$MarginContainer/VBoxContainer/TabContainer/InfluenceTab/InfluenceContent/PiesContainer/PoliticalPieChart,
 	$MarginContainer/VBoxContainer/TabContainer/InfluenceTab/InfluenceContent/PiesContainer/CulturalPieChart,
 	$MarginContainer/VBoxContainer/TabContainer/InfluenceTab/InfluenceContent/PiesContainer/ReligiousPieChart,
+	$MarginContainer/VBoxContainer/TabContainer/InfluenceTab/InfluenceContent/PiesContainer/MilitaryPieChart,
 ]
 
 # Input dell'ultima apertura, tenuti per ricalcolare le schede al cambio di ambito (mai modificati qui).
@@ -483,11 +494,21 @@ func _refresh_births_tab(
 
 	for child in fertile_women_list_container.get_children():
 		child.queue_free()
+	# Compagno (2026-12-02, richiesta utente): se c'è, vivo, e se è in età fertile.
+	var by_id: Dictionary = {}
+	for individual in human_individuals:
+		by_id[individual.id] = individual
 	for entry in fertile_women_counts:
 		var woman: HumanIndividual = entry["woman"]
 		var label := Label.new()
 		label.add_theme_font_size_override("font_size", 10)
-		label.text = tr("statistics_fertile_woman_row").format({"name": woman.name, "count": int(entry["count"])})
+		var partner: HumanIndividual = by_id.get(woman.partner_id)
+		var partner_text := tr("statistics_fertile_woman_no_partner")
+		if partner != null:
+			var partner_band := HumanCalculator.get_age_band(durations_male, durations_female, partner.sex, partner.get_age(today))
+			partner_text = tr("statistics_fertile_woman_partner_fertile" if partner_band == HumanTypes.AgeBand.FERTILE_ADULT
+				else "statistics_fertile_woman_partner_not_fertile").format({"partner": partner.name})
+		label.text = tr("statistics_fertile_woman_row").format({"name": woman.name, "count": int(entry["count"]), "partner": partner_text})
 		fertile_women_list_container.add_child(label)
 
 
@@ -537,6 +558,30 @@ func _refresh_population_tab(
 	# necessario: uno snapshot viene registrato OGNI anno per costruzione (GameTimeService.
 	# _on_year_rolled_over), mai un buco da riempire.
 	population_per_year_chart.set_data(population_snapshots)
+	_refresh_housing(human_individuals)
+
+
+# Abitazioni (2026-12-03, richiesta utente): quanti vivono in ogni tipo di edificio (capanna, tenda, ...) e quanti
+# non hanno casa. La casa si cerca fra tutti gli edifici, non solo quelli del villaggio scelto.
+func _refresh_housing(human_individuals: Array[HumanIndividual]) -> void:
+	var building_by_id: Dictionary = {}
+	for building in _buildings:
+		building_by_id[building.id] = building
+	var counts: Dictionary = {}  # nome del tipo -> abitanti
+	var homeless := 0
+	for individual in human_individuals:
+		var house: Building = building_by_id.get(individual.house_id) as Building
+		if house == null:
+			homeless += 1
+			continue
+		var type_name: String = tr(house.rules.building_name) if house.rules != null else house.building_type_name
+		counts[type_name] = int(counts.get(type_name, 0)) + 1
+	housing_label.text = tr("statistics_housing_summary").format({
+		"housed": human_individuals.size() - homeless, "homeless": homeless,
+	})
+	if homeless > 0:
+		counts[tr("statistics_housing_homeless")] = homeless
+	housing_chart.set_data(counts)
 
 
 # Scheda Parametri (2026-10-25, richiesta utente), sui vivi dell'ambito scelto, ricalcolata a ogni apertura:
@@ -756,9 +801,11 @@ func _refresh_influence_tab() -> void:
 		var value := 0.0
 		var projected := 0
 		for village in villages:
-			value += village.get_influence_value(influence_type)
-			projected += int(VillageInfluenceService.compute_annual_gains(village, _buildings)[influence_type])
-		influence_value_labels[i].text = tr("statistics_influence_value").format({
+			value += _influence_value(village, influence_type)
+			if influence_type != MilitaryExperienceService.SNAPSHOT_KEY:
+				projected += int(VillageInfluenceService.compute_annual_gains(village, _buildings)[influence_type])
+		influence_value_labels[i].text = tr("statistics_influence_value" if influence_type != MilitaryExperienceService.SNAPSHOT_KEY
+			else "statistics_influence_value_events").format({
 			"name": tr(INFLUENCE_DISPLAY[i]["name"]), "value": roundi(value), "projected": projected,
 		})
 		influence_value_labels[i].add_theme_color_override("font_color", INFLUENCE_DISPLAY[i]["color"])
@@ -770,8 +817,15 @@ func _refresh_influence_tab() -> void:
 	for i in range(INFLUENCE_DISPLAY.size()):
 		var shares := {}
 		for village in villages:
-			shares[village.get_display_name()] = roundi(village.get_influence_value(INFLUENCE_DISPLAY[i]["type"]))
+			shares[village.get_display_name()] = roundi(_influence_value(village, INFLUENCE_DISPLAY[i]["type"]))
 		influence_pie_charts[i].set_data(shares)
+
+
+# Valore di una serie della scheda: un tipo di influenza o l'esperienza militare (MilitaryExperienceService.SNAPSHOT_KEY).
+func _influence_value(village: Village, influence_type: int) -> float:
+	if influence_type == MilitaryExperienceService.SNAPSHOT_KEY:
+		return village.military_experience
+	return village.get_influence_value(influence_type)
 
 
 # Solo le serie spuntate. Storia: i valori registrati a ogni cambio d'anno (GameData.village_influence_snapshots),
@@ -791,7 +845,7 @@ func _refresh_influence_chart() -> void:
 			var history: Dictionary = (_game_data.village_influence_snapshots.get(village.id, {}) as Dictionary).get(influence_type, {})
 			for year in history:
 				by_year[year] = float(by_year.get(year, 0.0)) + float(history[year])
-			current += village.get_influence_value(influence_type)
+			current += _influence_value(village, influence_type)
 		if not villages.is_empty():
 			by_year[_game_data.year] = current
 		series.append({"data": by_year, "color": INFLUENCE_DISPLAY[i]["color"], "label": tr(INFLUENCE_DISPLAY[i]["name"])})

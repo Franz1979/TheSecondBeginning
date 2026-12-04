@@ -46,6 +46,9 @@ var kept_animals: Array = []
 # Campo (2026-11-28): le sue celle NON ruotate ("field_cells" del 2D, FieldShape.base_cells_of, appezzamenti compresi);
 # [] per gli altri edifici.
 var field_cells: Array = []
+# Prato da foraggio (2026-12-02): stadio dell'erba di ogni lotto, cella NON ruotata -> 0 rasa, 1 in crescita, 2 piena
+# (GameStateReader.meadow_stage); {} per gli altri edifici.
+var meadow_stages: Array = []
 # Annerito (2026-11-28, incendio passo 5): "scorch" del 2D, 0..1 (BuildingFireService.scorch_ratio); 0 per gli altri.
 var scorch := PackedFloat32Array()
 # Guado sul gradino diagonale (2026-11-28): "ford_span" del 2D, [inizio, fine] della fila sulle due microcelle

@@ -50,6 +50,7 @@ toolkit_extra_tools = Array[String](["digging_stick", "flint_sickle", "seed_jar"
 cultivation_lots = 8
 cultivation_units_per_lot = 20
 field_max_side = 5
+field_plot_type = "field_plot"
 cultivation_domestic_only = true
 people_path_weight_scale = 8.0
 closed_to_animals = true

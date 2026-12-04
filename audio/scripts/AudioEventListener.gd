@@ -32,10 +32,14 @@ func _ready() -> void:
 		game_scene.pit_drive_shouted.connect(_on_pit_drive_shouted)
 	if game_scene.has_signal(&"fire_alarm_shouted"):
 		game_scene.fire_alarm_shouted.connect(_on_fire_alarm_shouted)
+	if game_scene.has_signal(&"raid_panic_screamed"):
+		game_scene.raid_panic_screamed.connect(_on_raid_panic_screamed)
 	if game_scene.has_signal(&"hunt_called"):
 		game_scene.hunt_called.connect(_on_hunt_called)
 	if game_scene.has_signal(&"merchants_arrived"):
 		game_scene.merchants_arrived.connect(_on_merchants_arrived)
+	if game_scene.has_signal(&"band_arrived"):
+		game_scene.band_arrived.connect(_on_band_arrived)
 	if game_scene.has_signal(&"merchants_talked"):
 		game_scene.merchants_talked.connect(_on_merchants_talked)
 	if game_scene.has_signal(&"wild_animal_arrived"):
@@ -97,6 +101,11 @@ func _on_fire_alarm_shouted(global_pos: Vector2) -> void:
 	AudioManager.play_event(&"fire_alarm", global_pos)
 
 
+# Chi scappa dai razziatori urla (2026-12-04, razzia senza reazione del villaggio).
+func _on_raid_panic_screamed(global_pos: Vector2) -> void:
+	AudioManager.play_event(&"raid_panic", global_pos)
+
+
 # Richiamo di caccia (2026-11-11): fischio con le dita di chi chiama aiuto su una preda grossa ferita.
 func _on_hunt_called(global_pos: Vector2) -> void:
 	AudioManager.play_event(&"hunt_call", global_pos)
@@ -106,6 +115,11 @@ func _on_hunt_called(global_pos: Vector2) -> void:
 # Carovana dei mercanti ferma allo Spiazzo (2026-11-29): richiamo non posizionale, si sente ovunque.
 func _on_merchants_arrived(global_pos: Vector2) -> void:
 	AudioManager.play_event(&"merchants_arrived", global_pos)
+
+
+# Banda ferma vicino al villaggio (2026-12-01): grido per attirare l'attenzione, non posizionale (si sente ovunque).
+func _on_band_arrived(global_pos: Vector2) -> void:
+	AudioManager.play_event(&"band_arrived", global_pos)
 
 
 # Trattativa coi mercanti (2026-11-29): voce posizionale dove si tratta.

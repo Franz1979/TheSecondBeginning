@@ -65,7 +65,7 @@ enum NotificationPopupType {
 	HEALTH_CONDITION_CHANGED,
 	# Esito di una riunione politica (2026-10-26, gran consiglio riuscito o finito in lite). Stile di default. Aggiunto IN CODA.
 	POLITICAL_RITE_OUTCOME,
-	# Animali selvatici in visita che attaccano una persona (2026-10-30, lupi L4). Stile "alert" giallo. Aggiunto IN CODA.
+	# Animali selvatici in visita che attaccano una persona (2026-10-30, lupi L4). Stile "pericolo" (dal 2026-12-03; prima "alert"). Aggiunto IN CODA.
 	WILD_ANIMAL_ATTACK,
 	# Branco scacciato da un gruppo di persone (lupi L6.1, 2026-10-30, WildAnimalVisitService._on_driven_off). Stile di
 	# default. Aggiunto IN CODA.
@@ -81,7 +81,7 @@ enum NotificationPopupType {
 	THOUGHT_BUILDING_FAR_FROM_WATER,
 	# Specie da addomesticare scoperta (2026-11-12, primo animale vivo in tettoia): stile di default. Aggiunto IN CODA.
 	DOMESTIC_SPECIES_DISCOVERED,
-	# Qualcuno ha visto un edificio in fiamme e grida l'allarme (2026-11-28, BuildingFireService). Stile "alert" giallo.
+	# Qualcuno ha visto un edificio in fiamme e grida l'allarme (2026-11-28, BuildingFireService). Stile "pericolo" (dal 2026-12-03; prima "alert").
 	# Aggiunto IN CODA.
 	BUILDING_FIRE,
 	# Esito di un incendio spento (2026-11-28, passo 2b): Integrità e merci perse. Stile di default. Aggiunto IN CODA.
@@ -90,4 +90,36 @@ enum NotificationPopupType {
 	# Carovana dei mercanti ferma allo Spiazzo delle feste (2026-11-29, MerchantVisitService.tick). Stile "arrivi"
 	# (NotificationPopup.VISIT_TYPES, 2026-11-29 richiesta utente: più vistoso di quello normale).
 	MERCHANTS_ARRIVED,
+	# Banda ferma a distanza dal villaggio (2026-12-01, BandVisitService.tick). Stile "arrivi". Aggiunto IN CODA.
+	BAND_ARRIVED,
+	# La banda attacca a fine sosta (2026-12-03, BandVisitService.tick: per ora solo l'avviso, la razzia verrà dopo).
+	# Stile "pericolo" (rosso, NotificationPopup.DANGER_TYPES, dal 2026-12-03; prima "alert" giallo). Aggiunto IN CODA.
+	BAND_ATTACK,
+	# La banda fugge col bottino della razzia (2026-12-03, BandVisitService.tick). Stile "arrivi" (era "alert"). Aggiunto IN CODA.
+	BAND_RAID_LOOT,
+	# La banda se ne va senza attaccare (2026-12-03, BandVisitService.tick). Stile "arrivi". Aggiunto IN CODA.
+	BAND_LEFT,
+	# La banda attacca ma non trova niente da prendere e se ne va (2026-12-03, BandVisitService.tick). Stile "arrivi"
+	# come l'arrivo della banda (richiesta utente). Aggiunto IN CODA.
+	BAND_RAID_NOTHING,
 }
+
+# Bersaglio di un avviso (2026-12-04, richiesta utente): cliccando l'avviso mentre è a schermo la telecamera ci va
+# (GameScene._center_on_notification_target). Un gruppo di visitatori o un abitante sono ricordati per id e cercati al
+# clic (si muovono); un punto fisso è macrocella + microcella. Se la cosa non c'è più il clic non fa nulla.
+static func target_party(party_id: int) -> Dictionary:
+	return {"party_id": party_id}
+
+
+static func target_individual(individual_id: int) -> Dictionary:
+	return {"individual_id": individual_id}
+
+
+static func target_point(macro_coords: Vector2i, micro: Vector2) -> Dictionary:
+	return {"macro": macro_coords, "micro": micro}
+
+
+static func target_building(building: Building) -> Dictionary:
+	if building == null:
+		return {}
+	return target_point(Vector2i(building.macro_x, building.macro_y), BuildingFootprint.center_micro(building))

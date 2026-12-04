@@ -29,7 +29,10 @@ static func butcher_after_hunt(ctx: GameContext, hunter: HumanIndividual, carcas
 				carcass_id, member.id, member.name, where
 			])
 			return
-	if ToolGateService.find_belt_slot_for(hunter, TaskTypes.ToolCategory.BUTCHERING) == -1:
+	# Animale ucciso in un edificio con Attrezzeria (2026-12-04): basta la lama dell'edificio.
+	var shelter_toolkit := DomesticAnimalSlaughterService.carcass_toolkit(ctx.world, carcass)
+	var toolkit_blade := shelter_toolkit != null and BuildingToolkitService.covers(shelter_toolkit, TaskTypes.ToolCategory.BUTCHERING)
+	if not toolkit_blade and ToolGateService.find_belt_slot_for(hunter, TaskTypes.ToolCategory.BUTCHERING) == -1:
 		HuntService.log_event(hunter, "macellazione non accodata: nessuna lama in cintura, la carcassa resta a terra.")
 		CommandFeedback.reject(hunter, GameContext.tr_text("hunt_no_knife_carcass_left").format({"name": hunter.name}), effects)
 		return

@@ -861,6 +861,13 @@ func _positions_equal(a: Array[Vector2], b: Array[Vector2]) -> bool:
 	return true
 
 
+# Visibile ADESSO (2026-12-01, richiesta utente — la banda si ferma appena il villaggio la vede): `pos` è dentro il raggio
+# di vista attuale di una sorgente (persona) o di un edificio, cioè il velo lì è trasparente. Non basta "vista oggi" in
+# memoria: quella vale per tutta la giornata, anche dopo che chi guardava se n'è andato.
+func is_in_radius_now(pos: Vector2i) -> bool:
+	return _source_visible_positions.has(pos) or _building_visible_positions.has(pos)
+
+
 # Test per-istanza degli animali (AnimalGroupRenderer, a ogni frame): true se in `pos` il velo è
 # trasparente (in raggio) o a recent_overlay_alpha (dettaglio fresco) — mai per la sola memoria
 # risorse/terreno né sul nero. Lookup O(1) sulla cache _animal_visible_positions, ricostruita solo

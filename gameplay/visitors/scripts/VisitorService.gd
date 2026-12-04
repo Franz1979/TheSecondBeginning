@@ -34,6 +34,20 @@ const CARAVAN_TRAVOIS_GAP: float = 0.9
 # carovana si ferma a questa distanza: 0,75 (richiesta utente, prima 1,3 sul bordo) = i mercanti dentro lo spiazzo tra i
 # tronchi (a ~0,56) e il bordo (a 1), travois sul bordo, schiavi appena fuori. Lo spiazzo è calpestabile.
 const MERCHANT_ARRIVAL_RADIUS: float = 0.75
+# Banda (2026-12-01, richiesta utente — filone militare, passo 1a; fermata cambiata il 2026-12-03, vedi sotto): prima si fermava appena
+# il villaggio la vede ADESSO (microcella della testa nel raggio di vista attuale, is_visible_now), in gruppo compatto; comunque mai più
+# vicina di questa distanza dal centro (microcelle), anche se nessuno l'ha vista.
+const BAND_MIN_DISTANCE: float = 6.0
+# Fermata dal bordo del villaggio (2026-12-03, richiesta utente — al posto di "appena il villaggio la vede": un cacciatore
+# lontano la fermava in mezzo al bosco): la banda si ferma quando l'edificio più vicino (band_edge_distance) è a questa
+# distanza (microcelle), secondo l'atteggiamento (BandVisitService.attitude_tier): curiosi vicini a guardare, diffidenti a distanza,
+# ostili né vicini né lontani ma raccolti (BAND_ARC_HOSTILE_*). BAND_MIN_DISTANCE dal centro resta il limite.
+const BAND_EDGE_DISTANCE_BY_ATTITUDE := {
+	VisitorTypes.BandAttitude.CURIOUS: 4.0,
+	VisitorTypes.BandAttitude.WARY: 8.0,
+	VisitorTypes.BandAttitude.HOSTILE: 6.0,
+}
+const BAND_EDGE_DISTANCE_DEFAULT: float = 8.0
 # Distanza dal bordo del punto d'ingresso/uscita (centro della microcella di bordo).
 const BORDER_INSET: float = 0.5
 # Regole per tipo di gruppo (VisitorPartyRules): {PARTY_RULES_DIR}{tipo}_party.tres.
@@ -194,8 +208,11 @@ static func spawn_party(
 	var macro_coords := Vector2i(center_building.macro_x, center_building.macro_y)
 	var center_point := BuildingFootprint.center_micro(center_building) if party_type == VisitorTypes.PartyType.MERCHANTS \
 		else get_building_point(center_building)
-	# Ingresso raggiungibile dal centro del villaggio (2026-09-27, pathfinding step 5).
-	var entry: Variant = find_border_point(world, macro_coords, center_point, Vector2i(center_building.micro_x, center_building.micro_y))
+	# Ingresso raggiungibile dal centro del villaggio (2026-09-27, pathfinding step 5). La banda (2026-12-01, richiesta
+	# utente) entra da un lato a caso, come i lupi in visita, invece che dal lato più vicino al centro: arriva da più
+	# lontano e si fa avvistare per strada.
+	var entry: Variant = find_border_point(world, macro_coords, center_point, Vector2i(center_building.micro_x, center_building.micro_y),
+		party_type == VisitorTypes.PartyType.BAND)
 	if entry == null:
 		return null
 	var party := VisitorParty.new()
@@ -213,6 +230,8 @@ static func spawn_party(
 	for i in range(party.members.size()):
 		if party_type == VisitorTypes.PartyType.MERCHANTS:
 			party.members[i]["offset"] = _caravan_offset(party.members, i)
+		elif party_type == VisitorTypes.PartyType.BAND:
+			party.members[i]["offset"] = _band_cloud_offset(party, i)
 		else:
 			party.members[i]["offset"] = _formation_offset(i, party.members.size())
 	game_data.visitor_parties.append(party)
@@ -231,6 +250,19 @@ static func build_caravan_members(merchant_ages: Array[int], slaves: Array[Dicti
 	for slave in slaves:
 		var member := _build_adult_member(slave.get("sex", HumanTypes.Sex.MALE), int(slave.get("age", 20)), -1)
 		member["role"] = VisitorTypes.MemberRole.SLAVE
+		members.append(member)
+	return members
+
+
+# Banda (2026-12-01, richiesta utente — filone militare, passo 1a): solo uomini, uno per voce di `band`
+# ({"age": int, "weapon": String}), ruolo BAND_MEMBER, tratti d'aspetto a caso, nessuna parentela. Il posto nella
+# formazione lo assegna spawn_party (la stessa dei migranti, compatta).
+static func build_band_members(band: Array[Dictionary]) -> Array[Dictionary]:
+	var members: Array[Dictionary] = []
+	for entry in band:
+		var member := _build_adult_member(HumanTypes.Sex.MALE, int(entry.get("age", 20)), -1)
+		member["role"] = VisitorTypes.MemberRole.BAND_MEMBER
+		member["weapon"] = String(entry.get("weapon", ""))
 		members.append(member)
 	return members
 
@@ -325,7 +357,7 @@ const CAMP_CIRCLE_RADIUS: float = 1.7
 # Posizione del membro `index`: posizione del gruppo più il suo offset ruotato secondo la direzione di marcia (in cerchio
 # per gli schiavi dell'accampamento, vedi CAMP_CIRCLE_RADIUS).
 static func get_member_position(party: VisitorParty, index: int) -> Vector2:
-	if party.party_type == VisitorTypes.PartyType.MERCHANTS:
+	if _has_own_positions(party):
 		_ensure_member_positions(party)
 		return party.members[index]["pos"]
 	var offset: Vector2 = party.members[index].get("offset", Vector2.ZERO)
@@ -334,7 +366,7 @@ static func get_member_position(party: VisitorParty, index: int) -> Vector2:
 
 # Direzione in cui guarda il membro `index`: quella di marcia (della carovana, quella del suo passo).
 static func get_member_facing(party: VisitorParty, index: int) -> Vector2:
-	if party.party_type == VisitorTypes.PartyType.MERCHANTS:
+	if _has_own_positions(party):
 		_ensure_member_positions(party)
 		return party.members[index]["face"]
 	return party.facing_direction
@@ -368,6 +400,9 @@ const MEMBER_REACH_DISTANCE: float = 0.03
 # Primo uso o salvataggio senza posizioni: in fila (in marcia) o già al posto (accampati).
 static func _ensure_member_positions(party: VisitorParty) -> void:
 	if party.members.is_empty() or party.members[0].has("pos"):
+		return
+	if party.party_type == VisitorTypes.PartyType.BAND:
+		_place_band_members(party)
 		return
 	for i in range(party.members.size()):
 		var spot: Array = _line_spot(party, i)
@@ -519,6 +554,144 @@ static func _camp_direction(party: VisitorParty, slot: int) -> Vector2:
 	return Vector2.from_angle(angle)
 
 
+# Membri con posizione propria ("pos"/"face", salvate) invece dell'offset rigido: carovana dei mercanti e banda.
+static func _has_own_positions(party: VisitorParty) -> bool:
+	return party.party_type == VisitorTypes.PartyType.MERCHANTS or party.party_type == VisitorTypes.PartyType.BAND
+
+
+# --- Banda sparsa e a semicerchio (2026-12-01, richiesta utente: "niente due file precise, sparsi a caso come gli
+# animali, poi a semicerchio a osservare il villaggio") ---
+# In marcia ognuno ha un posto a caso in una nuvola attorno alla testa (offset salvato, diverso a ogni banda), ondeggia di
+# lato per conto suo e ha un passo suo (più lento o più svelto, recupera quando resta indietro). Ferma (STAYING) ognuno
+# cammina al suo posto in un semicerchio aperto verso il villaggio e si gira a guardarne il centro (target_point).
+# Ripartendo (LEAVING) torna sparso dietro alla testa.
+# Raggio della nuvola in marcia (microcelle): larga ~3.
+const BAND_CLOUD_RADIUS: float = 1.5
+# Ondeggiamento laterale in marcia: ampiezza (microcelle) e onde per microcella percorsa (a fase diversa per ciascuno).
+const BAND_SWAY_AMPLITUDE: float = 0.25
+const BAND_SWAY_FREQUENCY: float = 0.35
+# Passo di ciascuno rispetto alla testa (a caso tra i due) e recupero per microcella di ritardo oltre BAND_CATCH_UP_FROM.
+const BAND_PACE_MIN: float = 0.85
+const BAND_PACE_MAX: float = 1.15
+const BAND_CATCH_UP_FROM: float = 0.4
+const BAND_CATCH_UP_GAIN: float = 0.8
+# Semicerchio: raggio da 2 (pochi) a 3 (tanti), ampiezza ±70° (±45° sotto i 5), piccole irregolarità per posto.
+const BAND_ARC_RADIUS_MIN: float = 2.0
+const BAND_ARC_RADIUS_MAX: float = 3.0
+const BAND_ARC_HALF_SPAN: float = deg_to_rad(70.0)
+const BAND_ARC_HALF_SPAN_SMALL: float = deg_to_rad(45.0)
+const BAND_ARC_JITTER: float = 0.25
+# Ostili (2026-12-03, richiesta utente): semicerchio più stretto e fitto, come un gruppo pronto a muoversi.
+const BAND_ARC_HOSTILE_RADIUS_SCALE: float = 0.65
+const BAND_ARC_HOSTILE_SPAN_SCALE: float = 0.8
+const BAND_ARC_HOSTILE_JITTER_SCALE: float = 0.5
+
+
+# Generatore deterministico del membro `index` (stessa banda = stessi numeri, anche dopo un caricamento).
+static func _band_rng(party: VisitorParty, index: int, salt: int) -> RandomNumberGenerator:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = hash([party.id, index, salt])
+	return rng
+
+
+# Posto a caso nella nuvola (x in avanti, y di lato): uniforme nel disco di raggio BAND_CLOUD_RADIUS.
+static func _band_cloud_offset(party: VisitorParty, index: int) -> Vector2:
+	var rng := _band_rng(party, index, 0)
+	return Vector2.from_angle(rng.randf() * TAU) * BAND_CLOUD_RADIUS * sqrt(rng.randf())
+
+
+# Punto della nuvola del membro `index` adesso: offset ruotato sulla direzione di marcia più l'ondeggiamento di lato,
+# legato alla strada fatta dall'ingresso (fermo il gruppo, fermo l'ondeggiamento).
+static func _band_cloud_point(party: VisitorParty, index: int) -> Vector2:
+	var rng := _band_rng(party, index, 1)
+	var phase := rng.randf() * TAU
+	var travelled := party.position.distance_to(party.entry_point)
+	var side := party.facing_direction.orthogonal() * sin(travelled * BAND_SWAY_FREQUENCY * TAU + phase) * BAND_SWAY_AMPLITUDE
+	var offset: Vector2 = party.members[index].get("offset", Vector2.ZERO)
+	return party.position + offset.rotated(party.facing_direction.angle()) + side
+
+
+static func _band_pace(party: VisitorParty, index: int) -> float:
+	return _band_rng(party, index, 2).randf_range(BAND_PACE_MIN, BAND_PACE_MAX)
+
+
+# Posti nel semicerchio, uno per membro: [posizione, direzione]. Centro dell'arco appena davanti alla testa ferma, arco
+# dalla parte opposta al villaggio (aperto verso il villaggio); ognuno prende il posto dal suo lato della nuvola (ordine
+# per offset laterale), così nessuno attraversa il gruppo. Rivolti verso il centro del villaggio.
+static func _band_arc_spots(party: VisitorParty) -> Array:
+	var count := party.members.size()
+	var to_village := party.target_point - party.position
+	var dir := to_village.normalized() if to_village.length() > 0.000001 else party.facing_direction
+	var radius := clampf(BAND_ARC_RADIUS_MIN + float(count - 3) / 12.0 * (BAND_ARC_RADIUS_MAX - BAND_ARC_RADIUS_MIN),
+		BAND_ARC_RADIUS_MIN, BAND_ARC_RADIUS_MAX)
+	var half_span := BAND_ARC_HALF_SPAN if count >= 5 else BAND_ARC_HALF_SPAN_SMALL
+	var jitter := BAND_ARC_JITTER
+	if BandVisitService.attitude_tier(party) == VisitorTypes.BandAttitude.HOSTILE:
+		radius *= BAND_ARC_HOSTILE_RADIUS_SCALE
+		half_span *= BAND_ARC_HOSTILE_SPAN_SCALE
+		jitter *= BAND_ARC_HOSTILE_JITTER_SCALE
+	var arc_center := party.position + dir * radius * 0.3
+	var order: Array = range(count)
+	order.sort_custom(func(a: int, b: int) -> bool:
+		return float(party.members[a].get("offset", Vector2.ZERO).y) < float(party.members[b].get("offset", Vector2.ZERO).y))
+	var spots: Array = []
+	spots.resize(count)
+	for rank in range(count):
+		var index: int = order[rank]
+		var rng := _band_rng(party, index, 3)
+		var t := 0.5 if count == 1 else float(rank) / float(count - 1)
+		var angle := half_span - 2.0 * half_span * t + rng.randf_range(-0.5, 0.5) * jitter / radius
+		var point := arc_center - dir.rotated(angle) * (radius + rng.randf_range(-1.0, 1.0) * jitter)
+		var look := party.target_point - point
+		spots[index] = [point, look.normalized() if look.length() > 0.000001 else dir]
+	return spots
+
+
+# Primo uso o salvataggio senza posizioni: già al posto nel semicerchio (ferma) o nella nuvola (in marcia).
+static func _place_band_members(party: VisitorParty) -> void:
+	var spots: Array = _band_arc_spots(party) if party.phase == VisitorTypes.Phase.STAYING else []
+	for i in range(party.members.size()):
+		if party.phase == VisitorTypes.Phase.STAYING:
+			party.members[i]["pos"] = spots[i][0]
+			party.members[i]["face"] = spots[i][1]
+		else:
+			party.members[i]["pos"] = _band_cloud_point(party, i)
+			party.members[i]["face"] = party.facing_direction
+
+
+# In marcia: ognuno va verso il suo punto della nuvola col suo passo, più svelto se è rimasto indietro; guarda dove va.
+static func _follow_band_cloud(party: VisitorParty, game_delta: float) -> void:
+	for i in range(party.members.size()):
+		var goal := _band_cloud_point(party, i)
+		var from: Vector2 = party.members[i]["pos"]
+		var lag := from.distance_to(goal)
+		var speed := _band_pace(party, i) + maxf(0.0, lag - BAND_CATCH_UP_FROM) * BAND_CATCH_UP_GAIN
+		# In fuga dopo la razzia (2026-12-03): tutti più svelti, come la testa (_advance_head).
+		if party.band_fleeing:
+			speed *= BandRaidService.RAID_FLEE_FACTOR
+		_step_band_member(party, i, goal, party.facing_direction, MOVE_SPEED * game_delta * speed)
+
+
+# Ferma: ognuno cammina dritto al suo posto nel semicerchio e lì si gira verso il villaggio.
+static func _walk_band_to_arc(party: VisitorParty, game_delta: float) -> void:
+	var spots := _band_arc_spots(party)
+	for i in range(party.members.size()):
+		_step_band_member(party, i, spots[i][0], spots[i][1], MOVE_SPEED * game_delta * _band_pace(party, i))
+
+
+# Un passo dritto di `step` microcelle verso `goal`; arrivato guarda verso `final_facing`, in cammino dove va.
+static func _step_band_member(party: VisitorParty, index: int, goal: Vector2, final_facing: Vector2, step: float) -> void:
+	var member: Dictionary = party.members[index]
+	var from: Vector2 = member["pos"]
+	var to_goal := goal - from
+	if to_goal.length() <= maxf(step, MEMBER_REACH_DISTANCE):
+		member["pos"] = goal
+		member["face"] = final_facing
+		return
+	member["pos"] = from + to_goal.normalized() * step
+	member["face"] = to_goal.normalized()
+
+
 # Carovana di mercanti ferma allo Spiazzo (fase STAYING) con un mercante (ruolo MERCHANT, non gli schiavi) entro
 # MERCHANT_CLICK_RADIUS da `point` (microcelle locali a `macro_coords`), il più vicino; null se nessuno (2026-11-29,
 # clic che apre il mercato).
@@ -545,6 +718,29 @@ static func find_merchant_party_at(game_data: GameData, macro_coords: Vector2i, 
 	return best
 
 
+# Banda (2026-12-02, richiesta utente — filone militare: banda cliccabile) con un membro entro BAND_CLICK_RADIUS da `point`
+# (microcelle locali a `macro_coords`), in qualsiasi fase; la più vicina, null se nessuna. `is_hidden` (Callable con la
+# microcella, true = nascosta) scarta i membri che non si vedono (nel nero della nebbia): chi non si vede non si clicca.
+const BAND_CLICK_RADIUS: float = 0.5
+
+
+static func find_band_party_at(game_data: GameData, macro_coords: Vector2i, point: Vector2, is_hidden: Callable) -> VisitorParty:
+	if game_data == null:
+		return null
+	var best: VisitorParty = null
+	var best_distance := BAND_CLICK_RADIUS
+	for party in game_data.visitor_parties:
+		if party.party_type != VisitorTypes.PartyType.BAND or party.macro_coords != macro_coords:
+			continue
+		for i in range(party.members.size()):
+			var member_point := get_member_position(party, i)
+			var distance := member_point.distance_to(point)
+			if distance <= best_distance and not bool(is_hidden.call(Vector2i(member_point.floor()))):
+				best_distance = distance
+				best = party
+	return best
+
+
 static func is_moving(party: VisitorParty) -> bool:
 	return party.phase != VisitorTypes.Phase.AWAITING_DECISION and party.phase != VisitorTypes.Phase.STAYING
 
@@ -556,9 +752,15 @@ static func is_moving(party: VisitorParty) -> bool:
 # velocità; l'ultimo tratto va dritto verso target_point e si ferma a stop_distance come prima. Senza percorso (cella
 # non viva, griglia assente, destinazione irraggiungibile) si va in linea retta come prima. I membri restano disposti
 # attorno al punto centrale (get_member_position), senza evitare gli ostacoli.
-static func advance(party: VisitorParty, game_delta: float) -> bool:
+#
+# Banda in arrivo (2026-12-03): `world` serve a fermarla alla distanza dal bordo del villaggio del suo umore
+# (band_edge_distance, band_stop_distance); senza si ferma solo a BAND_MIN_DISTANCE dal centro.
+static func advance(party: VisitorParty, game_delta: float, live_cells: Dictionary = {}, world: World = null) -> bool:
 	if game_delta <= 0.0:
 		return false
+	if party.party_type == VisitorTypes.PartyType.BAND and party.phase == VisitorTypes.Phase.ARRIVING and world != null \
+			and band_edge_distance(party, world) <= band_stop_distance(party):
+		return _on_target_reached(party)
 	var caravan := party.party_type == VisitorTypes.PartyType.MERCHANTS
 	if caravan:
 		_ensure_member_positions(party)
@@ -570,20 +772,70 @@ static func advance(party: VisitorParty, game_delta: float) -> bool:
 		if party.phase == VisitorTypes.Phase.STAYING:
 			_walk_to_camp(party, game_delta)
 			return false
+	if party.party_type == VisitorTypes.PartyType.BAND:
+		_ensure_member_positions(party)
+		if party.phase == VisitorTypes.Phase.STAYING:
+			_walk_band_to_arc(party, game_delta)
+			return false
+		# Razzia (2026-12-03): ognuno per conto suo verso il suo magazzino (BandRaidService).
+		if party.phase == VisitorTypes.Phase.RAIDING:
+			BandRaidService.step(party, game_delta, world)
+			return false
 	if not is_moving(party):
 		return false
 	var departed := _advance_head(party, game_delta)
 	if caravan:
 		_record_trail(party)
 		_follow_trail(party)
+	elif party.party_type == VisitorTypes.PartyType.BAND:
+		_follow_band_cloud(party, game_delta)
 	return departed
+
+
+# Distanza della banda dal bordo del villaggio: dall'ingombro (rettangolo) dell'edificio più vicino nella sua macrocella,
+# esclusi sentieri e guadi (MOVEMENT, possono allungarsi fuori dal villaggio), macerie e demoliti. INF se nessuno.
+static func band_edge_distance(party: VisitorParty, world: World) -> float:
+	var nearest := INF
+	for building in world.buildings:
+		if building.rules == null or building.is_demolished \
+				or building.macro_x != party.macro_coords.x or building.macro_y != party.macro_coords.y \
+				or building.rules.category == BuildingTypes.Category.MOVEMENT or building.rules.category == BuildingTypes.Category.RUINS:
+			continue
+		var low := Vector2(building.micro_x, building.micro_y)
+		var high := low + Vector2(BuildingFootprint.size_of(building))
+		var closest := Vector2(clampf(party.position.x, low.x, high.x), clampf(party.position.y, low.y, high.y))
+		nearest = minf(nearest, party.position.distance_to(closest))
+	return nearest
+
+
+static func band_stop_distance(party: VisitorParty) -> float:
+	return float(BAND_EDGE_DISTANCE_BY_ATTITUDE.get(BandVisitService.attitude_tier(party), BAND_EDGE_DISTANCE_DEFAULT))
+
+
+# Il villaggio vede ADESSO `point` (microcelle locali della macrocella `macro_coords`): la sua microcella è nel raggio di
+# vista attuale di una persona o di un edificio (FogOfWarRenderer.is_in_radius_now). Non "vista oggi" in memoria (prova
+# dell'utente 2026-12-01: la banda si fermava dove qualcuno era passato ore prima, e restava nella nebbia). false se la
+# cella non è attiva o è senza nebbia.
+static func is_visible_now(live_cells: Dictionary, macro_coords: Vector2i, point: Vector2) -> bool:
+	if not live_cells.has(macro_coords):
+		return false
+	var cell: LiveMacroCell = live_cells[macro_coords]
+	if cell.fog_of_war_renderer == null:
+		return false
+	return cell.fog_of_war_renderer.is_in_radius_now(Vector2i(point.floor()))
 
 
 static func _advance_head(party: VisitorParty, game_delta: float) -> bool:
 	_ensure_path(party)
 	var stop_distance := 0.0
 	if party.phase == VisitorTypes.Phase.ARRIVING:
-		stop_distance = MERCHANT_ARRIVAL_RADIUS if party.party_type == VisitorTypes.PartyType.MERCHANTS else ARRIVAL_RADIUS
+		match party.party_type:
+			VisitorTypes.PartyType.MERCHANTS:
+				stop_distance = MERCHANT_ARRIVAL_RADIUS
+			VisitorTypes.PartyType.BAND:
+				stop_distance = BAND_MIN_DISTANCE
+			_:
+				stop_distance = ARRIVAL_RADIUS
 	if party.position.distance_to(party.target_point) - stop_distance <= 0.0:
 		return _on_target_reached(party)
 	# Punti intermedi: si passa al successivo entro PathfindingService.WAYPOINT_REACH_DISTANCE (2026-09-27, lisciatura);
@@ -605,6 +857,8 @@ static func _advance_head(party: VisitorParty, game_delta: float) -> bool:
 	# Carovana (2026-11-29, richiesta utente): tutti col travois, la fila va al passo del primo come chi traina.
 	if party.party_type == VisitorTypes.PartyType.MERCHANTS:
 		step *= _towing_speed(party, party.position)
+	if party.party_type == VisitorTypes.PartyType.BAND and party.band_fleeing:
+		step *= BandRaidService.RAID_FLEE_FACTOR
 	if step >= remaining:
 		party.position += direction * remaining
 		if following_waypoint:
@@ -653,6 +907,13 @@ static func _on_target_reached(party: VisitorParty) -> bool:
 			party.phase = VisitorTypes.Phase.STAYING
 			party.camp_center = party.target_point
 			DebugLogging.print_merchant("[MERCHANT] Carovana #%d arrivata allo Spiazzo delle feste (macrocella %s)." % [party.id, str(party.macro_coords)])
+			return false
+		# Banda (2026-12-01): nessuna decisione del giocatore, resta ferma finché BandVisitService la fa ripartire.
+		if party.party_type == VisitorTypes.PartyType.BAND:
+			party.phase = VisitorTypes.Phase.STAYING
+			if DebugLogging.ENABLED:
+				print("[BAND] Banda #%d ferma nella microcella %s, a %.1f microcelle dal centro del villaggio (macrocella %s)." % [
+					party.id, str(Vector2i(party.position.floor())), party.position.distance_to(party.target_point), str(party.macro_coords)])
 			return false
 		party.phase = VisitorTypes.Phase.AWAITING_DECISION
 		if DebugLogging.ENABLED:

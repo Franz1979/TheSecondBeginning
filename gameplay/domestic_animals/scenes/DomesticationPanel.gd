@@ -291,8 +291,12 @@ func _add_domesticated_rows(box: VBoxContainer, rules: DomesticAnimalRules) -> v
 # pannello del singolo animale; branco assente o vuoto: una riga sola), punti verso la soglia, cosa ne deriverà e una
 # riga che spiega cosa fa salire e scendere l'aggressività.
 func _add_in_progress_rows(box: VBoxContainer, rules: DomesticAnimalRules) -> void:
-	box.add_child(_title_label(_species_text("domestication_wild_group", rules).format({
-		"species": tr("animal_species_" + rules.wild_species_name)})))
+	# Titolo: il branco quando la specie ha la sua riga (il cane, dai lupi), se no il nome unico del selvatico.
+	var group_key := "domestication_wild_group_%s" % rules.species_name
+	var title := tr(group_key)
+	if title == group_key:
+		title = KeptAnimalService.species_display_name(rules.species_name, true)
+	box.add_child(_title_label(title))
 	# Branco e aggressività: solo per le specie che avanzano con le visite (il cane, dal lupo). Le altre (2026-11-12) con
 	# le catture vive (DomesticAnimalRules.capture_points_*) o, per ora, con nessun modo.
 	var by_visits := rules.required_idea_id == ""

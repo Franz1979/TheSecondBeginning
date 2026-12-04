@@ -1638,6 +1638,10 @@ func _refresh_durability(building: Building) -> void:
 	var ratio: float = clampf(building.current_durability / float(max_durability), 0.0, 1.0)
 	var percent: int = floori(ratio * 100.0 + 0.000001)
 	_durability_label.text = tr("building_integrity_percent_label").format({"percent": percent})
+	# Danno del fuoco non ancora riparato (2026-12-03, richiesta utente): la riparazione rimette per primo fire_scorch,
+	# quindi la scritta resta finché non è stata ripristinata tutta l'Integrità bruciata. Non durante l'incendio.
+	if building.fire_scorch > 0.0 and building.fire_level <= 0.0:
+		_durability_label.text += " · " + tr("building_integrity_fire_damaged")
 	var points_text: String = "%d/%d" % [roundi(building.current_durability), max_durability]
 	_durability_label.tooltip_text = TooltipText.wrap(points_text)
 	_durability_bar.tooltip_text = TooltipText.wrap(points_text)
@@ -2631,7 +2635,7 @@ func show_shared_building_links(links: Array[Dictionary]) -> void:
 # usata per l'idempotenza della riserva di spazio, non una nuova) -> building.is_complete
 # (BuildAction.on_complete). Le fasi non ancora raggiunte restano implicitamente "non attive" per
 # costruzione (l'ordine dei tre `if` sotto le prova in sequenza, la prima non ancora conclusa vince).
-func _resolve_active_construction_phase(building: Building) -> String:
+static func _resolve_active_construction_phase(building: Building) -> String:
 	if building.is_complete:
 		return ""
 	if not building.site_setup_complete:
@@ -2667,41 +2671,56 @@ func _has_live_plants_on_site(building: Building) -> bool:
 	)
 
 
-func _refresh_construction_progress(building: Building) -> void:
+# Fase del cantiere e percentuale della fase (0-100); fase "" = edificio completo. Usata anche dall'elenco edifici
+# (BuildingsInfoPanel, 2026-12-03). In finitura: giorni passati sui giorni minimi.
+static func get_construction_phase_percent(building: Building) -> Dictionary:
 	var phase := _resolve_active_construction_phase(building)
+	var progress_days: float = 0.0
+	var duration_days: float = 0.0
+	match phase:
+		"":
+			return {"phase": "", "percent": 100.0}
+		"setup_site":
+			progress_days = float(building.construction_progress.get("site_setup_days_done", 0.0))
+			duration_days = SetupSiteAction.get_duration_days(building)
+		"clear_site":
+			progress_days = float(building.construction_progress.get("clear_days_done", 0.0))
+			duration_days = float(building.construction_progress.get("clear_duration_days", 0.0))
+		"finishing":
+			var min_days: int = building.rules.min_construction_days if building.rules != null else 0
+			progress_days = float(min_days - BuildingLifecycleService.get_min_days_left(building))
+			duration_days = float(min_days)
+		_:
+			progress_days = float(building.construction_progress.get("labor_accumulated", 0.0))
+			duration_days = float(building.rules.required_labor) if building.rules != null else 0.0
+	var percent: float = (clampf(progress_days / duration_days, 0.0, 1.0) * 100.0) if duration_days > 0.0 else 100.0
+	return {"phase": phase, "percent": percent}
+
+
+const CONSTRUCTION_PHASE_NAME_KEYS := {
+	"setup_site": "building_construction_phase_setup_site",
+	"clear_site": "building_construction_phase_clear_site",
+	"build": "building_construction_phase_build",
+	"finishing": "building_construction_phase_finishing_short",
+}
+
+
+func _refresh_construction_progress(building: Building) -> void:
+	var phase_data := get_construction_phase_percent(building)
+	var phase: String = phase_data["phase"]
 	if phase == "":
 		construction_phase_label.visible = false
 		construction_progress_bar_margin.visible = false
 		return
-
-	var phase_name_key: String
-	var progress_days: float
-	var duration_days: float
-	match phase:
-		"setup_site":
-			phase_name_key = "building_construction_phase_setup_site"
-			progress_days = float(building.construction_progress.get("site_setup_days_done", 0.0))
-			duration_days = SetupSiteAction.get_duration_days(building)
-		"clear_site":
-			phase_name_key = "building_construction_phase_clear_site"
-			progress_days = float(building.construction_progress.get("clear_days_done", 0.0))
-			duration_days = float(building.construction_progress.get("clear_duration_days", 0.0))
-		"finishing":
-			# In finitura (2026-10-17): giorni passati sui giorni minimi, con quelli che mancano.
-			var min_days: int = building.rules.min_construction_days if building.rules != null else 0
-			var days_left := BuildingLifecycleService.get_min_days_left(building)
-			var finishing_percent: float = (clampf(float(min_days - days_left) / float(min_days), 0.0, 1.0) * 100.0) if min_days > 0 else 100.0
-			construction_phase_label.visible = true
-			construction_progress_bar_margin.visible = true
-			construction_phase_label.text = tr("building_construction_phase_finishing").format({"days": days_left})
-			construction_progress_bar.value = finishing_percent
-			return
-		_:
-			phase_name_key = "building_construction_phase_build"
-			progress_days = float(building.construction_progress.get("labor_accumulated", 0.0))
-			duration_days = float(building.rules.required_labor) if building.rules != null else 0.0
-
-	var percent: float = (clampf(progress_days / duration_days, 0.0, 1.0) * 100.0) if duration_days > 0.0 else 100.0
+	var percent: float = phase_data["percent"]
+	if phase == "finishing":
+		# In finitura (2026-10-17): giorni passati sui giorni minimi, con quelli che mancano.
+		construction_phase_label.visible = true
+		construction_progress_bar_margin.visible = true
+		construction_phase_label.text = tr("building_construction_phase_finishing").format({"days": BuildingLifecycleService.get_min_days_left(building)})
+		construction_progress_bar.value = percent
+		return
+	var phase_name_key: String = CONSTRUCTION_PHASE_NAME_KEYS[phase]
 	construction_phase_label.visible = true
 	construction_progress_bar_margin.visible = true
 	construction_phase_label.text = tr("building_construction_phase_label").format({
@@ -3711,6 +3730,9 @@ func _refresh_toolkit(building: Building) -> void:
 	_toolkit_box.visible = building != null and building.is_complete and BuildingToolkitService.has_toolkit(building)
 	if not _toolkit_box.visible:
 		return
+	# Edifici con animali (2026-12-04, richiesta utente): senza magazzino, l'Attrezzeria sta sotto l'Integrità (e i materiali
+	# della riparazione), prima della sezione degli animali; negli altri edifici resta sotto il Magazzino.
+	_place_toolkit_box_after(_repair_materials_grid if KeptAnimalService.capacity(building) > 0 else auto_progress_label)
 	# Attrezzi e vasi separati (2026-11-15, richiesta utente): i vasi hanno la loro sezione e non contano tra i tipi.
 	var container_types := BuildingToolkitService.get_container_types(building)
 	var tools: Array[String] = []
@@ -3770,6 +3792,16 @@ func _refresh_toolkit(building: Building) -> void:
 			_container_grid.add_child(_build_container_unit_chip(building, container, content, uses, max_uses))
 		for index in range(maxi(BuildingToolkitService.get_units_per_type(building, container) - mounted, 0)):
 			_container_grid.add_child(_build_missing_container_slot(container))
+
+
+# Sposta la casella dell'Attrezzeria subito dopo `anchor` (move_child lascia il nodo all'indice dato: se sta prima
+# dell'ancora, l'indice va preso di uno più piccolo).
+func _place_toolkit_box_after(anchor: Control) -> void:
+	var target := anchor.get_index() + 1
+	if _toolkit_box.get_index() < anchor.get_index():
+		target -= 1
+	if _toolkit_box.get_index() != target:
+		move_child(_toolkit_box, target)
 
 
 func _toolkit_empty_label(key: String) -> Label:
@@ -4288,7 +4320,10 @@ func _refresh_settings_section(building: Building) -> void:
 	# accettate non hanno senso (stored_resources contiene solo il materiale da costruzione).
 	# Deposito riservato agli eventi (2026-10-17): niente categorie da scegliere, entra solo ciò che chiede il rito.
 	var has_storage: bool = building.rules != null and building.rules.storage_slot_count > 0 and building.is_complete \
-		and not building.rules.storage_event_only
+		and not building.rules.storage_event_only \
+		and not HouseWardrobeService.is_wardrobe_house(building)
+	# Casa di nucleo (2026-12-03, richiesta utente): niente categorie da scegliere, prende già solo combustibile e
+	# vestiario (BuildingStorageService._free_storage_allows); togliere una spunta poteva solo bloccare legna o guardaroba.
 	_refresh_accepted_categories_toggles(building, has_storage)
 
 	# Almeno un blocco visibile -> mostra la "chrome" condivisa (separatore/titolo). Oggi has_storage è l'unica

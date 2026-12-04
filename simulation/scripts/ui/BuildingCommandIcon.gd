@@ -39,6 +39,9 @@ const KIND_CANCEL_CLEAR_ROCK := "cancel_clear_rock"
 # Argilla (2026-11-15): chiazza d'argilla bassa con lo stesso piccone sopra.
 const KIND_CLEAR_CLAY := "clear_clay"
 const KIND_CANCEL_CLEAR_CLAY := "cancel_clear_clay"
+# Sgombera tutto (2026-12-02, richiesta utente — doppio clic, ClearOrderService.KIND_ALL): ascia e piccone incrociati.
+const KIND_CLEAR_ALL := "clear_all"
+const KIND_CANCEL_CLEAR_ALL := "cancel_clear_all"
 const CLAY := Color(0.72, 0.46, 0.30, 1.0)
 const CLAY_DARK := Color(0.55, 0.33, 0.20, 1.0)
 
@@ -148,6 +151,30 @@ func _draw() -> void:
 		KIND_CANCEL_CLEAR_CLAY:
 			_draw_clear_clay()
 			_draw_cancel_cross()
+		KIND_CLEAR_ALL:
+			_draw_clear_all()
+		KIND_CANCEL_CLEAR_ALL:
+			_draw_clear_all()
+			_draw_cancel_cross()
+
+
+# Sgombera tutto: piccone e ascia incrociati al centro, il piccone con la testa in alto a sinistra, l'ascia sopra con la
+# lama in alto a destra.
+func _draw_clear_all() -> void:
+	var pivot := Vector2(10.0, 10.5)
+	var pick_angle: float = -PI / 4.0
+	var pick_handle: Array = [Vector2(-0.8, -6.5), Vector2(0.8, -6.5), Vector2(0.8, 8.0), Vector2(-0.8, 8.0)]
+	var pick_head: Array = [
+		Vector2(-6.5, -5.5), Vector2(-2.6, -7.8), Vector2(2.6, -7.8), Vector2(6.5, -5.5), Vector2(2.6, -6.2),
+		Vector2(-2.6, -6.2),
+	]
+	_shape(_rotated(pick_handle, pick_angle, pivot), HAMMER_HANDLE)
+	_shape(_rotated(pick_head, pick_angle, pivot), HAMMER_HEAD)
+	var axe_angle: float = PI / 4.0
+	var axe_handle: Array = [Vector2(-0.8, -7.0), Vector2(0.8, -7.0), Vector2(0.8, 8.0), Vector2(-0.8, 8.0)]
+	var axe_blade: Array = [Vector2(0.8, -7.2), Vector2(4.2, -8.4), Vector2(4.2, -3.4), Vector2(0.8, -4.6)]
+	_shape(_rotated(axe_handle, axe_angle, pivot), HAMMER_HANDLE)
+	_shape(_rotated(axe_blade, axe_angle, pivot), HAMMER_HEAD)
 
 
 # Rimuovi tutto, piante: alberello a sinistra (chioma a punta e tronco), ascia inclinata a destra con la lama in alto.

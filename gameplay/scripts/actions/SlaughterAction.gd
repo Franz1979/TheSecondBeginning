@@ -4,7 +4,7 @@ extends Action
 # Macella un animale domestico per ordine del giocatore (cane, passo 7, 2026-11-04; unico step di slaughter.tres). Generica
 # per ogni specie domestica. L'animale continua a girare e non scappa: la persona lo segue al passo normale (schema di
 # ApproachPreyAction e FollowIndividualAction, bersaglio ritrovato a ogni tick) e arrivata al contatto lo uccide, con la lama
-# in cintura. Lascia una carcassa macellabile dove sta l'animale e chiede la macellazione esistente sul posto, con lo stesso
+# in cintura (o nell'Attrezzeria dell'edificio, 2026-12-04). Lascia una carcassa macellabile dove sta l'animale e chiede la macellazione esistente sul posto, con lo stesso
 # canale della caccia (HuntService.CONTEXT_PENDING_BUTCHER, destinazione nel context della Task). Nessun uso del coltello
 # qui: lo consuma la macellazione.
 #
@@ -36,6 +36,12 @@ func _init(p_animal_id: int = -1) -> void:
 
 func _get_animal() -> DomesticAnimal:
 	return DomesticAnimalService.find_animal(GameSettings.active_game_data, animal_id)
+
+
+# Attrezzeria dell'edificio dove sta l'animale (2026-12-04): la lama che copre non serve in cintura.
+func get_tool_categories_for_individual() -> Array[TaskTypes.ToolCategory]:
+	var toolkit := DomesticAnimalSlaughterService.animal_toolkit(GameSettings.active_world, _get_animal())
+	return DomesticAnimalSlaughterService.worker_categories(toolkit, ToolGateService.get_action_required_categories(self))
 
 
 func is_target_valid() -> bool:

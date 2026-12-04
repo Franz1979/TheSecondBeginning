@@ -7,6 +7,15 @@ const GROWABLE_TYPES := [
 	GameTypes.WorldObjectType.SHRUB,
 ]
 
+# Semina dai vicini (2026-12-02, richiesta utente): vedi _grow_resource_in_cell. Solo celle accese; le confinanti si
+# leggono anche spente. L'erba resta fuori (non ha lotti rivendicati e c'è quasi ovunque).
+const NEIGHBOR_SEED_RAIN_ENABLED := true
+const NEIGHBOR_SEED_MICROCELLS := 10
+const NEIGHBOR_SEED_TYPES := [GameTypes.WorldObjectType.TREE, GameTypes.WorldObjectType.SHRUB]
+# Distanza del punto d'ingresso dal bordo e margine dagli angoli, in microcelle.
+const NEIGHBOR_SEED_EDGE_INSET := 2
+const NEIGHBOR_SEED_CORNER_MARGIN := 20
+
 
 func grow_resources(world: World, game_data: GameData) -> void:
 	# Growth deliberately reverses the shared ascending-succession order (used as-is by
@@ -74,6 +83,15 @@ func _grow_resource_in_cell(
 		var floor_space: int = min(1, max_reachable_space - current_space)
 		if floor_space > 0 and (new_space - current_space) < floor_space:
 			new_space = current_space + floor_space
+	elif NEIGHBOR_SEED_RAIN_ENABLED and current_space == 0 and NEIGHBOR_SEED_TYPES.has(resource_type):
+		# Semina dai vicini (2026-12-02, richiesta utente): l'unica eccezione al "mai dal nulla" sopra — una cella che non
+		# ha MAI avuto alberi/arbusti li riceve una volta sola, NEIGHBOR_SEED_MICROCELLS insieme, se una confinante ne ha;
+		# dall'anno dopo has_ever_grown è acceso e valgono la crescita normale e il floor. Il punto d'ingresso fa nascere
+		# il boschetto contro il bordo verso quella confinante (IndividualVegetationService).
+		var origin: Variant = _neighbor_seed_origin(world, cell, state, resource_type)
+		if origin != null:
+			new_space = min(NEIGHBOR_SEED_MICROCELLS, max_reachable_space)
+			state.neighbor_seed_origins[resource_type] = origin
 
 	var max_density := ResourceCalculator.get_max_density(
 		resource_type,
@@ -102,6 +120,33 @@ func _grow_resource_in_cell(
 	_apply_age_band_gains(resource_type, state, gain_split)
 	state.set_dedicated_space(resource_type, new_space)
 	state.set_resource_quantity(resource_type, new_quantity)
+
+
+# Punto d'ingresso (microcella) per la semina dai vicini: verso la confinante N/S/E/O con più spazio di `resource_type`,
+# a NEIGHBOR_SEED_EDGE_INSET dal bordo, in un punto del lato fissato dal micro_seed (uguale per alberi e arbusti, così
+# arrivano insieme come un boschetto misto). null se nessuna confinante ne ha.
+func _neighbor_seed_origin(world: World, cell: MacroCellData, state: MacroCellState, resource_type: GameTypes.WorldObjectType) -> Variant:
+	var best_offset := Vector2i.ZERO
+	var best_space := 0
+	for offset: Vector2i in ResourceMigrationService.NEIGHBOR_OFFSETS:
+		var neighbor_state := world.get_cell_state_at(cell.x + offset.x, cell.y + offset.y)
+		if neighbor_state == null:
+			continue
+		var space := neighbor_state.get_dedicated_space(resource_type)
+		if space > best_space:
+			best_space = space
+			best_offset = offset
+	if best_space <= 0:
+		return null
+	var span: int = World.WIDTH - 2 * NEIGHBOR_SEED_CORNER_MARGIN
+	var along: int = NEIGHBOR_SEED_CORNER_MARGIN + absi(hash(str(state.micro_seed) + "_seed_edge")) % span
+	if best_offset.y < 0:
+		return Vector2i(along, NEIGHBOR_SEED_EDGE_INSET)
+	if best_offset.y > 0:
+		return Vector2i(along, World.HEIGHT - 1 - NEIGHBOR_SEED_EDGE_INSET)
+	if best_offset.x > 0:
+		return Vector2i(World.WIDTH - 1 - NEIGHBOR_SEED_EDGE_INSET, along)
+	return Vector2i(NEIGHBOR_SEED_EDGE_INSET, along)
 
 
 # Le nuove unità di crescita sono sempre "nate" quest'anno (età 0): finiscono per intero in

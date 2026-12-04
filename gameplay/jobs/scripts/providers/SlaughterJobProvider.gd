@@ -2,14 +2,16 @@ class_name SlaughterJobProvider
 extends RefCounted
 
 # Fornitore "Macella" della lista dei lavori (cane, passo 7, 2026-11-04): un lavoro per animale domestico con l'ordine del
-# giocatore (DomesticAnimal.slaughter_requested). Tipo "butcher": stessa riga dei permessi e stessa skill della macellazione
-# (chiave "butcher:animal:<id>", JobBoardService.get_kind). Solo celle vive. Assegnazione e Rimetti in coda restano alla scena.
+# giocatore (DomesticAnimal.slaughter_requested, 🔪 o soglia del WM). Tipo "husbandry" dal 2026-12-04 (richiesta utente):
+# riga Allevamento per priorità, permessi e "Più adatto" (prima "butcher", la riga delle carcasse di caccia). Chiave
+# "husbandry:slaughter:<id>" (JobBoardService.get_kind). Solo celle vive. Assegnazione e Rimetti in coda restano alla scena.
 
 const SORT_OFFSET: float = 4460000.0
+const KIND := "husbandry"
 
 
 static func job_key(animal_id: int) -> String:
-	return "butcher:animal:%d" % animal_id
+	return "%s:slaughter:%d" % [KIND, animal_id]
 
 
 static func collect(ctx: GameContext, provider: Dictionary, _assigned: Dictionary) -> Array[Dictionary]:
@@ -29,7 +31,7 @@ static func collect(ctx: GameContext, provider: Dictionary, _assigned: Dictionar
 		var name := GameContext.tr_text("job_butcher").format({"species": KeptAnimalService.display_name(animal)})
 		var microcell := Vector2i((where["position"] as Vector2).floor())
 		jobs.append({
-			"key": job_key(animal.id), "kind": "butcher", "name": name, "text": name,
+			"key": job_key(animal.id), "kind": KIND, "name": name, "text": name,
 			"log_name": "macellazione di %s %d" % [animal.species, animal.id],
 			"icon": {"command": "butcher"}, "macro": macro, "microcell": microcell,
 			"reach_target": {
@@ -37,25 +39,32 @@ static func collect(ctx: GameContext, provider: Dictionary, _assigned: Dictionar
 			},
 			"entry_kind": "domestic_animal", "id": animal.id, "sort": float(animal.id) + SORT_OFFSET,
 			"assigned": not claimers.is_empty(), "hidden": false,
-			"blocked_reason": "" if not claimers.is_empty() else tool_blocked,
+			"blocked_reason": "" if not claimers.is_empty() or worker_categories(ctx, animal).is_empty() else tool_blocked,
 			"target": animal, "provider": provider, "claimers": claimers,
 		})
 	return jobs
 
 
 # Motivo per cui `worker` non può prendere il lavoro (HumanIndividual.ASSIGN_OK se può): lama (addosso o in un deposito
-# raggiungibile), animale ancora vivo, il compito di prova.
+# raggiungibile; non serve se c'è nell'Attrezzeria del suo edificio), animale ancora vivo, il compito di prova.
 static func rejection(ctx: GameContext, worker: HumanIndividual, job: Dictionary) -> String:
-	var tool_rejection := ToolFetchService.rejection(ctx, worker, CarcassJobProvider.TOOL_CATEGORIES, CarcassJobProvider.AGE_KIND)
+	var animal: DomesticAnimal = job["target"]
+	var tool_rejection := ToolFetchService.rejection(ctx, worker, worker_categories(ctx, animal), CarcassJobProvider.AGE_KIND)
 	if tool_rejection != "":
 		return tool_rejection
-	var animal: DomesticAnimal = job["target"]
 	if DomesticAnimalService.find_animal(ctx.game_data, animal.id) == null:
 		return "animale non più vivo"
 	var probe := TaskBuilderService.build_slaughter_task(worker, animal)
 	if probe == null:
 		return "animale non raggiungibile"
 	return worker.get_assign_rejection_reason(probe, ctx.age_band_of(worker))
+
+
+# Attrezzi che deve avere o andare a prendere chi macella `animal`: la lama, se l'Attrezzeria del suo edificio non ce l'ha
+# (2026-12-04).
+static func worker_categories(ctx: GameContext, animal: DomesticAnimal) -> Array[TaskTypes.ToolCategory]:
+	return DomesticAnimalSlaughterService.worker_categories(
+		DomesticAnimalSlaughterService.animal_toolkit(ctx.world, animal), CarcassJobProvider.TOOL_CATEGORIES)
 
 
 static func workers(_ctx: GameContext, job: Dictionary) -> Array[HumanIndividual]:

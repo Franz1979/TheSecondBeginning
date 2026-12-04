@@ -272,6 +272,9 @@ const BUILDING_ICONS := {
 	"trial_garden": "🌱",
 	# Campo con capanno (2026-11-15) — emoji di riserva, la barra usa FieldIcon.
 	"field": "🌾",
+	# Prato da foraggio e il suo appezzamento (2026-12-02) — emoji di riserva, la barra usa HayMeadowIcon.
+	"hay_meadow": "🌿",
+	"hay_meadow_plot": "🌿",
 }
 
 
@@ -356,6 +359,8 @@ const BUILDING_ICON_NODES := {
 	"trial_garden": preload("res://simulation/scripts/ui/TrialGardenIcon.gd"),
 	# Campo con capanno (2026-11-15): lo stesso disegno della mappa (FieldShape).
 	"field": preload("res://simulation/scripts/ui/FieldIcon.gd"),
+	# Prato da foraggio (2026-12-02): lo stesso disegno della mappa (FieldShape.draw_type).
+	"hay_meadow": preload("res://simulation/scripts/ui/HayMeadowIcon.gd"),
 	# Macerie (2026-10-10, richiesta utente — crollo): stesso disegno della mappa (PlaceholderBuildingShapes).
 	"rubble": preload("res://simulation/scripts/ui/RubbleIcon.gd"),
 	# Ceppo dell'insegnamento (2026-10-16, richiesta utente): stesso disegno della mappa (PlaceholderBuildingShapes).

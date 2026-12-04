@@ -17,7 +17,7 @@ extends RefCounted
 # Lo stesso per "drying_rack" (2026-10-31): mappa e anteprima con DryingRackShape, qui solo l'icona (DryingRackIcon).
 const TYPES: Array[String] = ["burial", "earthwork", "stacked_stones", "rubble", "teaching_stump", "waste_pit", "stone_ford",
 	"rabbit_hutch", "chicken_coop", "small_granary", "farmer_hut", "trial_garden", "clay_oven", "field_plot", "spinning_hut",
-	"domestication_pen", "stable"]
+	"domestication_pen", "stable", "hay_meadow_plot"]
 
 # Stalla (2026-11-19, richiesta utente), 4x3 vista dall'alto: x da -20 a 20, y da -15 a 15. Dietro (nord) la stalla
 # coperta, davanti (sud) il cortile. Il segno della specie tenuta sta su una tavoletta sulla falda sud (draw_species_sign).
@@ -619,6 +619,15 @@ static func draw(
 				canvas.draw_line(p.call(-4.0, furrow_y), p.call(4.0, furrow_y + 0.15), tint.call(GARDEN_FURROW), w.call(0.4), true)
 			for stake in [Vector2(-4.3, -4.3), Vector2(4.3, -4.3), Vector2(4.3, 4.3), Vector2(-4.3, 4.3)]:
 				canvas.draw_circle(p.call(stake.x, stake.y), w.call(0.55), tint.call(WOOD_DARK))
+		"hay_meadow_plot":
+			# Appezzamento di prato (2026-12-02): l'erba del Prato da foraggio (FieldShape) con quattro bastoni agli angoli.
+			canvas.draw_rect(Rect2(p.call(-5.0, -5.0), Vector2(10.0, 10.0) * scale), tint.call(FieldShape.MEADOW_GRASS))
+			for i in range(5):
+				var tuft: Vector2 = p.call(-3.6 + float(i) * 1.8, -2.0 + float(i % 3) * 2.0)
+				canvas.draw_line(tuft, tuft + Vector2(-0.4, -1.0) * scale, tint.call(FieldShape.MEADOW_GRASS_DARK), w.call(0.25), true)
+				canvas.draw_line(tuft, tuft + Vector2(0.4, -1.1) * scale, tint.call(FieldShape.MEADOW_GRASS_LIGHT), w.call(0.25), true)
+			for stake in [Vector2(-4.4, -4.4), Vector2(4.4, -4.4), Vector2(4.4, 4.4), Vector2(-4.4, 4.4)]:
+				canvas.draw_circle(p.call(stake.x, stake.y), w.call(0.4), tint.call(WOOD_DARK))
 		"trial_garden":
 			var bed := Rect2(p.call(GARDEN_BED_RECT.position.x, GARDEN_BED_RECT.position.y), GARDEN_BED_RECT.size * scale)
 			canvas.draw_rect(bed, tint.call(GARDEN_SOIL))

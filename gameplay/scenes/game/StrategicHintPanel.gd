@@ -64,7 +64,12 @@ func _ready() -> void:
 	_title_label.add_theme_font_size_override("font_size", 15)
 	_title_label.add_theme_color_override("font_color", Color.WHITE)
 	_title_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	# Larghezza fissa come le righe del testo (2026-12-03): senza, appena creato il titolo chiedeva un'altezza enorme
+	# (quasi una parola per riga) e il riquadro arrivava in fondo allo schermo.
+	_title_label.custom_minimum_size = Vector2(PANEL_WIDTH - 28.0, 0.0)
 	box.add_child(_title_label)
+	# Il riquadro si riporta all'altezza vera a ogni cambio di misura del contenuto, non solo una volta dopo l'apertura.
+	minimum_size_changed.connect(_fit_to_content, CONNECT_DEFERRED)
 
 	_body_box = VBoxContainer.new()
 	_body_box.add_theme_constant_override("separation", 4)

@@ -74,6 +74,43 @@ static func generate_positions(
 	return positions
 
 
+# Semina dai vicini (2026-12-02, richiesta utente): come generate_positions, ma gli anelli partono da `sources` (lotti già
+# presenti + punto d'ingresso vicino al bordo) invece che dai semi del rumore — le posizioni nuove sono le microcelle
+# libere più vicine (8-connesse), a parità di distanza in ordine di _priority_hash: un boschetto compatto che avanza
+# come un fronte. Stesso ricambio finale sulle celle libere rimaste se gli anelli si esauriscono.
+static func generate_positions_from_sources(noise_seed: int, count: int, occupied: Dictionary, sources: Array) -> Array:
+	var positions: Array = []
+	if count <= 0:
+		return positions
+	var visited: Dictionary = {}
+	var seeds: Array = []
+	for pos in sources:
+		if visited.has(pos):
+			continue
+		visited[pos] = true
+		seeds.append(pos)
+	var current_ring: Array = _sorted_by_priority(seeds, noise_seed)
+	while not current_ring.is_empty() and positions.size() < count:
+		var next_ring: Array = []
+		for pos in current_ring:
+			if not occupied.has(pos):
+				positions.append(pos)
+				if positions.size() >= count:
+					break
+			for offset in NEIGHBOR_OFFSETS:
+				var neighbor: Vector2i = pos + offset
+				if neighbor.x < 0 or neighbor.x >= World.WIDTH or neighbor.y < 0 or neighbor.y >= World.HEIGHT:
+					continue
+				if visited.has(neighbor):
+					continue
+				visited[neighbor] = true
+				next_ring.append(neighbor)
+		current_ring = _sorted_by_priority(next_ring, noise_seed)
+	for pos in positions:
+		occupied[pos] = true
+	return positions
+
+
 # Cuore del meccanismo: BFS multi-sorgente a anelli, ognuno ordinato per priorità hash prima di
 # essere processato (mai per shuffle sequenziale). Ring 0 = tutte le celle "seme" (noise sopra
 # soglia), scoperte ignorando `occupied` — la geometria dei ring è quindi sempre la stessa a

@@ -253,7 +253,8 @@ func open_market(
 		_merchant_wanted = (deal.get(MerchantVisitService.DEAL_WANTED, {}) as Dictionary).duplicate()
 		_village_offer = (deal.get(MerchantVisitService.DEAL_OFFERED, {}) as Dictionary).duplicate()
 		_fill_fixed_rows(_merchant_rows, _merchant_wanted, MerchantVisitService.PRICING_MERCHANT)
-		_fill_fixed_rows(_village_rows, _village_offer, MerchantVisitService.PRICING_VILLAGE)
+		_fill_fixed_rows(_village_rows, _village_offer, MerchantVisitService.PRICING_VILLAGE,
+			deal.get(MerchantVisitService.DEAL_DELIVERED, {}))
 		_refresh_totals()
 		popup_centered(DIALOG_SIZE)
 		return
@@ -283,18 +284,52 @@ func _fill_rows(rows: VBoxContainer, stock: Dictionary, chosen: Dictionary, empt
 		empty.modulate = WarehousePanel.ZERO_QUANTITY_COLOR
 		rows.add_child(empty)
 		return
+	var first_row: HBoxContainer = null
 	for resource_name in names:
-		rows.add_child(_build_row(resource_name, int(stock[resource_name]), chosen, tooltip_key, side))
+		var row := _build_row(resource_name, int(stock[resource_name]), chosen, tooltip_key, side) as HBoxContainer
+		rows.add_child(row)
+		if first_row == null:
+			first_row = row
+	# Intestazione sopra le colonne (2026-12-02): il campo della quantità scelta in fondo alla riga non ha titolo, solo
+	# il suo spazio.
+	_add_header_row(rows, first_row.get_child(first_row.get_child_count() - 1).get_combined_minimum_size().x)
 
 
-# Righe senza campo (accordo già preso): icona, nome, quantità concordata e prezzo per unità.
-func _fill_fixed_rows(rows: VBoxContainer, entries: Dictionary, side: String) -> void:
+# Intestazione "Quantità" / "Prezzo" sopra le colonne delle righe (2026-12-02, richiesta utente), larghe come le loro;
+# `field_width` > 0 = spazio vuoto per il campo in fondo alle righe della trattativa.
+func _add_header_row(rows: VBoxContainer, field_width: float = 0.0) -> void:
+	var header := HBoxContainer.new()
+	header.add_theme_constant_override("separation", 6)
+	var filler := Control.new()
+	filler.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	header.add_child(filler)
+	for cell in [["market_column_quantity", AVAILABLE_COLUMN_WIDTH], ["market_column_price", PRICE_COLUMN_WIDTH]]:
+		var label := Label.new()
+		label.text = tr(String(cell[0]))
+		label.add_theme_font_size_override("font_size", WarehousePanel.LIST_FONT_SIZE - 1)
+		label.custom_minimum_size.x = float(cell[1])
+		label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+		label.modulate = WarehousePanel.ZERO_QUANTITY_COLOR
+		header.add_child(label)
+	if field_width > 0.0:
+		var spacer := Control.new()
+		spacer.custom_minimum_size.x = field_width
+		header.add_child(spacer)
+	rows.add_child(header)
+	rows.move_child(header, 0)
+
+
+# Righe senza campo (accordo già preso): icona, nome, quantità concordata e prezzo per unità. `delivered` (dalla parte
+# del villaggio, VisitorParty.deal[DEAL_DELIVERED]): la quantità diventa "consegnati/concordati" (2026-12-02).
+func _fill_fixed_rows(rows: VBoxContainer, entries: Dictionary, side: String, delivered: Variant = null) -> void:
 	for child in rows.get_children():
 		child.queue_free()
 	var names: Array[String] = []
 	for resource_name in entries:
 		names.append(String(resource_name))
 	names.sort_custom(_compare_resources)
+	if not names.is_empty():
+		_add_header_row(rows)
 	for resource_name in names:
 		var row := HBoxContainer.new()
 		row.add_theme_constant_override("separation", 6)
@@ -308,7 +343,10 @@ func _fill_fixed_rows(rows: VBoxContainer, entries: Dictionary, side: String) ->
 		name_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 		row.add_child(name_label)
 		var quantity_label := Label.new()
-		quantity_label.text = str(int(entries[resource_name]))
+		if delivered is Dictionary:
+			quantity_label.text = "%d/%d" % [int((delivered as Dictionary).get(resource_name, 0)), int(entries[resource_name])]
+		else:
+			quantity_label.text = str(int(entries[resource_name]))
 		quantity_label.add_theme_font_size_override("font_size", WarehousePanel.LIST_FONT_SIZE)
 		quantity_label.custom_minimum_size.x = AVAILABLE_COLUMN_WIDTH
 		quantity_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT

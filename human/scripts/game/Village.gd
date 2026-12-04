@@ -18,6 +18,9 @@ var center_building_id: int = -1
 var influence_values: Dictionary = {}
 # Coesione 0–100 (2026-10-14): modificata solo da VillageCohesionService. Salvata; 50 anche per i salvataggi precedenti.
 var cohesion: float = VillageCohesionService.INITIAL_COHESION
+# Esperienza militare (2026-12-05): cresce solo con gli avvenimenti (MilitaryExperienceService), mai sotto 0, senza
+# tetto. Salvata; 0 per i salvataggi precedenti.
+var military_experience: float = 0.0
 
 
 # Nome mostrato: quello scelto dal giocatore, altrimenti il provvisorio "Village <id>" (2026-10-12, richiesta utente).
@@ -32,6 +35,10 @@ func get_influence_value(influence_type: InfluenceService.InfluenceType) -> floa
 # Unico punto di modifica dei valori (crescita annuale, riti, eventi): mai sotto 0, nessun tetto (2026-10-12).
 func add_influence_value(influence_type: InfluenceService.InfluenceType, amount: float) -> void:
 	influence_values[influence_type] = maxf(get_influence_value(influence_type) + amount, 0.0)
+
+
+func add_military_experience(amount: float) -> void:
+	military_experience = maxf(military_experience + amount, 0.0)
 
 
 # Abitanti di questo villaggio tra gli individui passati (tipicamente i vivi del player).

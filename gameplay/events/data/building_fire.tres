@@ -8,5 +8,5 @@ script = ExtResource("1_rules")
 id = "building_fire"
 display_name = "random_event_building_fire_name"
 annual_probability = 1.0
-category = "fires"
+category = "disasters"
 event_script = ExtResource("2_event")

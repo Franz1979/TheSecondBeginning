@@ -36,8 +36,9 @@ var _last_fps: int = -1
 # (RandomEventService.list_rules, nome tradotto, id come metadata) e pulsante per scatenare quello scelto.
 @onready var random_event_option_button: OptionButton = $MarginContainer/HBoxContainer/ContentGroup/RandomEventOptionButton
 @onready var random_event_apply_button: Button = $MarginContainer/HBoxContainer/ContentGroup/RandomEventApplyButton
-# Mandrietta di prede grosse (2026-11-10, al posto di 🐺 e 🐕+100): action_pressed &"spawn_herd".
-@onready var herd_button: Button = $MarginContainer/HBoxContainer/ContentGroup/HerdButton
+# Aura rossa sopra la banda nella vista 3D (2026-12-02, richiesta utente: accesa/spenta per vedere sotto se i pipottini sono
+# disegnati bene), action_pressed &"toggle_band_aura". Prima qui c'era 🦌+ (mandrietta di prede grosse), tolto lo stesso giorno.
+@onready var band_aura_button: Button = $MarginContainer/HBoxContainer/ContentGroup/BandAuraButton
 # Scheda «Caccia grossi animali» (2026-11-15, richiesta utente): primo bottone a sinistra, action_pressed &"hunt_trap_stats".
 @onready var hunt_stats_button: Button = $MarginContainer/HBoxContainer/ContentGroup/HuntStatsButton
 
@@ -80,8 +81,9 @@ func _ready() -> void:
 	random_event_apply_button.text = "▶"
 	random_event_apply_button.tooltip_text = TooltipText.wrap(tr("debug_random_event_apply") + ": " + tr("debug_random_event_apply_tooltip"))
 	random_event_apply_button.pressed.connect(_on_random_event_apply_pressed)
-	herd_button.tooltip_text = TooltipText.wrap("Fa apparire una mandrietta di prede grosse nella cella centrale")
-	herd_button.pressed.connect(func() -> void: action_pressed.emit(&"spawn_herd"))
+	band_aura_button.tooltip_text = TooltipText.wrap("Aura rossa sopra la banda nella vista 3D: accesa o spenta")
+	band_aura_button.button_pressed = GameStateReader.show_band_aura
+	band_aura_button.pressed.connect(func() -> void: action_pressed.emit(&"toggle_band_aura"))
 	hunt_stats_button.tooltip_text = TooltipText.wrap("Caccia grossi animali: tentativi e prede uccise per specie, trappole in gioco e catture per specie (totale e per anno)")
 	hunt_stats_button.pressed.connect(func() -> void: action_pressed.emit(&"hunt_trap_stats"))
 	_apply_state()

@@ -265,9 +265,17 @@ func tick_frame(real_delta: float, game_delta: float, is_playing: bool, focus: H
 	if game_data != null and not game_data.visitor_parties.is_empty():
 		var departed: Array[VisitorParty] = []
 		for party in game_data.visitor_parties:
-			if VisitorService.advance(party, game_delta):
+			var was_arriving := party.phase == VisitorTypes.Phase.ARRIVING
+			if VisitorService.advance(party, game_delta, live_cells, world):
 				departed.append(party)
+			elif was_arriving and party.party_type == VisitorTypes.PartyType.BAND and party.phase == VisitorTypes.Phase.STAYING:
+				BandVisitService.log_stop_reason(party, live_cells, game_data.get_absolute_day(), individuals, world)
 		for party in departed:
+			# Banda in fuga dopo la razzia (2026-12-03): uscita dalla mappa, si spegne la musica della tensione.
+			if party.party_type == VisitorTypes.PartyType.BAND:
+				BandRaidService.raid_left(party)
+				# Chi era scappato dai razziatori riprende il lavoro (2026-12-04).
+				DangerFleeService.end_danger(individuals, BandRaidService.danger_id(party))
 			game_data.visitor_parties.erase(party)
 	# Visite dei gruppi di animali selvatici (2026-10-28, lupi passo L1).
 	WildAnimalVisitService.advance_all(game_data, world, game_delta, folk, individuals, effects)
@@ -437,6 +445,8 @@ static func tick_second(ctx: GameContext, now: float, effects: GameEffects) -> v
 	BuildingFireService.tick(ctx, now, effects)
 	# Mercanti allo Spiazzo delle feste (2026-11-29): momento di partenza, poi ripartono.
 	MerchantVisitService.tick(ctx.game_data, ctx.world, now, effects)
+	# Banda ferma a distanza dal villaggio (2026-12-01): avviso, momento di partenza, poi riparte.
+	BandVisitService.tick(ctx.game_data, ctx.world, now, effects, ctx.individuals)
 	# Chi aspetta un attrezzo per produrre (2026-10-23): riprova a prenderlo in deposito.
 	for created in ToolFetchService.retry_waiting_fetches(ctx):
 		effects.wire_storage_task(created["task"], created["member"])

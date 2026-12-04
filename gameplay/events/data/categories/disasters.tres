@@ -4,5 +4,5 @@
 
 [resource]
 script = ExtResource("1_category")
-id = "fires"
+id = "disasters"
 cooldown_multiplier_by_years_elapsed = Array[float]([0.0, 0.5])

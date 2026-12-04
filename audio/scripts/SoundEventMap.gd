@@ -37,10 +37,14 @@ const EVENTS: Dictionary = {
 	# Spinta verso le fosse (2026-11-14, PitDriveAction): grido di chi spaventa la mandria.
 	&"pit_drive_shout": &"hunt_shout",
 	&"fire_alarm": &"fire_alarm",
+	# Chi scappa dai razziatori (2026-12-04, BandRaidService.scare_villagers): urlo di panico.
+	&"raid_panic": &"panic_scream",
 	# Arrivo di un gruppo di animali selvatici in visita (2026-10-28, lupi L1): evento "wild_animal_arrived:<specie>".
 	&"wild_animal_arrived:wolf": &"wolf_howl",
 	# Carovana dei mercanti arrivata allo Spiazzo delle feste (2026-11-29): merchants_1; merchants_2 ("merchants_talk") servirà alla trattativa.
 	&"merchants_arrived": &"merchants",
+	# Banda ferma vicino al villaggio (2026-12-01, BandVisitService): band_call, grido per attirare l'attenzione.
+	&"band_arrived": &"band_call",
 	# Trattativa coi mercanti (2026-11-29, MerchantNegotiateAction): merchants_2, posizionale.
 	&"merchants_talk": &"merchants_talk",
 	# Inizio della carica di un gruppo in visita (2026-10-30, lupi L4): evento "wild_animal_charged:<specie>".

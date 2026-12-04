@@ -81,16 +81,24 @@ static func generate_positions(
 	# cella — condizione più larga del semplice birth_year_store vuoto, perché un lotto può essere
 	# noto anche solo tramite un'eccezione attiva (individuo tagliato/morto, birth_year già
 	# rimosso — vedi _freeze_new_individual sul perché un individuo bloccato non porta età).
-	var is_first_sight: bool = claimed_lots.is_empty()
+	# Semina dai vicini (2026-12-02, ResourceGrowthService): con un punto d'ingresso le piante sono arrivate dalla cella
+	# confinante, giovani — niente "prima vista" (età a caso e morti di contorno), e i lotti nuovi crescono per vicinanza
+	# ai lotti già presenti e al punto d'ingresso, non col rumore.
+	var seed_origin: Variant = macro_state.neighbor_seed_origins.get(object_type)
+	var is_first_sight: bool = claimed_lots.is_empty() and seed_origin == null
 
 	for pos in claimed_lots.keys():
 		occupied[pos] = true
 
 	var new_lots_needed: int = max(0, dedicated_space - claimed_lots.size())
 	var noise_seed: int = hash(str(macro_state.micro_seed) + "_" + str(object_type))
-	var new_lots: Array = ResourcePositionService.generate_positions(
-		noise_seed, new_lots_needed, occupied, frequency, threshold
-	)
+	var new_lots: Array
+	if seed_origin != null:
+		var sources: Array = claimed_lots.keys()
+		sources.append(seed_origin)
+		new_lots = ResourcePositionService.generate_positions_from_sources(noise_seed, new_lots_needed, occupied, sources)
+	else:
+		new_lots = ResourcePositionService.generate_positions(noise_seed, new_lots_needed, occupied, frequency, threshold)
 	for pos in new_lots:
 		occupied[pos] = true
 		claimed_lots[pos] = true

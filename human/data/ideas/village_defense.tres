@@ -1,0 +1,17 @@
+[gd_resource type="Resource" script_class="Idea" format=3]
+
+[ext_resource type="Script" uid="uid://cqx38hirrk3s1" path="res://human/scripts/core/Idea.gd" id="1_village_defense"]
+
+; Difesa del villaggio (2026-12-03, richiesta utente — filone militare): non si pensa, si scopre subendo la prima razzia
+; di una banda. Insegnerà i comportamenti di difesa (allarme, riparo dei non combattenti, raduno dei difensori, armi dal
+; magazzino, cancelli chiusi), la scheda militare, la clava e la scelta "Mostrati in forze" con la banda. Per ora apre la
+; strada a Fortificazioni.
+[resource]
+script = ExtResource("1_village_defense")
+id = "village_defense"
+display_name = "idea_village_defense"
+summary = "idea_village_defense_summary"
+description = "idea_village_defense_description"
+era = "paleolithic"
+discovery_only = true
+tree_order = 60

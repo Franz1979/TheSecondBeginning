@@ -44,11 +44,15 @@ signal star_vigil_called(global_pos: Vector2)
 signal pit_drive_shouted(global_pos: Vector2)
 # Chi vede per primo un edificio in fiamme grida l'allarme (2026-11-28, BuildingFireService.alarm_sound_emitter).
 signal fire_alarm_shouted(global_pos: Vector2)
+# Urlo di panico di chi scappa dai razziatori (2026-12-04, BandRaidService.panic_emitter).
+signal raid_panic_screamed(global_pos: Vector2)
 # Arrivo di un gruppo di animali selvatici in visita (2026-10-28, lupi L1), alla meta della visita: suono della specie
 # (AudioEventListener, il lupo ulula). Una volta per visita (WildAnimalVisit.arrival_announced).
 signal wild_animal_arrived(global_pos: Vector2, species: String)
 # Carovana dei mercanti ferma allo Spiazzo delle feste (2026-11-29, MerchantVisitService.arrival_emitter): suono.
 signal merchants_arrived(global_pos: Vector2)
+# Banda ferma vicino al villaggio (2026-12-01, BandVisitService.arrival_emitter): grido della banda.
+signal band_arrived(global_pos: Vector2)
 # Trattativa coi mercanti (2026-11-29, MerchantVisitService.talk_emitter): voce.
 signal merchants_talked(global_pos: Vector2)
 # Inizio della carica di un gruppo in visita (2026-10-30, lupi L4): suono della specie (AudioEventListener).
@@ -176,6 +180,8 @@ var notification_popup: NotificationPopup
 var event_decision_dialog: EventDecisionDialog
 # Finestra del mercato (2026-11-29, mercante passo 2): clic su un mercante fermo allo Spiazzo, creata in _setup_clock.
 var market_dialog: MarketDialog
+# Finestra della banda (2026-12-02, filone militare: banda cliccabile), _try_open_band_dialog.
+var band_dialog: BandDialog
 # Popup "Scoperta" (2026-09-28, richiesta utente — sostituisce il NotificationPopup IDEA_COMPLETED), creato in
 # _setup_clock. Le sezioni che scattano nello stesso frame si raccolgono qui e finiscono in UN popup
 # (_flush_discoveries, deferred); le azioni di chiusura (insieme, quindi senza doppioni) partono dopo l'OK.
@@ -522,13 +528,8 @@ var human_population_info_panel: HumanPopulationInfoPanel
 const BUILDINGS_INFO_PANEL_SCENE := preload("res://gameplay/scenes/game/BuildingsInfoPanel.tscn")
 var buildings_info_panel: BuildingsInfoPanel
 
-# Elenco di TUTTE le Task assegnate in questa sessione nella scheda 🐞 (2026-09-12, richiesta utente
-# — "una tab di debug... elencami tutte le task con id, nome task, l'assegnatario, lo stato") —
-# legge direttamente TaskDebugRegistry (stateless/statico, non uno stato di simulazione), non un
-# Dictionary passato da GameScene come per gli altri pannelli: vedi TaskDebugPanel.gd per il
-# perché questo pannello è l'eccezione "non muta" della famiglia.
-const TASK_DEBUG_PANEL_SCENE := preload("res://gameplay/scenes/game/TaskDebugPanel.tscn")
-var task_debug_panel: TaskDebugPanel
+# Scheda 🛡️ (2026-12-04, prima della lente): stato militare e avvenimenti, coi dettagli dentro la scheda.
+var military_panel: MilitaryPanel
 # Scheda 🦌 degli animali domestici (2026-11-03): ricostruita solo a scheda aperta.
 var domestic_animals_panel: DomesticAnimalsPanel
 
@@ -747,6 +748,10 @@ func _ready() -> void:
 	# Scelta "Raccogli" / "Taglia" (2026-10-04, task Cut): altra istanza dedicata dello stesso OptionChoiceDialog.
 	extraction_choice_dialog = OPTION_CHOICE_DIALOG_SCENE.instantiate()
 	add_child(extraction_choice_dialog)
+	# Scelta del campo per un appezzamento che ne tocca più d'uno (2026-12-02): altra istanza dedicata.
+	plot_field_choice_dialog = OPTION_CHOICE_DIALOG_SCENE.instantiate()
+	add_child(plot_field_choice_dialog)
+	plot_field_choice_dialog.resource_chosen.connect(_on_plot_field_chosen)
 	# "Pietre da estrarre" del comando Estrai nelle zone (2026-10-05, Quarry in zona passo 2).
 	quarry_count_dialog = CountChoiceDialog.new()
 	add_child(quarry_count_dialog)
@@ -874,13 +879,8 @@ func _ready() -> void:
 	game_info_tabs.pending_tab.add_child(pending_panel)
 	pending_panel.entry_activated.connect(_on_pending_entry_activated)
 	buildings_info_panel.building_center_requested.connect(_on_buildings_panel_center_requested)
-	# task_debug_panel vive in DebugTab (2026-09-12, richiesta utente) — instanziato SEMPRE (stesso
-	# principio già seguito per SpeedDebugButton: il nodo esiste comunque, solo la TAB che lo ospita
-	# resta nascosta via set_tab_hidden quando DebugLogging.ENABLED è false, vedi GameInfoTabs._ready).
-	# refresh() richiamato in due punti (vedi TaskDebugPanel.gd): quando questa tab diventa quella
-	# attiva (tab_changed sotto) e al tick giornaliero (_on_day_advanced).
-	task_debug_panel = TASK_DEBUG_PANEL_SCENE.instantiate()
-	game_info_tabs.debug_tab.add_child(task_debug_panel)
+	military_panel = MilitaryPanel.new()
+	game_info_tabs.military_tab.add_child(military_panel)
 	domestic_animals_panel = DomesticAnimalsPanel.new()
 	game_info_tabs.animals_tab.add_child(domestic_animals_panel)
 	game_info_tabs.tab_changed.connect(_on_game_info_tab_changed)
@@ -923,6 +923,9 @@ func _ready() -> void:
 	PitDriveService.shout_sound_emitter = _emit_pit_drive_shouted
 	BuildingFireService.alarm_sound_emitter = _emit_fire_alarm_shouted
 	MerchantVisitService.arrival_emitter = _emit_merchants_arrived
+	BandVisitService.arrival_emitter = _emit_band_arrived
+	BandVisitService.raid_emitter = _on_band_raid_suffered
+	BandRaidService.panic_emitter = _emit_raid_panic_scream
 	MerchantVisitService.talk_emitter = _emit_merchants_talked
 	MerchantVisitService.thoughts_emitter = _on_merchant_thoughts_bought
 	DomesticAnimalSlaughterService.kill_sound_emitter = _emit_domestic_animal_slaughtered
@@ -1564,6 +1567,9 @@ func _unhandled_input(event: InputEvent) -> void:
 	# non è stata estesa a tutti i membri del gruppo in questo step).
 	# Mercanti allo Spiazzo (2026-11-29): il clic su uno dei due apre il mercato, prima di ogni altra selezione.
 	if _try_open_merchant_market(event):
+		return
+	# Banda (2026-12-02): il clic su uno dei suoi membri apre la sua finestra, prima di ogni altra selezione.
+	if _try_open_band_dialog(event):
 		return
 	# [SELECT TIMING] (2026-10-04): misura solo i clic sinistri premuti, vedi _select_timing_begin.
 	_select_timing_begin(event)
@@ -3215,6 +3221,37 @@ func _center_camera_on_selection(animated: bool = true) -> void:
 # essere duplicato. _center_camera_tween viene killata prima di ripartire, in entrambi i rami:
 # premere "centra" due volte di fila (o mentre un tween precedente sta ancora animando) non deve
 # far litigare due tween sulla stessa proprietà.
+# Clic su un avviso col bersaglio (2026-12-04, richiesta utente — NotificationTypes.target_*): la telecamera va lì. Gruppo
+# di visitatori: il centro dei membri adesso; abitante: dov'è adesso; punto: fisso. Se non c'è più, nulla.
+func _center_on_notification_target(target: Dictionary) -> void:
+	var macro_coords := Vector2i(-1, -1)
+	var micro := Vector2.ZERO
+	if target.has("party_id"):
+		for party in game_data.visitor_parties:
+			if party.id != int(target["party_id"]):
+				continue
+			macro_coords = party.macro_coords
+			micro = party.position
+			if not party.members.is_empty():
+				var sum := Vector2.ZERO
+				for member in party.members:
+					sum += member["pos"]
+				micro = sum / party.members.size()
+			break
+	elif target.has("individual_id"):
+		for individual in human_individuals:
+			if individual.id == int(target["individual_id"]):
+				macro_coords = individual.home_macro_coords
+				micro = individual.position
+				break
+	elif target.has("macro"):
+		macro_coords = target["macro"]
+		micro = target.get("micro", Vector2.ZERO)
+	if macro_coords == Vector2i(-1, -1):
+		return
+	_animate_camera_to(micro * MicroCellRenderer.CELL_SIZE + Vector2(macro_coords - center_macro_coords) * MACRO_CELL_PIXELS, true)
+
+
 func _animate_camera_to(target_position: Vector2, animated: bool) -> void:
 	if _center_camera_tween != null:
 		_center_camera_tween.kill()
@@ -4126,7 +4163,7 @@ func _assign_slaughter_job(worker: HumanIndividual, job: Dictionary) -> void:
 	var animal: DomesticAnimal = job["target"]
 	if DomesticAnimalService.find_animal(game_data, animal.id) == null:
 		return
-	var fetch_plan := ToolFetchService.plan_fetch(macro_world, worker, CarcassJobProvider.TOOL_CATEGORIES)
+	var fetch_plan := ToolFetchService.plan_fetch(macro_world, worker, SlaughterJobProvider.worker_categories(_game_context(), animal))
 	var task := TaskBuilderService.build_slaughter_task(worker, animal,
 		ButcherDestinationService.resolve_default(game_data.last_slaughter_destination, macro_world, human_folk))
 	if task == null:
@@ -5472,6 +5509,10 @@ const EXTRACTION_CHOICE_FISH := "fish"
 const EXTRACTION_CHOICE_MOW := "mow"
 # Popup condiviso da taglio ed estrazione (solo scelta, niente quantità né ripetizione).
 var extraction_choice_dialog: OptionChoiceDialog
+# Appezzamento conteso (2026-12-02, richiesta utente): dialogo della scelta del campo e piazzamento in attesa
+# ({"world_position", "type_name"}), ripreso alla conferma da _on_plot_field_chosen.
+var plot_field_choice_dialog: OptionChoiceDialog
+var _plot_field_pending: Dictionary = {}
 # Popup aperto: {"individual", "candidates" (della raccolta, risolti al click)} più "plant" (risultato di
 # find_live_at_mouse) per il taglio o "rock" (risultato di StoneSelectorController.try_select) per l'estrazione.
 var _extraction_pending: Dictionary = {}
@@ -7800,6 +7841,29 @@ func _try_open_merchant_market(event: InputEvent) -> bool:
 	return false
 
 
+# Clic sinistro su un membro visibile della banda (2026-12-02, richiesta utente — filone militare: banda cliccabile;
+# VisitorService.find_band_party_at sulle celle vive, scartati i membri nel nero della nebbia): apre BandDialog. true =
+# clic usato.
+func _try_open_band_dialog(event: InputEvent) -> bool:
+	if not (event is InputEventMouseButton) or not event.pressed or event.button_index != MOUSE_BUTTON_LEFT:
+		return false
+	if game_data == null or band_dialog == null or game_data.visitor_parties.is_empty():
+		return false
+	for coords in live_cells:
+		var cell: LiveMacroCell = live_cells[coords]
+		if cell == null or cell.renderer == null:
+			continue
+		var point: Vector2 = cell.renderer.get_local_mouse_position() / float(MicroCellRenderer.CELL_SIZE)
+		var fog := cell.fog_of_war_renderer
+		var is_hidden := func(micro: Vector2i) -> bool: return fog != null and fog.get_fog_alpha(micro) >= 0.99
+		var party := VisitorService.find_band_party_at(game_data, coords, point, is_hidden)
+		if party == null:
+			continue
+		band_dialog.open_band(party.id, BandVisitService.describe(party, game_data, macro_world, human_individuals))
+		return true
+	return false
+
+
 # --- Mucchi a terra (2026-09-26, richiesta utente — ground drop, vedi GroundPile/GroundPileService) ---
 
 # Hit-test del click sinistro sui mucchi delle celle vive: il più vicino entro GROUND_PILE_SELECT_RADIUS_PX, in
@@ -9939,6 +10003,33 @@ func _emit_merchants_arrived(party: VisitorParty) -> void:
 	merchants_arrived.emit(live_cells[party.macro_coords].container.to_global(party.position * MicroCellRenderer.CELL_SIZE))
 
 
+func _emit_band_arrived(party: VisitorParty) -> void:
+	if party == null or not live_cells.has(party.macro_coords):
+		return
+	band_arrived.emit(live_cells[party.macro_coords].container.to_global(party.position * MicroCellRenderer.CELL_SIZE))
+
+
+# Attacco di una banda (2026-12-03, BandVisitService.raid_emitter, quando l'ultimo razziatore esce dalla mappa): il
+# resoconto si apre da solo (2026-12-04, richiesta utente: prima solo cliccando un razziatore in fuga) e, chiuso quello,
+# la prima volta la scoperta che regala Difesa del villaggio. Aspetta un EventDecisionDialog aperto: due Window esclusive
+# insieme non sono ammesse (come _flush_discoveries).
+func _on_band_raid_suffered(party: VisitorParty) -> void:
+	if band_dialog != null and party != null:
+		while event_decision_dialog != null and event_decision_dialog.visible:
+			await event_decision_dialog.visibility_changed
+		band_dialog.open_band(party.id, {"view": "leaving", "report": BandVisitService.report(party)})
+		while band_dialog.visible:
+			await band_dialog.visibility_changed
+	_trigger_discoveries(DiscoveryTypes.TriggerType.BAND_RAID_SUFFERED, {})
+
+
+func _emit_raid_panic_scream(member: HumanIndividual) -> void:
+	if member == null or not live_cells.has(member.home_macro_coords):
+		return
+	var cell_container: Node2D = live_cells[member.home_macro_coords].container
+	raid_panic_screamed.emit(cell_container.to_global(member.position * MicroCellRenderer.CELL_SIZE))
+
+
 func _emit_fire_alarm_shouted(member: HumanIndividual) -> void:
 	if member == null or not live_cells.has(member.home_macro_coords):
 		return
@@ -10515,7 +10606,7 @@ func _assign_butcher_job(worker: HumanIndividual, job: Dictionary) -> void:
 	var cell: LiveMacroCell = live_cells.get(pile.macro_coords)
 	if cell == null or cell.macro_state == null or GroundPileService.find_carcass(game_data, pile.macro_coords, pile.microcell, carcass_id).is_empty():
 		return
-	var fetch_plan := ToolFetchService.plan_fetch(macro_world, worker, CarcassJobProvider.TOOL_CATEGORIES)
+	var fetch_plan := ToolFetchService.plan_fetch(macro_world, worker, CarcassJobProvider.worker_categories(_game_context(), pile, carcass_id))
 	var task := TaskBuilderService.build_butcher_task(worker, pile, carcass_id, cell.macro_state,
 		ButcherDestinationService.resolve_default(game_data.last_butcher_destination, macro_world, human_folk))
 	if task == null:
@@ -11754,7 +11845,7 @@ func _update_individual_panel_content(target: HumanIndividual) -> void:
 		target.skill_leadership, target.skill_builder, target.skill_management,
 		target.skill_transporter, target.skill_gathering, target.skill_cognition,
 		target.skill_hunting, target.skill_crafting, target.skill_ritual, target.skill_social, target.skill_medicine,
-		target.skill_fishing, target.skill_farming, target.skill_husbandry,
+		target.skill_fishing, target.skill_farming, target.skill_husbandry, target.skill_military,
 		queued_task_descriptions
 	)
 	# Titolo header consolidato (2026-09-13, richiesta utente — "perché la riga del center è
@@ -11941,18 +12032,18 @@ func _refresh_buildings_panel() -> void:
 			if building.rules != null and building.rules.category == BuildingTypes.Category.MOVEMENT:
 				continue
 			buildings.append(building)
-	buildings_info_panel.show_buildings(buildings)
+	# Abitanti per casa (2026-12-03, richiesta utente): id edificio -> quanti vi abitano.
+	var residents_by_building: Dictionary = {}
+	for individual in human_individuals:
+		if individual.house_id >= 0:
+			residents_by_building[individual.house_id] = int(residents_by_building.get(individual.house_id, 0)) + 1
+	buildings_info_panel.show_buildings(buildings, residents_by_building)
 
 
-# Reazione a GameInfoTabs.tab_changed (segnale NATIVO di TabContainer, nessuna estensione
-# necessaria in GameInfoTabs.gd) — rinfresca task_debug_panel SOLO quando l'utente entra proprio
-# sulla tab 🐞 (2026-09-12, richiesta utente): evitare di ricostruire quella lista ad ogni cambio
-# tab qualunque (Population/Edifici/Selezione), lavoro sprecato per una scheda che l'utente
-# potrebbe non aprire mai in quella sessione.
+# Reazione a GameInfoTabs.tab_changed (segnale NATIVO di TabContainer): le schede che non si aggiornano a scheda nascosta
+# si ricostruiscono quando ci si entra.
 func _on_game_info_tab_changed(tab: int) -> void:
-	if tab == GameInfoTabs.TAB_DEBUG:
-		task_debug_panel.refresh()
-	elif tab == GameInfoTabs.TAB_ANIMALS:
+	if tab == GameInfoTabs.TAB_ANIMALS:
 		domestic_animals_panel.refresh(game_data, macro_world)
 	# Lista della popolazione (2026-10-09): non si aggiorna a scheda nascosta, quindi tornandoci si ricostruisce.
 	elif tab == GameInfoTabs.TAB_POPULATION:
@@ -12160,6 +12251,7 @@ func _on_idea_completed(idea_id: String, granting_hint: DiscoveryHintRules = nul
 	var hints := _take_discovery_hints(DiscoveryTypes.TriggerType.IDEA_COMPLETED, {"idea_id": idea_id})
 	_release_waiting_grants()
 	_pending_discovery_close_actions[DiscoveryTypes.CloseAction.OPEN_TECH_TREE] = true
+	_tech_tree_focus_idea_id = idea_id
 	var completed_idea := IdeaCalculator.get_idea(idea_id)
 	var display_name: String = tr(completed_idea.display_name) if completed_idea != null else idea_id
 	var lines: Array[String] = []
@@ -12203,13 +12295,15 @@ func _on_idea_completed(idea_id: String, granting_hint: DiscoveryHintRules = nul
 # perché lo stato può essere cambiato mentre il popup era visibile.
 func _open_tech_tree_after_notification_popup() -> void:
 	if tech_tree_panel.visible or not _is_tech_tree_available():
+		_take_tech_tree_focus()
 		return
 	while notification_popup.visible:
 		await notification_popup.visibility_changed
+	var focus_idea_id := _take_tech_tree_focus()
 	if tech_tree_panel.visible:
 		tech_tree_panel.refresh_content()
 		return
-	tech_tree_panel.open_dialog(human_folk, game_data)
+	tech_tree_panel.open_dialog(human_folk, game_data, focus_idea_id)
 
 
 # --- Scoperte (2026-09-28, richiesta utente) ---
@@ -12344,11 +12438,24 @@ func _open_tech_tree_under_discovery_popup() -> void:
 		return
 	_pending_discovery_close_actions.erase(DiscoveryTypes.CloseAction.OPEN_TECH_TREE)
 	if not _is_tech_tree_available():
+		_take_tech_tree_focus()
 		return
+	var focus_idea_id := _take_tech_tree_focus()
 	if tech_tree_panel.visible:
 		tech_tree_panel.refresh_content()
 	else:
-		tech_tree_panel.open_dialog(human_folk, game_data)
+		tech_tree_panel.open_dialog(human_folk, game_data, focus_idea_id)
+
+
+# Idea appena scoperta da mettere al centro dell'albero quando si apre dopo la scoperta (2026-12-04, richiesta utente;
+# l'ultima se ne arrivano più insieme). Letta una volta sola: le aperture successive tornano all'idea in ricerca.
+var _tech_tree_focus_idea_id: String = ""
+
+
+func _take_tech_tree_focus() -> String:
+	var idea_id := _tech_tree_focus_idea_id
+	_tech_tree_focus_idea_id = ""
+	return idea_id
 
 
 # Dopo l'OK del DiscoveryPopup (segnale acknowledged) o subito se non c'era nulla da mostrare.
@@ -15402,19 +15509,11 @@ func _on_debug_action_pressed(action_id: StringName) -> void:
 		# Malato (2026-10-24, richiesta utente): fa ammalare o guarire l'individuo selezionato.
 		&"toggle_sick":
 			_debug_toggle_sick()
-		# Lupi passo L1 (2026-10-28): visita del branco a comando.
-		&"spawn_herd":
-			# Mandrietta di prede grosse nella cella centrale, vicino al centro del villaggio se è lì (debug).
-			if game_data != null:
-				var herd_coords := center_macro_coords
-				var herd_species := WildFaunaService.debug_spawn_small_herd(macro_world, game_data, herd_coords)
-				if herd_species != "" and live_cells.has(herd_coords):
-					var herd_cell: LiveMacroCell = live_cells[herd_coords]
-					_refresh_animal_individuals(herd_cell)
-					var village_center := VisitorService.find_village_center(macro_world)
-					if village_center != null and herd_cell.animal_renderers.has(herd_species) \
-							and Vector2i(village_center.macro_x, village_center.macro_y) == herd_coords:
-						herd_cell.animal_renderers[herd_species].debug_move_herd_near(VisitorService.get_building_point(village_center))
+		# Aura rossa sopra la banda nella vista 3D (2026-12-02, debug): accesa/spenta. Al suo posto c'era "spawn_herd" (🦌+,
+		# mandrietta di prede grosse), tolto lo stesso giorno su richiesta dell'utente.
+		&"toggle_band_aura":
+			GameStateReader.show_band_aura = not GameStateReader.show_band_aura
+			debug_bar.band_aura_button.set_pressed_no_signal(GameStateReader.show_band_aura)
 
 
 # Pulsante 🤒 della barra di debug (2026-10-24, richiesta utente): l'individuo selezionato, se sano, scende a
@@ -15585,6 +15684,9 @@ func _building_type_name_for_action(action_id: StringName) -> String:
 		# Appezzamento (2026-11-15) — azione cablata in BuildBar._ready.
 		&"build_field_plot":
 			return "field_plot"
+		# Prato da foraggio (2026-12-02) — azione cablata in BuildBar._ready.
+		&"build_hay_meadow":
+			return "hay_meadow"
 		# Filatoio (2026-11-15, segnaposto) — azione cablata in BuildBar._ready.
 		&"build_spinning_hut":
 			return "spinning_hut"
@@ -16205,6 +16307,7 @@ func _refresh_tech_tree_button() -> void:
 	)
 	_refresh_task_assignment_button()
 	_refresh_domestication_button()
+	_refresh_military_tab()
 
 
 # Bottone 🐾 delle Addomesticazioni (2026-10-26, richiesta utente): NASCOSTO, non spento come Scorte/Assegnazione (il
@@ -16528,6 +16631,15 @@ func _assign_drawer_transport_job(worker: HumanIndividual, job: Dictionary) -> v
 func _sync_warehouse_highlight() -> void:
 	var showing := warehouse_drawer != null and warehouse_drawer.is_showing(WarehousePanel.DRAWER_CONTENT_ID)
 	game_info_panel.primary_actions_bar.set_slot_highlighted(GameInfoPanel.WAREHOUSE_SLOT_INDEX, showing)
+
+
+
+# Scheda 🛡️ (2026-12-04, richiesta utente): nascosta finché non c'è l'idea «Difesa del villaggio» (solo da scoperta,
+# alla prima razzia subita). Ricalcolata col bottone delle idee; la partita corrente passata al pannello ogni volta.
+func _refresh_military_tab() -> void:
+	if military_panel != null:
+		military_panel.setup(game_data)
+	game_info_tabs.set_military_visible(MilitaryPanel.is_available(human_folk))
 
 
 # Cassetto laterale (2026-10-07): figlio del CanvasLayer (fuori dalla sidebar, non la allarga), stile della sidebar,
@@ -17101,12 +17213,14 @@ func _building_type_availability(rules: BuildingRules, building_type_name: Strin
 					break
 		if already_exists:
 			return {"is_buildable": false, "disabled_tooltip": tr("build_bar_unique_building_disabled_tooltip")}
-	if rules.required_idea_id != "" and (human_folk == null or not human_folk.completed_ideas.has(rules.required_idea_id)):
-		var required_idea := IdeaCalculator.get_idea(rules.required_idea_id)
+	for idea_id in [rules.required_idea_id, rules.also_required_idea_id]:
+		if idea_id == "" or (human_folk != null and human_folk.completed_ideas.has(idea_id)):
+			continue
+		var required_idea := IdeaCalculator.get_idea(idea_id)
 		# tr() su display_name (2026-09-07, bugfix — vedi Idea.gd/TechTreePanel per gli altri due
 		# punti che devono fare lo stesso): non è più testo diretto, è una chiave tr() come
 		# BuildingRules.building_name.
-		var required_idea_display_name: String = tr(required_idea.display_name) if required_idea != null else rules.required_idea_id
+		var required_idea_display_name: String = tr(required_idea.display_name) if required_idea != null else String(idea_id)
 		return {
 			"is_buildable": false,
 			"disabled_tooltip": tr("build_bar_requires_idea_tooltip").format({"idea": required_idea_display_name}),
@@ -17375,7 +17489,9 @@ func _place_building_at(world_position: Vector2) -> void:
 # site_setup_complete è false) o nulla (dopo, solo i bastoncini) — feedback visivo "in corso" quindi
 # più ricco di quanto questa nota originale descrivesse, non solo i 4 placeholder di
 # _spawn_build_site_placeholders.
-func _start_building_task_at(world_position: Vector2) -> void:
+# `chosen_field_id` (2026-12-02): campo scelto per un appezzamento che ne tocca più d'uno (_on_plot_field_chosen); -2 =
+# non ancora scelto (se serve una scelta si apre il dialogo e il piazzamento riparte alla conferma).
+func _start_building_task_at(world_position: Vector2, chosen_field_id: int = -2) -> void:
 	# LOG DEBUG TEMPORANEO (2026-09-10, richiesta utente — indagine bug "il pipottino cammina
 	# sempre verso lo stesso punto in basso a destra") — DA RIMUOVERE una volta chiuso il bug.
 	if DebugLogging.ENABLED and DebugLogging.SHOW_TRANSPORT_BUILD_LOGS:
@@ -17405,15 +17521,38 @@ func _start_building_task_at(world_position: Vector2) -> void:
 	var state := macro_world.get_cell_state_at(target_cell.macro_x, target_cell.macro_y)
 	if state == null:
 		return
+	# Appezzamento (2026-12-02, richiesta utente): se tocca più campi si sceglie a quale attaccarlo. Un solo pulsante per
+	# tutti: il tipo vero è l'appezzamento del campo scelto (BuildingRules.field_plot_type: terra dissodata per il campo,
+	# prato per il Prato da foraggio), con i suoi costi e attrezzi.
+	var plot_field_id := -1
+	var site_type_name := _selected_building_type_name
+	if rules.extends_field:
+		var fields := BuildingVerificationService.fields_extendable_at(
+			macro_world, Vector2i(target_cell.macro_x, target_cell.macro_y), micro_pos
+		)
+		if fields.size() > 1:
+			if chosen_field_id == -2:
+				_open_plot_field_choice(world_position, micro_pos, fields)
+				return
+			plot_field_id = chosen_field_id
+		elif fields.size() == 1:
+			plot_field_id = fields[0].id
+		for field in fields:
+			if field.id == plot_field_id and field.rules.field_plot_type != "":
+				var plot_rules := BuildingCalculator.get_building_rules(field.rules.field_plot_type)
+				if plot_rules != null:
+					rules = plot_rules
+					site_type_name = field.rules.field_plot_type
 
 	# Nuovo cantiere nel mondo (2026-10-24, 5B.4 — BuildingCommandService.create_site): id, villaggio, attesa del taglio
 	# se sulle piante vive.
 	var building := BuildingCommandService.create_site(
-		_game_context(), rules, _selected_building_type_name, Vector2i(target_cell.macro_x, target_cell.macro_y), micro_pos,
+		_game_context(), rules, site_type_name, Vector2i(target_cell.macro_x, target_cell.macro_y), micro_pos,
 		_building_ghost.rotation_dir
 	)
 	# Guado sul gradino diagonale (2026-11-28): microcella compagna scelta dal cursore (resolve_placement).
 	building.ford_partner = placement.get("ford_partner", Building.NO_FORD_PARTNER)
+	building.plot_field_id = plot_field_id
 	# Rinfresca la scheda 🏠 (2026-09-12, richiesta utente) — nuovo cantiere in lista, "in
 	# costruzione" (is_complete è già false qui sopra).
 	_refresh_buildings_panel()
@@ -17437,6 +17576,49 @@ func _start_building_task_at(world_position: Vector2) -> void:
 	_refresh_building_slots_buildable()
 	if rules.is_unique:
 		_clear_building_ghost()
+
+
+# Scelta del campo per l'appezzamento (2026-12-02): una riga per campo possibile, col nome, la coltura e il lato da cui
+# l'appezzamento lo tocca.
+func _open_plot_field_choice(world_position: Vector2, microcell: Vector2i, fields: Array[Building]) -> void:
+	_plot_field_pending = {"world_position": world_position, "type_name": _selected_building_type_name}
+	var rows := {}
+	var overrides := {}
+	for field in fields:
+		var key := str(field.id)
+		var text := field.get_display_name()
+		var crop_rules := DomesticPlantCalculator.get_rules(field.crop_species) if field.crop_species != "" else null
+		if crop_rules != null:
+			text += " — " + tr(crop_rules.display_name)
+		var side := _plot_field_side_key(field, microcell)
+		if side != "":
+			text += " (%s)" % tr(side)
+		rows[key] = 1
+		overrides[key] = {"text": text, "icon": IconRegistry.get_building_icon(field.building_type_name)}
+	plot_field_choice_dialog.open_choice_only_dialog(tr("plot_field_choice_title"), tr("plot_field_choice_message"), rows, overrides)
+
+
+# Lato dell'appezzamento da cui tocca il campo: chiave tr() ("" se non lo tocca).
+func _plot_field_side_key(field: Building, microcell: Vector2i) -> String:
+	for cell in FieldShape.field_cells(field):
+		match cell - microcell:
+			Vector2i(0, -1):
+				return "plot_field_side_north"
+			Vector2i(0, 1):
+				return "plot_field_side_south"
+			Vector2i(1, 0):
+				return "plot_field_side_east"
+			Vector2i(-1, 0):
+				return "plot_field_side_west"
+	return ""
+
+
+func _on_plot_field_chosen(field_key: String, _quantity: int, _repeat: bool) -> void:
+	var pending := _plot_field_pending
+	_plot_field_pending = {}
+	if pending.is_empty() or String(pending["type_name"]) != _selected_building_type_name:
+		return
+	_start_building_task_at(pending["world_position"], int(field_key))
 
 
 # Placeholder visivo "rametti" (2026-09-10, richiesta utente, punto 4 — "nessun asset vero, solo
@@ -18329,7 +18511,7 @@ func _buildings_for_cell(cell: LiveMacroCell) -> Array:
 				"rotation": building.rotation,
 				"id": building.id,
 				# Campo (2026-11-15, appezzamenti): la sua forma in celle di base, che il recinto segue (FieldShape.draw).
-				"field_cells": FieldShape.base_cells_of(building) if building.building_type_name == FieldShape.TYPE else ([] as Array[Vector2i]),
+				"field_cells": FieldShape.base_cells_of(building) if FieldShape.is_field(building) else ([] as Array[Vector2i]),
 				# Stalla (2026-11-19): specie tenuta, per il segno sul tetto (PlaceholderBuildingShapes.draw_species_sign).
 				"kept_species": KeptAnimalService.current_species(game_data, building) \
 					if building.rules != null and building.rules.breeding_with_choice else "",
@@ -18414,6 +18596,11 @@ func _buildings_for_cell(cell: LiveMacroCell) -> Array:
 					Vector4i(building.macro_x, building.macro_y, building.micro_x, building.micro_y), linear_tiles_by_group[link_group]
 				)
 				entry["linear_neighbors"] = linear_shape.x
+				# Cancello (2026-12-03): senza cinta accanto, di traverso alla strada o come girato col tasto R.
+				if building.rules.is_gate:
+					entry["linear_neighbors"] = GateShape.effective_mask(linear_shape.x, _gate_road_mask(
+						Vector4i(building.macro_x, building.macro_y, building.micro_x, building.micro_y), game_data.buildings_revision
+					), building.rotation)
 				entry["linear_clip"] = linear_shape.y
 				# Fondo lungo il tracciato (2026-10-04): niente quadrato pieno; la metà di microcella si riempie solo verso un
 				# vicino con il proprio fondo (edificio o terra battuta) che non è già un pezzo dello stesso gruppo.
@@ -18557,6 +18744,22 @@ var _ghost_linear_tiles_revision: int = -1
 var _ghost_linear_tiles_type: String = ""
 
 
+# Pezzi di sentiero accanto a `tile` (bit N E S O) per il verso del cancello; i pezzi si rileggono solo quando cambia
+# GameData.buildings_revision.
+var _gate_path_tiles: Dictionary = {}
+var _gate_path_tiles_revision: int = -1
+
+
+func _gate_road_mask(tile: Vector4i, revision: int) -> int:
+	if _gate_path_tiles_revision != revision:
+		_gate_path_tiles = _collect_linear_tiles(GATE_ROAD_GROUP)
+		_gate_path_tiles_revision = revision
+	return _linear_neighbor_mask_at(tile, _gate_path_tiles)
+
+
+const GATE_ROAD_GROUP := "pebble_path"
+
+
 func _sync_linear_ghost(mouse_position: Vector2) -> void:
 	if _building_ghost == null or macro_world == null:
 		return
@@ -18573,7 +18776,13 @@ func _sync_linear_ghost(mouse_position: Vector2) -> void:
 		return
 	var cell: LiveMacroCell = placement["cell"]
 	var micro_pos: Vector2i = placement["micro_pos"]
-	var shape := _linear_shape_at(Vector4i(cell.macro_x, cell.macro_y, micro_pos.x, micro_pos.y), _ghost_linear_tiles)
+	var tile := Vector4i(cell.macro_x, cell.macro_y, micro_pos.x, micro_pos.y)
+	var shape := _linear_shape_at(tile, _ghost_linear_tiles)
+	# Cancello (2026-12-03): senza cinta accanto, di traverso alla strada o girato con la R (GateShape.effective_mask).
+	if rules.is_gate:
+		var road_mask := _gate_road_mask(tile, _ghost_linear_tiles_revision)
+		_building_ghost.gate_axis_from_rotation = GateShape.axis_from_rotation(shape.x, road_mask)
+		shape.x = GateShape.effective_mask(shape.x, road_mask, _building_ghost.rotation_dir)
 	var microcell_center: Vector2 = cell.container.to_global((Vector2(micro_pos) + Vector2(0.5, 0.5)) * MicroCellRenderer.CELL_SIZE)
 	_building_ghost.set_linear_preview(shape.x, shape.y, _building_ghost.to_local(microcell_center))
 
@@ -18851,7 +19060,7 @@ func _apply_effects(effects: GameEffects) -> void:
 			if entry["type"] == NotificationTypes.NotificationPopupType.THIRST_ZERO \
 					and human_individuals.size() > BODY_RESERVE_POPUP_MAX_POPULATION:
 				continue
-			notification_popup.enqueue(entry["type"], entry["text"], entry["requires_ack"])
+			notification_popup.enqueue(entry["type"], entry["text"], entry["requires_ack"], entry.get("target", {}))
 	# A tappe (2026-10-28, scatto dell'inventario: il ricalcolo intero in un fotogramma costava ~30 ms): un giro già
 	# avviato prima del cambiamento si rifà da capo.
 	if effects.pending_refresh:
@@ -19038,6 +19247,7 @@ func _setup_clock() -> void:
 	notification_popup = NotificationPopup.new()
 	$CanvasLayer.add_child(notification_popup)
 	notification_popup.ack_wait_changed.connect(_on_notification_ack_wait_changed)
+	notification_popup.target_clicked.connect(_center_on_notification_target)
 	# Popup di decisione degli eventi (2026-09-27): bloccante come gli altri dialoghi (tempo e camera fermi).
 	# Qui e non in _ready perché il contatore dei dialoghi bloccanti usa `clock`, creato appena sopra.
 	event_decision_dialog = EventDecisionDialog.new()
@@ -19050,6 +19260,9 @@ func _setup_clock() -> void:
 	market_dialog.caravan_dismissed.connect(func(party_id: int) -> void: MerchantVisitService.send_away(game_data, macro_world, party_id))
 	market_dialog.trade_agreed.connect(func(party_id: int, wanted: Dictionary, offered: Dictionary) -> void:
 		MerchantVisitService.agree_trade(game_data, party_id, wanted, offered, _job_board_now()))
+	band_dialog = BandDialog.new()
+	add_child(band_dialog)
+	band_dialog.visibility_changed.connect(_on_blocking_dialog_visibility_changed.bind(band_dialog))
 	# Popup delle scoperte (2026-09-28): bloccante come gli altri dialoghi, stesso motivo di posizione.
 	discovery_popup = DiscoveryPopup.new()
 	add_child(discovery_popup)
@@ -19091,6 +19304,9 @@ func _setup_clock() -> void:
 	var music_controller := MusicController.new()
 	add_child(music_controller)
 	music_controller.start()
+	# Musica della tensione durante la razzia della banda (2026-12-03, BandRaidService).
+	BandRaidService.music_start = music_controller.play_tension
+	BandRaidService.music_stop = music_controller.stop_tension
 	# Suoni dei lavori (2026-10-09): taglio ed estrazione vicino al centro dello schermo, in tempo reale; tacciono in pausa.
 	var work_sound_controller := WorkSoundController.new()
 	add_child(work_sound_controller)
@@ -19224,6 +19440,7 @@ func _on_day_advanced(checkpoint_ran: bool) -> void:
 	_pending_saved_animal_individuals.clear()
 	# Pulsante 🐾 visibile dalla prima visita del branco (2026-11-07, DomesticationPanel.is_available).
 	_refresh_domestication_button()
+	_refresh_military_tab()
 	# Refresh giornaliero del pannello individuo selezionato (2026-09-06, richiesta utente) — PRIMA
 	# dell'early-return sotto, stesso motivo di _maybe_prune_fog_of_war_memories sopra: deve girare
 	# anche nei giorni "vuoti" (nessun checkpoint/animali cambiati), non solo quando il resto della
@@ -19251,21 +19468,10 @@ func _on_day_advanced(checkpoint_ran: bool) -> void:
 	# giorno. Gated SOLO se la tab Popolazione è quella attualmente attiva (a differenza di
 	# _refresh_selected_individual_panel/_refresh_selected_building_panel sopra, sempre incondizionati:
 	# quei due pannelli mostrano un SOLO record, questo ricostruisce l'intero elenco individui da
-	# zero — stesso principio "lavora solo se visibile" già seguito per task_debug_panel sotto,
-	# nessun motivo di pagare quel costo per una tab che nessuno sta guardando).
+	# zero — "lavora solo se visibile", nessun motivo di pagare quel costo per una tab che nessuno sta guardando).
 	if game_info_tabs.current_tab == GameInfoTabs.TAB_POPULATION:
 		_refresh_population_panel()
-	# Refresh giornaliero della scheda 🐞 (2026-09-12, richiesta utente — bugfix "il pannello debug
-	# task non si riempie mai di nessuna task": prima si aggiornava solo al cambio scheda/al
-	# rollover ANNUALE, troppo raro per un test rapido — spostato qui, stesso canale/stessa cadenza
-	# di _refresh_selected_individual_panel/_refresh_selected_building_panel sopra). SOLO se è la
-	# tab attualmente attiva (a differenza di quelle due, sempre rinfrescate incondizionatamente:
-	# questa resta la meno probabile ad essere aperta, nessun bisogno di lavorare quando non è
-	# visibile) — il bottone "🔄" nel pannello resta comunque il modo primario/immediato di
-	# aggiornarla, questo è solo un ripasso automatico di cortesia.
-	if game_info_tabs.current_tab == GameInfoTabs.TAB_DEBUG:
-		task_debug_panel.refresh()
-	elif game_info_tabs.current_tab == GameInfoTabs.TAB_ANIMALS:
+	if game_info_tabs.current_tab == GameInfoTabs.TAB_ANIMALS:
 		domestic_animals_panel.refresh(game_data, macro_world)
 	if DebugLogging.ENABLED and DebugLogging.SHOW_SELECTED_PANEL_REFRESH_LOGS:
 		var panel_refresh_elapsed_ms := (Time.get_ticks_usec() - _debug_panel_refresh_start_usec) / 1000.0

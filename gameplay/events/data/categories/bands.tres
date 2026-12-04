@@ -1,0 +1,10 @@
+[gd_resource type="Resource" script_class="RandomEventCategoryRules" format=3]
+
+[ext_resource type="Script" path="res://gameplay/events/scripts/RandomEventCategoryRules.gd" id="1_category"]
+
+; Bande (2026-12-04, richiesta utente): categoria propria, prima erano tra i visitatori con famiglie in arrivo e
+; ritardavano le une le altre. Stesso raffreddamento dei visitatori: l'anno dopo una banda nessuna, poi a salire in 5 anni.
+[resource]
+script = ExtResource("1_category")
+id = "bands"
+cooldown_multiplier_by_years_elapsed = Array[float]([0.0, 0.2, 0.4, 0.6, 0.8])

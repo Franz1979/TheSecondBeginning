@@ -75,6 +75,14 @@ Per aggiungerne uno, copia il blocco "Modello" e compilalo.
 - Scaricato il: 16/11/2026
 - Note: registrato su Content ID; i video YouTube con questo brano possono ricevere un reclamo. Certificato Content ID non scaricato: in caso di reclamo si scarica dalla pagina Pixabay. Nessuna richiesta dell'autore per l'uso commerciale
 
+## Tension - Tension Music
+- File: audio/assets/music/theme_tension_band_attack.mp3
+- Autore: PaulYudin
+- Fonte: https://pixabay.com/music/adventure-tension-tension-music-491416/
+- Licenza: Pixabay Content License (nessun credito richiesto; vietato rivendere il file da solo)
+- Scaricato il: 01/12/2026
+- Note: registrato su Content ID; i video YouTube con questo brano possono ricevere un reclamo. Non etichettato "AI generated". Nessuna richiesta dell'autore per l'uso commerciale (chiede solo di seguirlo su Spotify). Da far partire in caso di battaglia con la banda
+
 ## Modello
 - File:
 - Autore:

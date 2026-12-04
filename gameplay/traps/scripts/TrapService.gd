@@ -350,7 +350,7 @@ static func take_live_catches(game_data: GameData, world: World, trap: PlacedTra
 		if species == "":
 			continue
 		var building := KeptAnimalService.find_building_with_room(game_data, world, species, trap.macro_coords, reserved + taken,
-			null, true)
+			null, true, trap.lot)
 		if building == null:
 			log_line("%s #%d: %s vivo ma nessuna tettoia con posto, si macella" % [trap.trap_name, trap.id, wild_species])
 			LiveCatchNoticeService.record(game_data, wild_species, species, live_building_type_for(rules))
@@ -401,7 +401,7 @@ static func reserve_pen(game_data: GameData, trap: PlacedTrap, rules: SecondaryR
 	if species == "":
 		return
 	var pen := KeptAnimalService.find_building_with_room(game_data, GameSettings.active_world, species, trap.macro_coords,
-		KeptAnimalService.reservations(GameSettings.active_human_individuals), null, true)
+		KeptAnimalService.reservations(GameSettings.active_human_individuals), null, true, trap.lot)
 	if pen == null:
 		log_line("%s #%d: %s vivo ma nessun recinto con posto, si macellerà" % [trap.trap_name, trap.id, wild_species])
 		LiveCatchNoticeService.record(game_data, wild_species, species, live_building_type_for(rules))

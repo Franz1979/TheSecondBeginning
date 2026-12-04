@@ -32,6 +32,14 @@ const AMBIENCE_DUCK_FACTOR: float = 0.65
 const AMBIENCE_DUCK_FADE_SEC: float = 2.0
 # Dissolvenza della musica uscendo dalla scena (secondi reali).
 const EXIT_FADE_SEC: float = 1.0
+# Musica della tensione (2026-12-03, razzia della banda — BandRaidService): i brani che iniziano così non entrano nel giro
+# casuale; play_tension la suona in loop interrompendo il giro, stop_tension la sfuma e riprende il giro dopo una pausa.
+const TENSION_PREFIX := "theme_tension"
+const TENSION_TRACK := "theme_tension_band_attack"
+const TENSION_FADE_IN_SEC: float = 1.5
+const TENSION_FADE_OUT_SEC: float = 4.0
+var _tension_stream: AudioStream = null
+var _tension_playing: bool = false
 
 var _tracks: Array[AudioStream] = []
 var _last_index: int = -1
@@ -50,6 +58,24 @@ func start() -> void:
 	if _tracks.is_empty():
 		return
 	_schedule(FIRST_TRACK_DELAY_SEC, _play_next)
+
+
+func play_tension() -> void:
+	if _tension_stream == null or _tension_playing or not is_inside_tree():
+		return
+	_generation += 1
+	_tension_playing = true
+	_playing = true
+	AudioManager.play_music(_tension_stream, TENSION_FADE_IN_SEC)
+	AudioManager.set_ambience_duck(AMBIENCE_DUCK_FACTOR, AMBIENCE_DUCK_FADE_SEC)
+
+
+func stop_tension() -> void:
+	if not _tension_playing or not is_inside_tree():
+		return
+	_tension_playing = false
+	AudioManager.stop_music(TENSION_FADE_OUT_SEC)
+	_schedule(TENSION_FADE_OUT_SEC, _on_track_ended)
 
 
 func _exit_tree() -> void:
@@ -127,5 +153,10 @@ func _load_tracks() -> void:
 		if not ResourceLoader.exists(path):
 			continue
 		var stream := load(path) as AudioStream
-		if stream != null:
-			_tracks.append(stream)
+		if stream == null:
+			continue
+		if file_name.begins_with(TENSION_PREFIX):
+			if file_name.get_basename() == TENSION_TRACK:
+				_tension_stream = stream
+			continue
+		_tracks.append(stream)

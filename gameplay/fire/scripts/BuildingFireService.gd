@@ -171,7 +171,8 @@ static func _check_discovery(ctx: GameContext, building: Building, effects: Game
 	DebugLogging.print_fire("[FIRE] %s #%d: %s #%d vede il fuoco (a %.1f microcelle, fase %d) e dà l'allarme." % [
 		building.get_display_name(), building.id, shouter.name, shouter.id, best, phase_of(building.fire_level)])
 	effects.notify(NotificationTypes.NotificationPopupType.BUILDING_FIRE,
-		GameContext.tr_text("notification_building_fire").format({"name": shouter.name, "building": building.get_display_name()}))
+		GameContext.tr_text("notification_building_fire").format({"name": shouter.name, "building": building.get_display_name()}),
+		false, NotificationTypes.target_building(building))
 	if alarm_sound_emitter.is_valid():
 		alarm_sound_emitter.call(shouter)
 	_raise_alarm(ctx, building, effects, shouter)
@@ -205,7 +206,7 @@ static func _try_spread(ctx: GameContext, building: Building, hours: int, now: f
 			continue
 		effects.notify(NotificationTypes.NotificationPopupType.BUILDING_FIRE,
 			GameContext.tr_text("notification_building_fire_spread").format({"building": neighbor.get_display_name(),
-				"source": building.get_display_name()}))
+				"source": building.get_display_name()}), false, NotificationTypes.target_building(neighbor))
 		_raise_alarm(ctx, neighbor, effects)
 
 
@@ -262,7 +263,7 @@ static func _extinguish(ctx: GameContext, building: Building, effects: GameEffec
 		"durability": durability_percent, "lost": roundi(burned * 100.0)})
 	if building.fire_injured > 0:
 		text += GameContext.tr_text("notification_building_fire_injured").format({"injured": building.fire_injured})
-	effects.notify(NotificationTypes.NotificationPopupType.BUILDING_FIRE_OUTCOME, text)
+	effects.notify(NotificationTypes.NotificationPopupType.BUILDING_FIRE_OUTCOME, text, false, NotificationTypes.target_building(building))
 	# Riparazione della parte bruciata subito, anche sopra la soglia automatica (passo 5, decisione utente).
 	if RepairAction.is_building_repairable(building) and building.current_durability < float(max_durability):
 		building.repair_requested = true

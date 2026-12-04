@@ -1,0 +1,14 @@
+[gd_resource type="Resource" script_class="StrategicHintRules" format=3]
+
+[ext_resource type="Script" path="res://gameplay/advice/scripts/StrategicHintRules.gd" id="1_hint"]
+
+[resource]
+script = ExtResource("1_hint")
+id = "tools_all_borrowed"
+title_key = "advice_tools_all_borrowed_title"
+paragraph_keys = Array[String](["advice_tools_all_borrowed_p1", "advice_tools_all_borrowed_p2"])
+tip_keys = Array[String](["advice_tools_all_borrowed_tip_min", "advice_tools_all_borrowed_tip_requeue"])
+trigger_days = 0
+repeat_days = 30
+min_population = 0
+visible_seconds = 25.0

@@ -26,6 +26,9 @@ extends Resource
 # has(required_idea_id)) vive altrove, quando esisterà un vero consumatore: qui è solo il dato, non
 # ancora consultato da nessuna logica.
 @export var required_idea_id: String = ""
+# Seconda idea richiesta (2026-12-02, Prato da foraggio: Agricoltura + Allevamento, che sblocca fieno e pagliaio). "" =
+# nessuna. Stesso controllo e stesso avviso di required_idea_id (GameScene._building_type_availability).
+@export var also_required_idea_id: String = ""
 # Specie domestica che deve essere addomesticata (GameData.domesticated_species) perché l'edificio si possa costruire
 # (2026-11-13, idea Allevamento: conigliera col coniglio domestico, pollaio con la gallina). "" = nessun vincolo. Con
 # l'idea completa ma la specie non ancora addomesticata lo slot si vede spento, col motivo nel tooltip.
@@ -326,11 +329,18 @@ func can_be_village_center() -> bool:
 # risorsa domestica, si semina e si raccoglie quella, col nome domestico; nessun punto di addomesticazione (non servono
 # più). false = l'orto (semi selvatici, punti).
 @export var cultivation_domestic_only: bool = false
+# Coltura fissa (2026-12-02, richiesta utente — Prato da foraggio): la sola specie del terreno, messa da sé e mai
+# cambiabile (CultivationService.lots / selectable_species / can_change_species). "" = la sceglie il giocatore (orto, campo).
+@export var cultivation_fixed_species: String = ""
 # Appezzamenti (2026-11-15, richiesta utente — allargare il campo): lato massimo del quadrato, a partire dal capanno, dentro
 # cui il campo cresce (il campo 5; 0 = non si allarga). Agricoltura avanzata potrà alzarlo (fattoria).
 @export var field_max_side: int = 0
+# Appezzamento di questo campo (2026-12-02, campo generico): il tipo d'edificio 1×1 che lo allarga ("field_plot" per il
+# campo). Serve al recupero dei materiali dei salvataggi senza conto (BuildingLifecycleService.complete_demolition).
+@export var field_plot_type: String = ""
 # true = l'edificio è un appezzamento: si piazza solo accanto (un lato) a un campo finito, dentro il suo quadrato
-# field_max_side, mai toccando due campi (BuildingVerificationService.is_field_extension_spot, Criterio 15).
+# field_max_side (BuildingVerificationService.is_field_extension_spot, Criterio 15). Se ne tocca più di uno si sceglie a
+# quale attaccarlo (2026-12-02, Building.plot_field_id).
 @export var extends_field: bool = false
 
 # Moltiplicatore del recupero stamina per giorno quando un RestAction avviene in questo edificio

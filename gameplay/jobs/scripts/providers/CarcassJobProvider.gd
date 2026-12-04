@@ -46,7 +46,7 @@ static func collect(ctx: GameContext, provider: Dictionary, _assigned: Dictionar
 				},
 				"entry_kind": "ground_pile", "id": pile.id, "sort": float(carcass_id) + SORT_OFFSET,
 				"assigned": not claimers.is_empty(), "hidden": false,
-				"blocked_reason": "" if not claimers.is_empty() else tool_blocked,
+				"blocked_reason": "" if not claimers.is_empty() or _covered_by_toolkit(ctx, carcass) else tool_blocked,
 				"target": pile, "carcass_id": carcass_id, "provider": provider, "claimers": claimers,
 			})
 	return jobs
@@ -75,11 +75,11 @@ static func _scan_tasks(ctx: GameContext, claimers_by_carcass: Dictionary, kept_
 # Motivo per cui `worker` non può prendere il lavoro (HumanIndividual.ASSIGN_OK se può): lama (addosso o in un deposito
 # raggiungibile), carcassa ancora a terra, il compito di prova.
 static func rejection(ctx: GameContext, worker: HumanIndividual, job: Dictionary) -> String:
-	var tool_rejection := ToolFetchService.rejection(ctx, worker, TOOL_CATEGORIES, AGE_KIND)
-	if tool_rejection != "":
-		return tool_rejection
 	var pile: GroundPile = job["target"]
 	var carcass_id := int(job["carcass_id"])
+	var tool_rejection := ToolFetchService.rejection(ctx, worker, worker_categories(ctx, pile, carcass_id), AGE_KIND)
+	if tool_rejection != "":
+		return tool_rejection
 	if GroundPileService.find_carcass(ctx.game_data, pile.macro_coords, pile.microcell, carcass_id).is_empty():
 		return "carcassa non più a terra"
 	var cell: LiveMacroCell = ctx.live_cells.get(pile.macro_coords)
@@ -89,6 +89,21 @@ static func rejection(ctx: GameContext, worker: HumanIndividual, job: Dictionary
 	if probe == null:
 		return "carcassa non raggiungibile"
 	return worker.get_assign_rejection_reason(probe, ctx.age_band_of(worker))
+
+
+# Attrezzi che deve avere o andare a prendere chi macella la carcassa: la lama, se la carcassa non è di un animale ucciso in
+# un edificio con la lama nell'Attrezzeria (2026-12-04, DomesticAnimalSlaughterService.carcass_toolkit).
+static func worker_categories(ctx: GameContext, pile: GroundPile, carcass_id: int) -> Array[TaskTypes.ToolCategory]:
+	var carcass := GroundPileService.find_carcass(ctx.game_data, pile.macro_coords, pile.microcell, carcass_id)
+	return DomesticAnimalSlaughterService.worker_categories(
+		DomesticAnimalSlaughterService.carcass_toolkit(ctx.world, carcass), TOOL_CATEGORIES)
+
+
+static func _covered_by_toolkit(ctx: GameContext, carcass: Dictionary) -> bool:
+	if not carcass.has(DomesticAnimalSlaughterService.CARCASS_SHELTER_KEY):
+		return false
+	return DomesticAnimalSlaughterService.worker_categories(
+		DomesticAnimalSlaughterService.carcass_toolkit(ctx.world, carcass), TOOL_CATEGORIES).is_empty()
 
 
 static func workers(_ctx: GameContext, job: Dictionary) -> Array[HumanIndividual]:

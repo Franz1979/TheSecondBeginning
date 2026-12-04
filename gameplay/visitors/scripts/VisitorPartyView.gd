@@ -13,6 +13,19 @@ const CELL_SIZE: int = HumanIndividualView.CELL_SIZE
 # (HumanIndividualView.CLOTHING_COLOR_BY_TRAIT, RUST compreso, e i colori fissi del vestiario). Il 3D li legge da qui.
 const MERCHANT_CLOTHES_COLORS: Array[Color] = [Color(0.60, 0.40, 0.36, 1.0), Color(0.70, 0.58, 0.32, 1.0)]
 const MERCHANT_CAP_COLOR := Color(0.24, 0.15, 0.09, 1.0)
+# Abiti della banda (2026-12-01, richiesta utente: "non un esercito"): ognuno una tinta da questa gamma di colori naturali,
+# più scura e grezza degli abiti del villaggio (pelle grezza, bruno scuro, grigio cenere, ocra bruciata, nocciola), e un
+# copricapo solo per qualcuno (BAND_CAP_CHANCE), di pelle o a fascia. Scelta fissa per membro (hash di id della banda e
+# indice): non cambia ai ridisegni né al caricamento. Il 3D legge i colori da qui.
+const BAND_CLOTHES_COLORS: Array[Color] = [
+	Color(0.55, 0.45, 0.33, 1.0),
+	Color(0.33, 0.25, 0.18, 1.0),
+	Color(0.42, 0.40, 0.37, 1.0),
+	Color(0.50, 0.33, 0.18, 1.0),
+	Color(0.47, 0.37, 0.26, 1.0),
+]
+const BAND_CAP_COLORS: Array[Color] = [Color(0.28, 0.20, 0.13, 1.0), Color(0.45, 0.38, 0.28, 1.0)]
+const BAND_CAP_CHANCE: float = 0.4
 
 var party: VisitorParty = null
 var game_data: GameData = null
@@ -69,6 +82,16 @@ func _resolve_member_apparel_colors(member: Dictionary) -> void:
 		_member_body_colors.append(MERCHANT_CLOTHES_COLORS[_merchants_dressed % MERCHANT_CLOTHES_COLORS.size()])
 		_merchants_dressed += 1
 		_member_cap_colors.append(MERCHANT_CAP_COLOR)
+		return
+	# Banda (2026-12-01): tinta e copricapo propri di ciascuno (vedi BAND_CLOTHES_COLORS), fissi per membro.
+	if member.get("role", VisitorTypes.MemberRole.ADULT) == VisitorTypes.MemberRole.BAND_MEMBER:
+		var rng := RandomNumberGenerator.new()
+		rng.seed = hash([party.id if party != null else 0, _member_body_colors.size()])
+		_member_body_colors.append(BAND_CLOTHES_COLORS[rng.randi() % BAND_CLOTHES_COLORS.size()])
+		if rng.randf() < BAND_CAP_CHANCE:
+			_member_cap_colors.append(BAND_CAP_COLORS[rng.randi() % BAND_CAP_COLORS.size()])
+		else:
+			_member_cap_colors.append(Color(0, 0, 0, 0))
 		return
 	# Schiavi dei mercanti (2026-11-29): abiti di recupero come i bambini, senza copricapo.
 	if not adult or member.get("role", VisitorTypes.MemberRole.ADULT) == VisitorTypes.MemberRole.SLAVE:

@@ -143,6 +143,11 @@ var _inventory_interval: int = 24
 var _order_repeats: int = 5
 # Stretta (2026-10-25, richiesta utente: più spazio al nome): basta per quattro cifre.
 const QUANTITY_COLUMN_WIDTH: float = 32.0
+# Parte in prestito tra parentesi dopo la quantità (2026-12-03, richiesta utente — "10 (4)": 10 in tutto, 4 nelle cinture
+# di chi li usa), in azzurro e più piccola, in una sua colonna stretta subito a destra della quantità (_quantity_cell).
+const IN_USE_COLUMN_WIDTH: float = 24.0
+const IN_USE_COLOR := Color(0.55, 0.8, 1.0, 1.0)
+const QUANTITY_CELL_SEPARATION: int = 2
 const LEVEL_BUTTON_WIDTH: float = 16.0
 const LEVEL_EDIT_WIDTH: float = 38.0
 const LEVEL_MAX: int = 99999
@@ -194,6 +199,8 @@ var _list_box: VBoxContainer = null
 var _category_boxes: Dictionary = {}
 # Nome risorsa -> Label della quantità (aggiornata a ogni refresh_stock).
 var _quantity_labels: Dictionary = {}
+# Nome risorsa -> Label della parte in prestito "(n)", una per ogni Label di _quantity_labels, nello stesso ordine.
+var _in_use_labels: Dictionary = {}
 # Nome risorsa -> Array di LineEdit del suo livello: una risorsa può avere più righe (la carne cruda in Materie prime e in
 # "Da cucinare o lavorare" del Cibo), con lo stesso livello tenuto allineato (_sync_level_edits).
 var _level_edits: Dictionary = {}
@@ -1080,6 +1087,10 @@ func _apply_quantities() -> void:
 		if processing > 0:
 			quantity_tooltip = TooltipText.wrap(tr("warehouse_quantity_processing_tooltip").format({"stored": quantity, "processing": processing}))
 			quantity += processing
+		for in_use_label in _in_use_labels.get(resource_name, []):
+			(in_use_label as Label).text = "(%d)" % in_use if in_use > 0 else ""
+			(in_use_label as Label).tooltip_text = quantity_tooltip if in_use > 0 else ""
+			(in_use_label as Label).mouse_filter = Control.MOUSE_FILTER_PASS if in_use > 0 else Control.MOUSE_FILTER_IGNORE
 		for label in _quantity_labels[resource_name]:
 			label.text = str(quantity)
 			# Divisione deposito / in uso solo quando qualcosa è in uso (2026-10-24).
@@ -1283,6 +1294,29 @@ func _quantity_column_label() -> Label:
 	return label
 
 
+# Cella della colonna "Qtà": `quantity_label` più la colonna stretta della parte in prestito (`in_use_label`, oppure uno
+# spazio vuoto della stessa larghezza, così righe, totale del cibo e intestazione restano allineati).
+func _quantity_cell(quantity_label: Control, in_use_label: Label = null) -> HBoxContainer:
+	var cell := HBoxContainer.new()
+	cell.add_theme_constant_override("separation", QUANTITY_CELL_SEPARATION)
+	cell.add_child(quantity_label)
+	var tail: Control = in_use_label if in_use_label != null else Control.new()
+	tail.custom_minimum_size.x = IN_USE_COLUMN_WIDTH
+	tail.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	cell.add_child(tail)
+	return cell
+
+
+func _in_use_column_label() -> Label:
+	var label := Label.new()
+	label.add_theme_font_size_override("font_size", LIST_FONT_SIZE - 1)
+	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	label.clip_text = true
+	label.modulate = IN_USE_COLOR
+	return label
+
+
 # --- Linguette per categoria ---
 
 func _build_tabs() -> void:
@@ -1372,6 +1406,7 @@ func _rebuild_rows(names: Array[String]) -> void:
 		child.queue_free()
 	_category_boxes.clear()
 	_quantity_labels.clear()
+	_in_use_labels.clear()
 	_level_edits.clear()
 	_max_edits.clear()
 	_food_summary_label = null
@@ -1394,7 +1429,7 @@ func _rebuild_rows(names: Array[String]) -> void:
 			_food_summary_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 			food_row.add_child(_food_summary_label)
 			_food_days_label = _quantity_column_label()
-			food_row.add_child(_food_days_label)
+			food_row.add_child(_quantity_cell(_food_days_label))
 			# Giorni minimi (2026-10-18): campo compatto come le righe (+ e − impilati a destra), in fondo alla riga (colonna
 			# "Max", così la scritta del totale ha più spazio) e alto quanto quelli delle righe, centrato.
 			var days_field := build_level_field(
@@ -1485,7 +1520,13 @@ func _build_column_header(with_levels: bool = true, right_inset: int = 0) -> Con
 		label.custom_minimum_size = Vector2(float(column[1]), 0.0)
 		label.horizontal_alignment = column[2]
 		label.modulate = COLUMN_HEADER_COLOR
-		header.add_child(label)
+		if String(column[0]) == "warehouse_column_quantity":
+			# Cosa vuol dire il numero tra parentesi (2026-12-03): spiegato qui, nella cella c'è la divisione.
+			label.tooltip_text = TooltipText.wrap(tr("warehouse_column_quantity_tooltip"))
+			label.mouse_filter = Control.MOUSE_FILTER_PASS
+			header.add_child(_quantity_cell(label))
+		else:
+			header.add_child(label)
 	if right_inset > 0:
 		# Senza la separazione dell'HBox: lo spazio dopo "Max" è esattamente right_inset.
 		var inset := Control.new()
@@ -1546,10 +1587,13 @@ func _build_row(resource_name: String) -> Control:
 	)
 	row.add_child(name_label)
 	var quantity_label := _quantity_column_label()
-	row.add_child(quantity_label)
+	var in_use_label := _in_use_column_label()
+	row.add_child(_quantity_cell(quantity_label, in_use_label))
 	if not _quantity_labels.has(resource_name):
 		_quantity_labels[resource_name] = []
+		_in_use_labels[resource_name] = []
 	(_quantity_labels[resource_name] as Array).append(quantity_label)
+	(_in_use_labels[resource_name] as Array).append(in_use_label)
 	# Carne e pesce crudi (2026-10-31, richiesta utente): niente Min e Max, solo la quantità — si procurano per i prodotti che
 	# li usano (StockRequestService.DERIVED_LEVEL_RESOURCES); spazi vuoti al posto dei campi, per le colonne.
 	if StockRequestService.DERIVED_LEVEL_RESOURCES.has(resource_name):

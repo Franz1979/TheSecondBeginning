@@ -28,4 +28,7 @@ required_materials = {
 required_space = 1
 visibility_radius = 2
 animal_capacity = 20
+toolkit_tool_types = 3
+toolkit_units_per_type = 2
+toolkit_extra_tools = Array[String](["stone_knife"])
 feeder_space_capacity = 200

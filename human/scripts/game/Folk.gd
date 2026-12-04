@@ -81,6 +81,14 @@ func get_influence_value(influence_type: InfluenceService.InfluenceType) -> floa
 	return total
 
 
+# Esperienza militare del popolo (2026-12-05): somma dei villaggi, come le influenze; mai salvata a parte.
+func get_military_experience() -> float:
+	var total := 0.0
+	for village in villages:
+		total += village.military_experience
+	return total
+
+
 # Abitanti del popolo tra gli individui passati, con o senza villaggio.
 func count_members(individuals: Array[HumanIndividual]) -> int:
 	var count := 0

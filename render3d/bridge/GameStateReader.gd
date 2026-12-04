@@ -11,7 +11,7 @@ const DIRT_GROUND_STEPS := 10.0
 # nella maschera della terra battuta. false = com'era prima (terra nuda della cella vuota). Mai sotto i campi.
 const BEATEN_UNDER_BUILDINGS := true
 # Macerie (2026-11-23, richiesta utente): appoggiate sul terreno della cella com'è, senza la terra battuta degli edifici.
-const NO_BEATEN_UNDER_TYPES := ["field", "dirt_ground", "rubble"]
+const NO_BEATEN_UNDER_TYPES := ["field", "hay_meadow", "dirt_ground", "rubble"]
 # Edifici con la terra battuta un po' più scura sotto (2026-11-19, richiesta utente: il deposito non deve sembrare un
 # cantiere). Vuoto = tutti uguali; quanto più scura: beaten_dark_amount in terrain.gdshader. Tolto il deposito il 2026-11-21
 # (richiesta utente): col modello dei bastoni sul contorno il fondo torna chiaro come sotto la tenda di rami.
@@ -41,6 +41,12 @@ const FUNNEL_PREY_ID_STRIDE := 64
 # (positivi). Un posto ogni VISITOR_ID_STRIDE per gruppo.
 const VISITOR_ID_BASE := -2000000000
 const VISITOR_ID_STRIDE := 32
+# DEBUG (2026-12-02, richiesta utente: da ferma la banda quasi non si vede): aura rossa sopra tutta la banda (People3D,
+# PeopleSnapshot3D.aura_*), attorno ai membri visibili, AURA_MARGIN oltre il più lontano dal centro. Da spegnere (false)
+# quando non serve più. show_band_aura: acceso/spento dal pulsante 🔴 della barra di debug (GameScene, "toggle_band_aura").
+const DEBUG_MARK_BAND := true
+static var show_band_aura: bool = true
+const AURA_MARGIN := 0.4
 
 
 # Braci del focolare (2026-11-21, richiesta utente), solo vista: dopo una cottura le braci restano accese per
@@ -129,6 +135,7 @@ func people(snapshot: PeopleSnapshot3D) -> void:
 		if individual.is_towing():
 			towing = 2 if not individual.carried_resources.is_empty() or individual.carried_body_id >= 0 else 1
 		snapshot.towing.append(towing)
+		snapshot.weapons.append("")
 	_visitor_members(snapshot, live)
 	_dead_bodies(snapshot, live)
 
@@ -150,9 +157,15 @@ func _visitor_members(snapshot: PeopleSnapshot3D, live: Dictionary) -> void:
 		if cell == null or cell.container == null:
 			continue
 		var origin := cell.container.position / float(MicroCellRenderer.CELL_SIZE)
+		var aura := party.party_type == VisitorTypes.PartyType.BAND and DEBUG_MARK_BAND and show_band_aura
+		var aura_points := PackedVector2Array()
 		for i in range(party.members.size()):
 			var member: Dictionary = party.members[i]
 			var position := VisitorService.get_member_position(party, i)
+			# Nel nero della nebbia (mai visto) non si disegna (2026-12-02, richiesta utente), come i sassi: anche fuori dalla
+			# macrocella all'ingresso (get_fog_alpha = 1).
+			if _is_under_black_fog(cell, Vector2i(position.floor())):
+				continue
 			snapshot.ids.append(VISITOR_ID_BASE - party.id * VISITOR_ID_STRIDE - i)
 			snapshot.positions.append(origin + position)
 			snapshot.grounds.append(Vector2(party.macro_coords) * float(World.WIDTH) + position)
@@ -168,6 +181,20 @@ func _visitor_members(snapshot: PeopleSnapshot3D, live: Dictionary) -> void:
 			snapshot.pregnant.append(0)
 			snapshot.selected.append(0)
 			snapshot.towing.append(2 if VisitorPartyView.has_travois(member) else 0)
+			snapshot.weapons.append(String(member.get("weapon", "")))
+			if aura:
+				aura_points.append(position)
+		if not aura_points.is_empty():
+			var center := Vector2.ZERO
+			for point in aura_points:
+				center += point
+			center /= float(aura_points.size())
+			var radius := 0.0
+			for point in aura_points:
+				radius = maxf(radius, point.distance_to(center))
+			snapshot.aura_positions.append(origin + center)
+			snapshot.aura_grounds.append(Vector2(party.macro_coords) * float(World.WIDTH) + center)
+			snapshot.aura_radii.append(radius + AURA_MARGIN)
 
 
 # Armi scagliate a terra in attesa di recupero (2026-11-21): i DroppedWeaponMarker del 2D (GameScene.
@@ -1064,6 +1091,7 @@ func building_models(coords: Vector2i) -> BuildingModelsSnapshot3D:
 		snapshot.jar_waters.append(_shelter_jar_waters(entry))
 		snapshot.kept_animals.append(_kept_animals(entry, kept))
 		snapshot.field_cells.append(entry.get("field_cells", []))
+		snapshot.meadow_stages.append(_meadow_stages(entry, by_id))
 		snapshot.scorch.append(float(entry.get("scorch", 0.0)))
 		snapshot.ford_spans.append(entry.get("ford_span", PackedVector2Array()))
 	snapshot.ford_links = ford_links(cell.renderer.buildings)
@@ -1094,6 +1122,7 @@ func building_models_signature(coords: Vector2i) -> Array:
 		signature.append(_shelter_jar_waters(entry).hash())
 		signature.append(",".join(_kept_animals(entry, kept)))
 		signature.append(BuildingModels3D.scorch_step(float(entry.get("scorch", 0.0))))
+		signature.append(_meadow_stage_code(entry, by_id))
 	return signature
 
 
@@ -1163,6 +1192,49 @@ func _model_entries(renderer: MicroCellRenderer) -> Array:
 		if not_set_up or _has_site_debris(entry) or BuildingModels3D.has_models(String(entry.get("building_type_name", ""))):
 			entries.append(entry)
 	return entries
+
+
+# Prato da foraggio (2026-12-02): stadio dell'erba di un lotto. 2 piena = pronta da falciare; 0 rasa = appena falciata,
+# d'inverno o non ancora cresciuta; 1 in crescita = primavera e autunno.
+static func meadow_stage(lot: CropLot, season: int) -> int:
+	if lot.phase == CultivationService.Phase.READY:
+		return 2
+	if lot.phase != CultivationService.Phase.SPROUTED or lot.perennial_done or season == GameTypes.Season.WINTER:
+		return 0
+	return 1
+
+
+static func _meadow_building(entry: Dictionary, by_id: Dictionary) -> Building:
+	if String(entry.get("building_type_name", "")) != FieldShape.MEADOW_TYPE or not entry.get("is_complete", true):
+		return null
+	var building: Building = by_id.get(int(entry.get("id", -1)))
+	if building == null or GameSettings.active_game_data == null:
+		return null
+	return building
+
+
+# Stadi dei lotti del prato finito per il montaggio (BuildingModels3D._meadow_mesh), sulle celle NON ruotate; {} per gli altri.
+static func _meadow_stages(entry: Dictionary, by_id: Dictionary) -> Dictionary:
+	var stages := {}
+	var building := _meadow_building(entry, by_id)
+	if building == null:
+		return stages
+	var season := CultivationService.current_season(GameSettings.active_game_data)
+	for lot in CultivationService.lots(building):
+		stages[FieldShape.base_cell_of(building, lot.microcell)] = meadow_stage(lot, season)
+	return stages
+
+
+# Impronta degli stadi del prato: un intero, senza elenchi nuovi.
+static func _meadow_stage_code(entry: Dictionary, by_id: Dictionary) -> int:
+	var building := _meadow_building(entry, by_id)
+	if building == null:
+		return 0
+	var season := CultivationService.current_season(GameSettings.active_game_data)
+	var code := 0
+	for lot in CultivationService.lots(building):
+		code = (code * 3 + meadow_stage(lot, season)) % 1000000007
+	return code
 
 
 # Cantiere coi detriti dei ceppi ancora da portare via: lo stesso campo con cui il 2D ci disegna sopra le macerie.
@@ -1922,11 +1994,12 @@ func crop_snapshot(coords: Vector2i) -> Array:
 	var by_id := _buildings_by_id()
 	for entry in cell.renderer.buildings:
 		var crops: Array = entry.get("crop", [])
-		if crops.is_empty():
+		# Il prato da foraggio ha l'erba nel suo modello (BuildingModels3D._meadow_mesh).
+		if crops.is_empty() or String(entry.get("building_type_name", "")) == FieldShape.MEADOW_TYPE:
 			continue
 		var building: Building = by_id.get(int(entry.get("id", -1)))
 		var species := building.crop_species if building != null else ""
-		var garden := String(entry.get("building_type_name", "")) != FieldShape.TYPE
+		var garden := not FieldShape.is_field(building)
 		var turns := posmod(int(entry.get("rotation", GameTypes.Direction.SOUTH)) - int(GameTypes.Direction.SOUTH), 4)
 		for crop: Dictionary in crops:
 			var item := crop.duplicate()
@@ -1944,6 +2017,8 @@ func crop_signature(coords: Vector2i) -> Array:
 		return []
 	var signature: Array = []
 	for entry in cell.renderer.buildings:
+		if String(entry.get("building_type_name", "")) == FieldShape.MEADOW_TYPE:
+			continue
 		for crop: Dictionary in entry.get("crop", []):
 			signature.append(int(entry.get("id", -1)))
 			signature.append(crop.get("cell", Vector2i.ZERO))
@@ -1973,6 +2048,18 @@ func camera_position() -> Vector2:
 func camera_zoom() -> float:
 	var cam := _camera_2d()
 	return cam.zoom.x if cam != null else 1.0
+
+
+# Distanza della camera 3D salvata nella partita (-1.0 = nessuna, vedi GameData.camera_3d_distance).
+func camera_3d_distance() -> float:
+	var game_data: GameData = GameSettings.active_game_data
+	return game_data.camera_3d_distance if game_data != null else -1.0
+
+
+func set_camera_3d_distance(value: float) -> void:
+	var game_data: GameData = GameSettings.active_game_data
+	if game_data != null:
+		game_data.camera_3d_distance = value
 
 
 # Spinta di "mouse al bordo dello schermo" (x, y fra -1 e 1), con la stessa regola del 2D (margine, barra laterale e

@@ -312,6 +312,12 @@ selection_title_type,Type: {type}
 game_info_tab_buildings,Buildings
 buildings_panel_summary_label,"Buildings: {total} ({complete} complete, {under_construction} under construction)"
 buildings_panel_center_button_tooltip,Center and select
+buildings_panel_integrity_short,Integrity {percent}%
+buildings_panel_integrity_tooltip,"Integrity: {points}/{max} points"
+buildings_panel_residents_short,👤{count}/{max}
+buildings_panel_residents_tooltip,"Residents: {count} of {max} places"
+buildings_panel_waste_fill_short,Fill {percent}%
+building_construction_phase_finishing_short,Finishing
 buildings_panel_group_complete,{count} complete
 buildings_panel_group_under_construction,{count} under construction
 buildings_panel_group_marked_for_demolition,{count} to be demolished
@@ -703,6 +709,7 @@ visitor_member_boy,Boy aged {age}
 visitor_member_girl,Girl aged {age}
 random_event_family_arrival_name,A family arrives
 random_event_merchant_visit_name,A merchant visits
+random_event_band_visit_name,A band visits
 task_haul_resource_step_search,Looking for a spot to gather
 command_bar_gather_tooltip,Gather
 command_bar_hunt_tooltip,Hunt
@@ -1263,6 +1270,7 @@ task_assignment_cargo_return,Returning cargo
 task_assignment_cargo_return_tooltip,Returning the cancelled job's cargo to storage (press H again to drop it)
 task_assignment_cargo_generic,Cargo
 building_integrity_percent_label,Integrity: {percent}%
+building_integrity_fire_damaged,damaged by fire
 task_repair_name,Repair
 task_repair_step_repair,Repairing
 task_activity_repair,repair
@@ -1444,7 +1452,7 @@ pending_village_without_center,{village}: no center
 pending_village_without_center_detail,Build a new Pebble circle to restore it.
 statistics_scope_label,Show:
 statistics_scope_folk,{folk} (whole people)
-statistics_tab_influence,Influences
+statistics_tab_influence,Traditions
 statistics_tab_parameters,Vitals
 statistics_caption_current_parameters,Current averages
 statistics_caption_parameters_per_year,Averages per year
@@ -1487,6 +1495,9 @@ statistics_caption_deaths_per_year,Deaths per year
 statistics_caption_births_per_year,Births per year
 statistics_caption_age_band_distribution,Distribution by age band
 statistics_caption_population_per_year,Population per year
+statistics_caption_housing,Housing
+statistics_housing_summary,"Housed: {housed} · Homeless: {homeless}"
+statistics_housing_homeless,Homeless
 statistics_caption_buildings_per_year,Buildings per year
 statistics_caption_building_type_distribution,Distribution by type
 statistics_not_available,N/A
@@ -1496,7 +1507,10 @@ statistics_death_row,"{name} — age {age}, {cause} (year {year}, day {day})"
 statistics_total_births,Births: {count}
 statistics_survived,Survived: {count}
 statistics_average_children,Average children per fertile woman: {value}
-statistics_fertile_woman_row,{name} — {count} children
+statistics_fertile_woman_row,{name} — {count} children · {partner}
+statistics_fertile_woman_partner_fertile,fertile partner ({partner})
+statistics_fertile_woman_partner_not_fertile,partner not fertile ({partner})
+statistics_fertile_woman_no_partner,no partner
 statistics_total_population,Total population: {count}
 statistics_males,Males: {count}
 statistics_females,Females: {count}
@@ -1527,7 +1541,13 @@ build_bar_teaching_stump_tooltip,"Teaching stump: built where a tree has been cu
 building_category_cultural,Cultural
 building_category_recreational,Recreational
 build_blocked_needs_tree_stump,Needs a microcell with at least one cut tree (a stump)
-build_blocked_plot_needs_field,"A field plot goes next to a finished field, inside the 5×5 square starting from the shed, and never between two fields"
+build_blocked_plot_needs_field,"A plot goes next to a finished field or meadow, inside its largest square from the shed (5×5 for a field, 10×10 for a meadow)"
+plot_field_choice_title,Which field to extend?
+plot_field_choice_message,The plot touches more than one field: choose which one it will join once finished.
+plot_field_side_north,to the north
+plot_field_side_south,to the south
+plot_field_side_east,to the east
+plot_field_side_west,to the west
 rite_oral_lesson_name,Lesson
 social_rite_reject_no_convocable,Nobody to call in the village (a lesson needs children)
 building_pebble_path,Pebble path
@@ -1720,7 +1740,7 @@ domestication_pack_aggression,Pack's average aggression
 domestication_pack_hint,"Every quiet visit calms it and brings points; attacks don't, and hunting it makes it nervous."
 domestication_pack_none,No pack nearby
 domestication_state_in_progress,Domestication in progress
-domestication_wild_group,Wild {species}
+animal_wild_name,Wild {species}
 domestication_wild_group_dog,Wild wolf pack
 domestication_species_unknown,"Species not yet discovered: catch an animal alive and bring it to a cage shelter to learn about it."
 domestication_species_discovered,"New species to domesticate: {species}. It will become: {domestic}.
@@ -1732,9 +1752,9 @@ Every animal caught alive and brought to the cages earns points: adult females m
 At first we don't know how to keep them yet: in captivity they will live very briefly, sometimes only a few days, and die without leaving any meat. Don't lose heart: every point is experience, and the more you gather the longer they will survive."
 domestication_capture_hint,"Every animal caught alive and brought to a cage shelter earns points: adult females more than males, young ones little, old ones nothing."
 domestication_no_method_hint,There is no way to catch it alive yet.
-domestication_wild_group_chicken,{species}
-domestication_wild_group_donkey,{species}
-domestication_wild_group_goat,{species}
+animal_wild_name_chicken,{species}
+animal_wild_name_donkey,{species}
+animal_wild_name_goat,{species}
 domestication_will_become,It will become: {species}
 domestication_done,"From: {species}, domesticated in year {year}"
 domestication_done_no_year,From: {species}
@@ -1997,6 +2017,12 @@ drawer_weapon_without_ammo,"{weapon} in storage, but ammunition is missing: {amm
 idea_fermentation,Fermentation
 idea_fermentation_summary,Grains and juices left to rest in jars turn into new drinks.
 idea_fermentation_description,"A grain gruel forgotten for a few days in a jar starts to bubble and takes on a new taste. The group understands that, with time and the right vessels, what is gathered can be transformed: it is the beginning of beer."
+idea_village_defense,Village Defense
+idea_village_defense_summary,"Discovered by suffering the first raid. The village learns to defend itself; it opens the way to Fortifications."
+idea_village_defense_description,"After a band has carried off the fruit of our labor, we understand that working is not enough: we must also be able to defend ourselves."
+idea_fortifications,Fortifications
+idea_fortifications_summary,"Unlocks the palisade and the gate."
+idea_fortifications_description,"Those who have learned to defend themselves understand that an enclosure of sturdy stakes keeps raiders away better than any guard."
 idea_advanced_traps,Advanced Traps
 idea_advanced_traps_summary,"Pens and traps that catch large animals alive, to be brought to the pen."
 idea_advanced_traps_description,"Those who already know how to keep and raise small animals realize that a large prey, too, can be taken without killing it. With funnel enclosures and sturdy traps, large animals caught alive can be kept and raised."
@@ -2146,6 +2172,7 @@ building_slaughter_above_unit,animals
 building_kept_over_capacity,"Over capacity: {days} days before the youngest extra ones escape"
 building_kept_over_capacity_tooltip,"With a «Slaughter above» threshold young enter even over capacity. If the shelter is still over capacity after 10 days, the youngest extra ones escape into the wild."
 notification_kept_animals_escaped,"{building} over capacity: {count} {species} escaped into the wild."
+notification_kept_animals_escaped_lost_building,"{building} is gone: {count} {species} with no room elsewhere escaped into the wild."
 domestic_animals_tab_all,All
 domestic_animals_age_young,Young
 domestic_animals_age_adult,Adults
@@ -2174,6 +2201,9 @@ build_bar_clay_oven_tooltip,Clay oven
 build_bar_clay_oven_description,"A dome of fireproof clay on a stone base, with its mouth at the front. A fire is lit inside, then the embers are raked out and food is baked on the hot stone: flatbread from barley groats, bread from wheat flour, dark bread from rye flour, oatcakes from oat flakes. It keeps a stock of firewood; groats and flour are brought for each order."
 building_field_plot,Field plot
 build_bar_field_plot_tooltip,Field plot
+building_hay_meadow,Hay meadow
+build_bar_hay_meadow_tooltip,Hay meadow
+building_hay_meadow_plot,Meadow plot
 build_bar_field_plot_description,"A microcell of soil to till next to a finished field, to make it bigger: it must touch one side of the field, inside the 5×5 square starting from the shed, and never between two fields. A pick is needed."
 building_farmer_hut,Farm tools hut
 build_bar_farmer_hut_tooltip,Farm tools hut
@@ -2183,6 +2213,9 @@ build_bar_trial_garden_tooltip,Domestication garden
 build_bar_trial_garden_description,"A patch of dug soil inside a makeshift fence. It is sown with wild seeds: year after year the species becomes domestic, and from then on the harvest gives the domestic seeds for the fields."
 building_category_agriculture,Agriculture
 carried_resource_tooltip_wild_wheat,Wild wheat
+discovery_first_band_raid_title,The first raid
+discovery_first_band_raid_p1,"A band of armed strangers fell upon the village to carry off what we have. Nobody knew what to do: some ran, some stood and watched."
+discovery_first_band_raid_p2,"It must not happen again. The village discovers Village Defense: next time a band arrives we will be able to approach them, to talk or to show our strength. And from here it can think about Fortifications."
 discovery_first_wild_wheat_title,Wild wheat
 discovery_first_wild_wheat_p1,"Among the seeds gathered from the grass someone notices that some are bigger and heavier than the others, with a different ear: it isn't barley, it's wild wheat."
 discovery_first_wild_wheat_p2,"It is kept in seed jars, apart from barley, and can be given to animals. One day, in the domestication garden, people may try to domesticate it."
@@ -2420,6 +2453,19 @@ advice_no_time_to_think_tip_lesson,"Order a lesson at the Teaching stump: the te
 advice_no_time_to_think_tip_build_stump,Build a Teaching stump: during lessons teachers have a good chance of having an idea.
 advice_no_time_to_think_tip_breath,"Leave some breathing room: with fewer open orders people have time for leisure, and ideas are born from chats and quiet moments."
 advice_no_time_to_think_tip_elders,Respect the elders: they think more than the young and are the best teachers.
+advice_cage_shelter_full_title,The cage shelter is full
+advice_cage_shelter_full_p1,"Cage shelter with no room ({species}): the young are born in {days} days. Those that don't fit will escape, and every escape costs domestication points."
+advice_cage_shelter_full_p2,"The more points you have, the longer caged animals live and the fewer places free up: that's why the last points are the hardest."
+advice_cage_shelter_full_tip_slaughter,"Slaughter the extra males and the old animals, keep one adult male and young females: lose a few points now so you don't lose more later."
+advice_cage_shelter_full_tip_threshold,Turn on «Slaughter above» on the shelter.
+advice_cage_shelter_full_tip_build,Build another cage shelter.
+advice_tools_all_borrowed_title,All tools are borrowed
+advice_tools_all_borrowed_p1,"{name} is waiting for a tool for {tools}: there are none in storage, and the village's ones ({count}: {tool_names}) are borrowed by whoever is using them."
+advice_tools_all_borrowed_p2,"Whoever holds a borrowed tool takes it back to storage only after finishing the jobs that use it."
+advice_tools_all_borrowed_tip_min,"Raise the minimum in Stock management: the light-blue number in brackets in the Qty column tells how many are borrowed."
+advice_tools_all_borrowed_tip_requeue,"Or put the waiting worker's job back in the queue: someone who already has the tool will take it."
+advice_tools_all_borrowed_others,{name} and {count} others
+warehouse_column_quantity_tooltip,"How many the village has. The light-blue number in brackets is the borrowed part, on the belt of whoever is using it: it goes back to storage by itself and already counts toward the stock."
 random_event_building_fire_name,Building fire
 rubble_origin_fire,Fire of {building}
 notification_building_fire,"Fire! {name} sees the flames: {building} is burning"
@@ -2442,6 +2488,8 @@ market_merchant_empty,The merchant has no goods to offer.
 market_want_tooltip,Quantity asked from the merchants
 market_column_merchant,Merchant
 market_column_village,Village
+market_column_quantity,Quantity
+market_column_price,Price
 market_trade,Trade
 market_check_later,Decide later
 market_let_them_go,Let them go
@@ -2467,7 +2515,45 @@ market_deal_waiting_days,"Deal made: someone from the village must arrive within
 market_deal_negotiating,Deal made: trading with the merchants.
 market_deal_goods_down,"Deal made: the merchants' goods are on the ground, {done} of {total} delivered."
 market_deal_open_tooltip,There is already a deal with this caravan
-notification_merchants_arrived,"A merchant caravan has arrived at the feast ground. They stay {days} days."
+notification_merchants_arrived,"A merchant caravan has arrived at the feast ground. They stay {days} days. Click on them to talk to them."
+notification_band_arrived,"A band of {count} armed men has stopped near the village. Click on them to observe them."
+band_dialog_title,Band of strangers
+band_option_ignore,Ignore them
+band_option_ignore_tooltip,"Do nothing: the band decides on its own. Closes the window."
+band_label_armament,Equipment
+band_label_strength,Strength
+band_label_hunger,Hunger
+band_label_nature,Nature
+band_label_attitude,Attitude
+band_raiding_now,They are raiding the village!
+band_report_loot,Loot
+band_report_by_building,Taken from
+band_outcome_left_in_peace,"They leave in peace, without touching the village."
+band_outcome_raid_success,Successful raid: they leave with the loot.
+band_outcome_raid_empty,Failed raid: they leave empty-handed.
+band_outcome_nothing_to_take,They found nothing to take and leave.
+band_armament_poor,Poorly armed
+band_armament_armed,Well armed
+band_armament_well,Armed to the teeth
+band_balance_us,Village
+band_balance_them,Band
+band_strength_weaker,Weaker than us
+band_strength_equal,Equal to us
+band_strength_stronger,Stronger than us
+band_hunger_fed,Well fed
+band_hunger_hungry,Hungry
+band_hunger_desperate,Desperate
+notification_band_raid_loot,"Successful raid: {loot}."
+notification_band_raid_empty,"The band flees empty-handed."
+notification_band_raid_nothing,"The band finds nothing to take and leaves."
+notification_band_left,"The band leaves without touching the village."
+notification_band_attack,"The band attacks the village!"
+band_nature_peaceful,Peaceful
+band_nature_neutral,Neither peaceful nor warlike
+band_nature_warlike,Warlike
+band_attitude_curious,Curious
+band_attitude_wary,Suspicious
+band_attitude_hostile,Hostile
 market_close,Close
 market_thoughts_row,Suggestions: {idea}
 market_price_merchant_tooltip,Price per unit: the merchant sells at +{percent}% of the value
@@ -2484,3 +2570,33 @@ toolkit_container_unit_empty_water,Empty jar
 toolkit_container_unit_missing,Jar not mounted
 toolkit_container_unit_missing_water,Jar not mounted
 toolkit_container_unit_uses,Uses left: {uses} of {max}
+military_tooltip,Military
+notification_band_arrived_known,"A band of {count} armed men has stopped near the village. Click on them to decide what to do."
+band_first_encounter,"Armed men we do not know. We do not know who they are or what they want, and we do not know how to approach them. Perhaps one day we will learn."
+band_dialog_exit,Leave
+band_option_approach,Approach
+band_option_approach_soon,"Approach the band: talk to them, or show your strength. (Not active yet.)"
+military_tab_status,Status
+military_tab_events,Events
+military_status_none,No military ready: the village has no organized forces yet.
+military_events_empty,Nothing has happened yet.
+military_event_year,Year
+military_event_band_title,"Band of {count} men, day {day}"
+military_event_band_present,"A band is camped near the village. Click for details."
+military_event_band_peace,"A band left in peace. Click for details."
+military_event_band_raid,"Raid. Click for details."
+military_event_band_raid_empty,"Empty-handed raid. Click for details."
+military_event_band_nothing,"A band attacked but found nothing to take. Click for details."
+notification_click_to_go,Click to go there.
+military_label_raid_duration,Raid duration
+military_hours,"{hours} hours"
+military_hour_one,1 hour
+military_label_response,Our response
+military_response_none,no intervention
+danger_band_raid,Raiders
+skill_military_label,Military
+skill_military_short,Mil.
+statistics_influence_military,Military
+statistics_influence_value_events,{name}: {value} (from events only)
+military_experience_value,Military experience: {value}
+military_experience_tooltip,"Grows with military events in the village: for now, each raid suffered."

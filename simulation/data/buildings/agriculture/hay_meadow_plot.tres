@@ -1,0 +1,30 @@
+[gd_resource type="Resource" script_class="BuildingRules" format=3]
+
+[ext_resource type="Script" uid="uid://b8pl3yflicmtn" path="res://simulation/scripts/core/BuildingRules.gd" id="1_hay_meadow_plot"]
+
+; Appezzamento di prato (2026-12-02, richiesta utente): una microcella in più del Prato da foraggio, dentro il suo quadrato
+; di 10×10 dal capanno. Non ha un pulsante suo: si piazza con l'Appezzamento, che diventa questo quando tocca un prato
+; (GameScene._start_building_task_at, BuildingRules.field_plot_type del prato). Solo il tratto di recinto di bastoni:
+; niente piccone, niente corde, poco lavoro. Finito entra nel prato come lotto nuovo, già d'erba.
+[resource]
+script = ExtResource("1_hay_meadow_plot")
+building_name = "building_hay_meadow_plot"
+category = 12
+required_idea_id = "agriculture"
+also_required_idea_id = "animal_husbandry"
+min_construction_days = 1
+required_labor = 100
+max_builders = 1
+lifespan_years = 25
+max_durability = 100
+defense = 5
+required_materials = {
+"stick": 4
+}
+required_space = 1
+has_door = false
+visibility_radius = 1
+extends_field = true
+people_path_weight_scale = 4.0
+closed_to_animals = true
+non_flammable = true

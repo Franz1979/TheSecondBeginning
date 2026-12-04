@@ -331,6 +331,10 @@ var crop_lots: Array[CropLot] = []
 # Appezzamenti entrati nel campo (2026-11-15, richiesta utente — passo 2): microcelle in più oltre al 3×3, in coordinate di
 # griglia NON ruotate del campo ((0,0) = il capanno, FieldShape.base_cell_of). Vuoto per ogni altro edificio. Salvato.
 var field_extra_cells: Array[Vector2i] = []
+# Campo scelto per l'appezzamento (2026-12-02, richiesta utente): quando l'appezzamento tocca più campi, quello scelto al
+# piazzamento (Building.id); a costruzione finita entra lì (BuildingLifecycleService.merge_field_plot). -1 = nessuna scelta
+# (un solo campo vicino, o salvataggi di prima). Salvato.
+var plot_field_id: int = -1
 # Guado sul gradino diagonale (2026-11-28, richiesta utente): microcella compagna del guado di pietre quando il ruscello fa
 # un gradino a Z (StreamMicrocellService.ford_partner_candidates), scelta col cursore al piazzamento. Il guado vale su
 # tutte e due (BuildingFootprint.cells_of) e costa uno. NO_FORD_PARTNER = nessuna (tratto dritto, ogni altro edificio). Salvato.

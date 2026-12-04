@@ -123,6 +123,7 @@ func load_game_from_json(file_path: String) -> LoadedGame:
 	# .get(key, -1.0) per compatibilità con save precedenti l'introduzione dello zoom camera
 	# (vedi GameData) — -1.0 è lo stesso default "mai valorizzato" della classe.
 	game_data.camera_zoom = float(data["game"].get("camera_zoom", -1.0))
+	game_data.camera_3d_distance = float(data["game"].get("camera_3d_distance", -1.0))
 	# .get(key, 0.0/0.0/false) per compatibilità con save precedenti l'introduzione della posizione
 	# camera (vedi GameData) — stessi default "mai valorizzata" della classe.
 	game_data.camera_x = float(data["game"].get("camera_x", 0.0))
@@ -565,6 +566,11 @@ func load_game_from_json(file_path: String) -> LoadedGame:
 			continue
 		game_data.visitor_parties.append(party)
 		game_data.next_visitor_party_id = maxi(game_data.next_visitor_party_id, party.id + 1)
+	# Storico delle bande (2026-12-04) — .get(key, []) per i salvataggi precedenti; voci non valide scartate.
+	game_data.band_history.clear()
+	for raw_entry in data["game"].get("band_history", []):
+		if raw_entry is Dictionary:
+			game_data.band_history.append((raw_entry as Dictionary).duplicate(true))
 	# Zone di lavoro (2026-09-27) — .get(key, []) per i salvataggi precedenti; voci non valide scartate. Il prossimo id
 	# non scende mai sotto quello di una zona caricata.
 	game_data.work_areas.clear()
@@ -726,6 +732,10 @@ func load_game_from_json(file_path: String) -> LoadedGame:
 				state.tree_claimed_lots[Vector2i(int(pos_data["x"]), int(pos_data["y"]))] = true
 			for pos_data in state_data.get("shrub_claimed_lots", []):
 				state.shrub_claimed_lots[Vector2i(int(pos_data["x"]), int(pos_data["y"]))] = true
+			var seed_origins_data: Dictionary = state_data.get("neighbor_seed_origins", {})
+			for type_key in seed_origins_data.keys():
+				var origin_data: Dictionary = seed_origins_data[type_key]
+				state.neighbor_seed_origins[int(type_key)] = Vector2i(int(origin_data["x"]), int(origin_data["y"]))
 			# Disposizione salvata della vegetazione (2026-10-24, progetto B fase 1). Assente (salvataggi precedenti) =
 			# non pronta: la rifà il generatore alla prima vista.
 			VegetationLayoutService.load_save_data(state, state_data.get("vegetation_layout", {}))
@@ -940,6 +950,8 @@ func load_game_from_json(file_path: String) -> LoadedGame:
 			building.field_extra_cells.clear()
 			for cell_data in building_data.get("field_extra_cells", []):
 				building.field_extra_cells.append(Vector2i(int(cell_data[0]), int(cell_data[1])))
+			# Campo scelto per l'appezzamento (2026-12-02): assente nei salvataggi precedenti.
+			building.plot_field_id = int(building_data.get("plot_field_id", -1))
 			# Guado sul gradino diagonale (2026-11-28): assente nei salvataggi precedenti (nessuna compagna).
 			var saved_partner: Array = building_data.get("ford_partner", [-1, -1])
 			building.ford_partner = Vector2i(int(saved_partner[0]), int(saved_partner[1])) if saved_partner.size() == 2 else Building.NO_FORD_PARTNER
@@ -1148,6 +1160,8 @@ func load_game_from_json(file_path: String) -> LoadedGame:
 				village.influence_values[int(influence_key)] = float(influence_values[influence_key])
 			# Coesione (2026-10-14): 50 per i salvataggi precedenti.
 			village.cohesion = float(village_data.get("cohesion", VillageCohesionService.INITIAL_COHESION))
+			# Esperienza militare (2026-12-05): 0 per i salvataggi precedenti.
+			village.military_experience = float(village_data.get("military_experience", 0.0))
 			human_folk.villages.append(village)
 
 		for individual_data in human_data["individuals"]:
@@ -1300,6 +1314,8 @@ func load_game_from_json(file_path: String) -> LoadedGame:
 			individual.skill_farming = float(individual_data.get("skill_farming", 0.0))
 			# skill_husbandry (2026-11-16): 0.0 per i save precedenti alla skill.
 			individual.skill_husbandry = float(individual_data.get("skill_husbandry", 0.0))
+			# skill_military (2026-12-04): 0.0 per i save precedenti alla skill.
+			individual.skill_military = float(individual_data.get("skill_military", 0.0))
 			# Capacità di trasporto (2026-09-08, richiesta utente) — .get() con default "non sta
 			# trasportando nulla": un save precedente a questo campo non può avere mai avuto un
 			# individuo in trasporto (nessun PickUp esiste ancora), quindi il default è sempre

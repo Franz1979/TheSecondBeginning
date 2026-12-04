@@ -9,7 +9,7 @@ max_durability = 400
 defense = 200
 building_name = "building_palisade"
 category = 5
-required_idea_id = "advanced_paleolithic_constructions"
+required_idea_id = "fortifications"
 required_labor = 2000
 required_materials = {
 "fiber_rope": 4,

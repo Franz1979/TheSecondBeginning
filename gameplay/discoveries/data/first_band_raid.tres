@@ -1,0 +1,14 @@
+[gd_resource type="Resource" script_class="DiscoveryHintRules" format=3]
+
+[ext_resource type="Script" path="res://gameplay/discoveries/scripts/DiscoveryHintRules.gd" id="1_rules"]
+
+; Prima razzia subita (2026-12-03, richiesta utente — filone militare): la prima volta che una banda attacca il villaggio
+; (anche se non trova niente da prendere) il villaggio scopre Difesa del villaggio.
+[resource]
+script = ExtResource("1_rules")
+id = "first_band_raid"
+title_key = "discovery_first_band_raid_title"
+paragraph_keys = Array[String](["discovery_first_band_raid_p1", "discovery_first_band_raid_p2"])
+trigger_type = 4
+close_action = 1
+grant_idea_id = "village_defense"

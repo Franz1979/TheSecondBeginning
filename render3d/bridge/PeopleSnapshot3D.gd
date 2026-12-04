@@ -26,6 +26,15 @@ var selected := PackedByteArray()
 # Travois trainato (2026-11-28): 0 = niente, 1 = travois vuoto, 2 = travois con carico (zaino non vuoto o un corpo in
 # spalla: si vede il fagotto).
 var towing := PackedByteArray()
+# Arma in mano (2026-12-01, filone militare passo 1b): nome della risorsa (es. "wooden_spear"), vuoto se niente. Per ora
+# solo i membri della banda (People3D.HELD_WEAPONS dice quali si disegnano).
+var weapons := PackedStringArray()
+# Aura di DEBUG (2026-12-02, richiesta utente: da ferma la banda quasi non si vede): un disco rosso sopra ogni gruppo
+# segnato (GameStateReader.DEBUG_MARK_BAND). Centro (x, z) nel mondo 3D, centro in microcelle assolute (per l'altezza del
+# terreno), raggio in microcelle. Array paralleli a parte.
+var aura_positions := PackedVector2Array()
+var aura_grounds := PackedVector2Array()
+var aura_radii := PackedFloat32Array()
 
 # Morti a terra (2026-11-21, DeadBodyView del 2D): stessi pupazzi, distesi a faccia in giù. Array paralleli a parte.
 # Centro del corpo (busto) come `positions`/`grounds`; `dead_heads` = direzione dalla vita alla testa (x = est, y = sud).
@@ -53,6 +62,10 @@ func clear() -> void:
 	pregnant.clear()
 	selected.clear()
 	towing.clear()
+	weapons.clear()
+	aura_positions.clear()
+	aura_grounds.clear()
+	aura_radii.clear()
 	dead_positions.clear()
 	dead_grounds.clear()
 	dead_heads.clear()

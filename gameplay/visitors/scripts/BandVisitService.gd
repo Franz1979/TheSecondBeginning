@@ -1,0 +1,381 @@
+class_name BandVisitService
+extends RefCounted
+
+# Sosta della banda (2026-12-01, richiesta utente — filone militare, passo 1a: arriva, si ferma a distanza, riparte).
+# Stateless, funzioni statiche. Girato ogni secondo reale da GameSimulation.tick_second con il momento di gioco `now` (in
+# giorni), accanto a MerchantVisitService.tick. Una banda ferma (fase STAYING, VisitorService._on_target_reached) riceve
+# al primo giro il suo momento di partenza (VisitorParty.depart_day, salvato) e l'avviso d'arrivo; passato quello riparte
+# verso il bordo (VisitorService.dismiss) e sparisce. Per ora non fa altro: scelte del giocatore, umore e razzia verranno
+# nei passi successivi.
+
+# Giorni di gioco di sosta, a caso tra i due estremi (richiesta utente: 2-3 giorni).
+const STAY_DAYS_MIN: float = 2.0
+const STAY_DAYS_MAX: float = 3.0
+
+# Grido della banda all'arrivo, per attirare l'attenzione (2026-12-01, richiesta utente: band_call.wav): lo imposta
+# GameScene (stesso schema di MerchantVisitService.arrival_emitter). Riceve la VisitorParty.
+static var arrival_emitter: Callable = Callable()
+# Attacco della banda (2026-12-03, richiesta utente — la prima razzia subita fa scoprire Difesa del villaggio): lo imposta
+# GameScene (scoperta BAND_RAID_SUFFERED). Riceve la VisitorParty. Chiamato quando una banda che ha attaccato (anche senza
+# niente da prendere) esce dalla mappa (BandRaidService.raid_left; 2026-12-04, richiesta utente: prima all'attacco, e la
+# scoperta copriva gli avvisi della razzia).
+static var raid_emitter: Callable = Callable()
+
+
+# Log TEMPORANEO (2026-12-01, prova dell'utente: banda ferma subito sul bordo, nella nebbia): perché si è fermata.
+# Motivo ("vista dal villaggio" se la microcella è nel raggio di vista adesso, altrimenti "distanza minima"), ultimo giorno in cui
+# la nebbia l'ha vista contro oggi, distanza dal centro, abitanti entro STOP_LOG_RADIUS (coordinate globali, anche dalle
+# macrocelle accanto) e il più vicino. Da togliere quando la fermata è verificata.
+const STOP_LOG_RADIUS: float = 10.0
+
+
+static func log_stop_reason(party: VisitorParty, live_cells: Dictionary, today: int, individuals: Array[HumanIndividual], world: World = null) -> void:
+	if not DebugLogging.ENABLED:
+		return
+	var microcell := Vector2i(party.position.floor())
+	var last_seen := -1
+	var has_memory := false
+	if live_cells.has(party.macro_coords):
+		var cell: LiveMacroCell = live_cells[party.macro_coords]
+		if cell.fog_of_war_renderer != null and cell.fog_of_war_renderer.fog_of_war_memory != null:
+			has_memory = true
+			last_seen = int(cell.fog_of_war_renderer.fog_of_war_memory.last_seen_by_position.get(microcell, -1))
+	var seen := VisitorService.is_visible_now(live_cells, party.macro_coords, party.position)
+	var edge := VisitorService.band_edge_distance(party, world) if world != null else INF
+	var band_global := Vector2(party.macro_coords) * float(World.WIDTH) + party.position
+	var near := 0
+	var nearest_distance := INF
+	var nearest_label := "nessuno"
+	for member in individuals:
+		var member_global := Vector2(member.home_macro_coords) * float(World.WIDTH) + member.position
+		var distance := member_global.distance_to(band_global)
+		if distance <= STOP_LOG_RADIUS:
+			near += 1
+		if distance < nearest_distance:
+			nearest_distance = distance
+			nearest_label = "#%d %s a %.1f (macrocella %s, %s)" % [member.id, member.name, distance, str(member.home_macro_coords), str(member.position.floor())]
+	print("[BAND] Banda #%d ferma: bordo del villaggio a %.1f (fermata a %.1f, atteggiamento %s); vista adesso %s; microcella %s, distanza dal centro %.1f; nebbia: memoria %s, vista l'ultima volta il giorno %d, oggi %d; abitanti entro %d: %d; il più vicino: %s." % [
+		party.id, edge, VisitorService.band_stop_distance(party), str(party.band_attitude), "sì" if seen else "no", str(microcell), party.position.distance_to(party.target_point),
+		"presente" if has_memory else "ASSENTE", last_seen, today, int(STOP_LOG_RADIUS), near, nearest_label])
+
+
+# --- Armamento e forza (2026-12-03, richiesta utente — parole nella finestra della banda, niente dettagli) ---
+# Valore di un'arma = il suo attack_power nel .tres; per un'arma a munizioni (l'arco) quello della munizione migliore
+# (le frecce), come HuntService.get_attack_power. Armamento = media per uomo della banda; forza = somma. La forza del
+# villaggio: i difensori (adulti fertili, maturi e anziani) prendono le armi del villaggio (in mano e nelle scorte, solo
+# quelle che una banda può portare: BandVisitEvent.WEAPON_WEIGHTS; l'arco solo con delle frecce) dalla più forte in giù,
+# una a testa; chi resta senza vale BARE_HANDS_POWER.
+const ARMAMENT_POOR_BELOW: float = 11.0
+const ARMAMENT_WELL_ABOVE: float = 15.0
+const BARE_HANDS_POWER: float = 1.0
+const STRENGTH_WEAKER_BELOW: float = 0.7
+const STRENGTH_STRONGER_ABOVE: float = 1.3
+
+
+# Valore di `weapon_name`. `available` (nome -> quantità), se dato, limita le munizioni a quelle presenti (0 se nessuna).
+static func weapon_power(weapon_name: String, available: Variant = null) -> float:
+	var rules := CaloricCalculator.get_caloric_source_rules(weapon_name)
+	if rules == null:
+		return 0.0
+	if rules.required_ammo_category < 0:
+		return rules.attack_power
+	var best := 0.0
+	for ammo_name in ToolGateService.get_tools_covering(rules.required_ammo_category):
+		if available != null and int((available as Dictionary).get(ammo_name, 0)) <= 0:
+			continue
+		var ammo_rules := CaloricCalculator.get_caloric_source_rules(ammo_name)
+		if ammo_rules != null:
+			best = maxf(best, ammo_rules.attack_power)
+	return best
+
+
+# Arma più comune nella banda ("" se tutti a mani nude): l'icona dell'Equipaggiamento nella finestra.
+static func main_weapon(party: VisitorParty) -> String:
+	var counts: Dictionary = {}
+	var best := ""
+	for member in party.members:
+		var weapon := String(member.get("weapon", ""))
+		if weapon == "":
+			continue
+		counts[weapon] = int(counts.get(weapon, 0)) + 1
+		if best == "" or int(counts[weapon]) > int(counts[best]):
+			best = weapon
+	return best
+
+
+static func band_armament(party: VisitorParty) -> float:
+	if party.members.is_empty():
+		return 0.0
+	return band_strength(party) / float(party.members.size())
+
+
+static func band_strength(party: VisitorParty) -> float:
+	var total := 0.0
+	for member in party.members:
+		var weapon := String(member.get("weapon", ""))
+		total += weapon_power(weapon) if weapon != "" else BARE_HANDS_POWER
+	return total
+
+
+# Attrezzi del villaggio: nome -> quantità, quelli in mano (cintura) più le scorte (VillageStockService).
+static func village_tool_pool(world: World, individuals: Array[HumanIndividual]) -> Dictionary:
+	var pool: Dictionary = {}
+	for member in individuals:
+		for slot in range(member.get_tool_slot_count()):
+			var tool_name := member.get_equipped_tool(slot)
+			if tool_name != "":
+				pool[tool_name] = int(pool.get(tool_name, 0)) + 1
+	var stock := VillageStockService.get_village_stock(world)
+	for resource_name in stock:
+		pool[resource_name] = int(pool.get(resource_name, 0)) + int(stock[resource_name])
+	return pool
+
+
+# Armi che il villaggio conosce (2026-12-03, richiesta utente — armi delle bande della stessa epoca): tra quelle che una
+# banda può portare (BandVisitEvent.WEAPON_WEIGHTS), quelle che ha già (in mano o nelle scorte) o che sa fabbricare:
+# una delle loro postazioni (recipe_workstation_types) ha le idee richieste già completate (come
+# GameScene._building_type_availability). Il fuoco non chiede idee: lancia di legno e coltello si conoscono da subito.
+static func known_weapons(folk: Folk, pool: Dictionary) -> Array[String]:
+	var known: Array[String] = []
+	for weapon in BandVisitEvent.WEAPON_WEIGHTS:
+		var weapon_name := String(weapon)
+		if int(pool.get(weapon_name, 0)) > 0 or _can_craft(weapon_name, folk):
+			known.append(weapon_name)
+	return known
+
+
+static func _can_craft(resource_name: String, folk: Folk) -> bool:
+	var rules := CaloricCalculator.get_caloric_source_rules(resource_name)
+	if rules == null:
+		return false
+	for workstation in rules.recipe_workstation_types:
+		var building_rules := BuildingCalculator.get_building_rules(String(workstation))
+		if building_rules == null:
+			continue
+		var unlocked := true
+		for idea_id in [building_rules.required_idea_id, building_rules.also_required_idea_id]:
+			if idea_id != "" and (folk == null or not folk.completed_ideas.has(idea_id)):
+				unlocked = false
+		if unlocked:
+			return true
+	return false
+
+
+# [forza, difensori, armati]: forza del villaggio, quanti difensori, quanti di loro hanno un'arma.
+static func village_strength(game_data: GameData, world: World, individuals: Array[HumanIndividual]) -> Array:
+	var defenders := 0
+	for member in individuals:
+		var age_band := GameContext.age_band_for(member, game_data)
+		if age_band == HumanTypes.AgeBand.FERTILE_ADULT or age_band == HumanTypes.AgeBand.MATURE_ADULT \
+				or age_band == HumanTypes.AgeBand.OLD:
+			defenders += 1
+	var pool := village_tool_pool(world, individuals)
+	var powers: Array[float] = []
+	for weapon in BandVisitEvent.WEAPON_WEIGHTS:
+		var quantity := mini(int(pool.get(weapon, 0)), defenders)
+		var power := weapon_power(String(weapon), pool)
+		if power <= 0.0:
+			continue
+		for k in range(quantity):
+			powers.append(power)
+	powers.sort()
+	powers.reverse()
+	var armed := mini(powers.size(), defenders)
+	var total := float(defenders - armed) * BARE_HANDS_POWER
+	for i in range(armed):
+		total += powers[i]
+	return [total, defenders, armed]
+
+
+# Forza della banda rispetto al villaggio: -1 più deboli, 0 pari, 1 più forti (STRENGTH_WEAKER_BELOW/_STRONGER_ABOVE).
+static func strength_tier(party: VisitorParty, game_data: GameData, world: World, individuals: Array[HumanIndividual]) -> int:
+	return _strength_tier_of(band_strength(party), float(village_strength(game_data, world, individuals)[0]))
+
+
+static func _strength_tier_of(strength: float, village_total: float) -> int:
+	var ratio := strength / village_total if village_total > 0.0 else INF
+	if ratio < STRENGTH_WEAKER_BELOW:
+		return -1
+	if ratio > STRENGTH_STRONGER_ABOVE:
+		return 1
+	return 0
+
+
+# Momento della visita per la finestra (2026-12-03, richiesta utente): "staying" (in arrivo o in sosta: stato e scelte),
+# "raiding" (stato, senza scelte), "leaving" (resoconto: esito e bottino, report()).
+static func dialog_view(party: VisitorParty) -> String:
+	match party.phase:
+		VisitorTypes.Phase.RAIDING:
+			return "raiding"
+		VisitorTypes.Phase.LEAVING:
+			return "leaving"
+	return "staying"
+
+
+# Resoconto della visita: "outcome_text" (frase), "loot" (nome -> quantità, totale) e "by_building" (Array di
+# [nome dell'edificio tradotto, nome -> quantità]).
+static func report(party: VisitorParty) -> Dictionary:
+	var by_building: Array = []
+	for key in party.band_loot_by_building:
+		var entry: Dictionary = party.band_loot_by_building[key]
+		by_building.append([GameContext.tr_text("building_" + String(entry.get("type", ""))), entry.get("loot", {})])
+	return {
+		"outcome_text": GameContext.tr_text(OUTCOME_KEYS[party.band_outcome])
+			if party.band_outcome > 0 and party.band_outcome < OUTCOME_KEYS.size() else "",
+		"loot": party.band_loot,
+		"by_building": by_building,
+	}
+
+
+const DEFENSE_IDEA_ID := "village_defense"
+
+
+# Frase dell'esito per VisitorTypes.BandOutcome (NONE senza frase).
+const OUTCOME_KEYS: Array[String] = ["", "band_outcome_left_in_peace", "band_outcome_raid_success", "band_outcome_raid_empty",
+	"band_outcome_nothing_to_take"]
+
+
+# Contenuto della finestra della banda (BandDialog.open_band), frasi già tradotte, numeri solo nel log [BAND]:
+# "armament" (frase), "strength" (frase), "strength_tier" (-1 più deboli, 0 pari, 1 più forti: la bilancia),
+# "hunger" (VisitorTypes.BandHunger, -1 se sconosciuta: la ciotola) e "hunger_text" (frase, "" se sconosciuta).
+static func describe(party: VisitorParty, game_data: GameData, world: World, individuals: Array[HumanIndividual]) -> Dictionary:
+	var armament := band_armament(party)
+	var strength := band_strength(party)
+	var village: Array = village_strength(game_data, world, individuals)
+	var village_total: float = village[0]
+	var ratio := strength / village_total if village_total > 0.0 else INF
+	var armament_key := "band_armament_armed"
+	if armament < ARMAMENT_POOR_BELOW:
+		armament_key = "band_armament_poor"
+	elif armament > ARMAMENT_WELL_ABOVE:
+		armament_key = "band_armament_well"
+	var tier := _strength_tier_of(strength, village_total)
+	var strength_key: String = {-1: "band_strength_weaker", 0: "band_strength_equal", 1: "band_strength_stronger"}[tier]
+	if DebugLogging.ENABLED:
+		print("[BAND] Banda #%d: armamento %.1f per uomo (%s), forza %.0f; villaggio %.0f (%d difensori, %d armati): rapporto %.2f (%s)." % [
+			party.id, armament, armament_key, strength, village_total, int(village[1]), int(village[2]), ratio, strength_key])
+	# Fame (2026-12-03, VisitorParty.band_hunger): nessuna riga per una banda salvata prima che ci fosse.
+	var hunger := party.band_hunger if party.band_hunger >= 0 and party.band_hunger < HUNGER_KEYS.size() else -1
+	return {
+		"armament": GameContext.tr_text(armament_key),
+		"strength": GameContext.tr_text(strength_key),
+		"strength_tier": tier,
+		"hunger": hunger,
+		"hunger_text": GameContext.tr_text(HUNGER_KEYS[hunger]) if hunger >= 0 else "",
+		"view": dialog_view(party),
+		# "Mostrati in forze" solo con Difesa del villaggio (2026-12-03, richiesta utente).
+		"has_defense": has_defense(),
+		"report": report(party),
+		"main_weapon": main_weapon(party),
+		"nature": party.band_nature if party.band_nature >= 0 and party.band_nature < NATURE_KEYS.size() else -1,
+		"nature_text": GameContext.tr_text(NATURE_KEYS[party.band_nature])
+			if party.band_nature >= 0 and party.band_nature < NATURE_KEYS.size() else "",
+		"attitude": attitude_tier(party),
+		"attitude_text": GameContext.tr_text(ATTITUDE_KEYS[attitude_tier(party)]) if attitude_tier(party) >= 0 else "",
+	}
+
+
+# Riga della fame per VisitorTypes.BandHunger.
+const HUNGER_KEYS: Array[String] = ["band_hunger_fed", "band_hunger_hungry", "band_hunger_desperate"]
+# Atteggiamento a parole (2026-12-03): punteggio fino a ATTITUDE_CURIOUS_MAX curiosi, da ATTITUDE_HOSTILE_FROM ostili, in
+# mezzo diffidenti. -1 se la banda non ha atteggiamento.
+const ATTITUDE_CURIOUS_MAX: int = -1
+const ATTITUDE_HOSTILE_FROM: int = 2
+
+
+static func attitude_tier(party: VisitorParty) -> int:
+	return attitude_tier_of_score(party.band_attitude)
+
+
+# Anche per lo storico (BandHistoryService.entry_info), che conserva solo il punteggio.
+static func attitude_tier_of_score(score: int) -> int:
+	if score == VisitorParty.BAND_ATTITUDE_UNKNOWN:
+		return -1
+	if score <= ATTITUDE_CURIOUS_MAX:
+		return VisitorTypes.BandAttitude.CURIOUS
+	if score >= ATTITUDE_HOSTILE_FROM:
+		return VisitorTypes.BandAttitude.HOSTILE
+	return VisitorTypes.BandAttitude.WARY
+
+
+# Razzia sempre a fine sosta (2026-12-04, richiesta utente: una banda che arriva e se ne va senza conseguenze è un evento
+# sprecato; prima un tiro sull'atteggiamento, ~2 volte su 3). Sarà il villaggio a evitarla, con Avvicinati (Parlaci,
+# Mostrati in forze: da fare); indole e atteggiamento decideranno il prezzo della pace e la durezza della razzia.
+static func will_raid(_party: VisitorParty) -> bool:
+	return true
+
+
+# Il villaggio sa trattare con le bande (2026-12-04): idea «Difesa del villaggio», scoperta alla prima razzia. Prima, la
+# finestra mostra solo il primo incontro (testo ed Esci) e l'avviso d'arrivo invita a osservarli.
+static func has_defense() -> bool:
+	return GameSettings.active_human_folk != null and GameSettings.active_human_folk.completed_ideas.has(DEFENSE_IDEA_ID)
+
+
+# Righe dell'atteggiamento (VisitorTypes.BandAttitude) e dell'indole (VisitorTypes.BandNature).
+const ATTITUDE_KEYS: Array[String] = ["band_attitude_curious", "band_attitude_wary", "band_attitude_hostile"]
+const NATURE_KEYS: Array[String] = ["band_nature_peaceful", "band_nature_neutral", "band_nature_warlike"]
+
+
+static func tick(game_data: GameData, world: World, now: float, effects: GameEffects = null,
+		individuals: Array[HumanIndividual] = []) -> void:
+	if game_data == null or game_data.visitor_parties.is_empty():
+		return
+	for party in game_data.visitor_parties:
+		if party.party_type != VisitorTypes.PartyType.BAND:
+			continue
+		# Chi vede i razziatori scappa (2026-12-04), finché razziano o fuggono col bottino.
+		if party.phase == VisitorTypes.Phase.RAIDING or party.band_fleeing:
+			BandRaidService.scare_villagers(party, individuals, world, game_data)
+		# Razzia finita (2026-12-03): tutti hanno il loro carico, la banda fugge; avviso col bottino.
+		if party.phase == VisitorTypes.Phase.RAIDING:
+			if BandRaidService.all_done(party):
+				var loot := BandRaidService.finish_raid(party, world)
+				BandHistoryService.record_outcome(game_data, party, now)
+				MilitaryExperienceService.add_raid_suffered(world)
+				if effects != null:
+					# Il bottino in breve; il resoconto si apre da solo quando escono dalla mappa (GameScene._on_band_raid_suffered).
+					effects.notify(NotificationTypes.NotificationPopupType.BAND_RAID_LOOT,
+						GameContext.tr_text("notification_band_raid_loot").format({"loot": BandRaidService.loot_text(loot)})
+						if not loot.is_empty() else GameContext.tr_text("notification_band_raid_empty"), false,
+						NotificationTypes.target_party(party.id))
+			continue
+		if party.phase != VisitorTypes.Phase.STAYING:
+			continue
+		if party.depart_day < 0.0:
+			var stay_days := randf_range(STAY_DAYS_MIN, STAY_DAYS_MAX)
+			party.depart_day = now + stay_days
+			if DebugLogging.ENABLED:
+				print("[BAND] Banda #%d resta %.1f giorni (partenza al giorno %.2f)." % [party.id, stay_days, party.depart_day])
+			if arrival_emitter.is_valid():
+				arrival_emitter.call(party)
+			if effects != null:
+				# Dopo Difesa del villaggio (2026-12-04): "per decidere cosa fare" invece di "per osservarli".
+				effects.notify(NotificationTypes.NotificationPopupType.BAND_ARRIVED,
+					GameContext.tr_text("notification_band_arrived_known" if has_defense() else "notification_band_arrived")
+						.format({"count": party.members.size()}), false, NotificationTypes.target_party(party.id))
+		elif now >= party.depart_day:
+			# Fine sosta (2026-12-03, richiesta utente — passo 2, prima delle scelte del giocatore): attaccano o no secondo
+			# l'atteggiamento finale. Per ora l'attacco è solo l'avviso; poi se ne vanno comunque.
+			var attack := will_raid(party)
+			if DebugLogging.ENABLED:
+				print("[BAND] Banda #%d fine sosta: atteggiamento %d: %s." % [party.id, party.band_attitude,
+					"ATTACCA" if attack else "se ne va"])
+			if attack and effects != null:
+				effects.notify(NotificationTypes.NotificationPopupType.BAND_ATTACK,
+					GameContext.tr_text("notification_band_attack"), false, NotificationTypes.target_party(party.id))
+			# Razzia (2026-12-03, passo 1: senza difesa): se c'è qualcosa da prendere; altrimenti se ne va.
+			if attack and BandRaidService.start_raid(party, world):
+				BandHistoryService.record_raid_start(game_data, party, now)
+				continue
+			party.band_outcome = VisitorTypes.BandOutcome.NOTHING_TO_TAKE if attack else VisitorTypes.BandOutcome.LEFT_IN_PEACE
+			BandHistoryService.record_outcome(game_data, party)
+			# Attacco senza niente da prendere (2026-12-03, richiesta utente): un avviso che chiude quello d'attacco.
+			if attack and effects != null:
+				effects.notify(NotificationTypes.NotificationPopupType.BAND_RAID_NOTHING,
+					GameContext.tr_text("notification_band_raid_nothing"), false, NotificationTypes.target_party(party.id))
+			# Se ne va in pace (2026-12-03, richiesta utente: prima nessun avviso). Stile "arrivi" come l'arrivo.
+			if not attack and effects != null:
+				effects.notify(NotificationTypes.NotificationPopupType.BAND_LEFT, GameContext.tr_text("notification_band_left"), false,
+					NotificationTypes.target_party(party.id))
+			if VisitorService.dismiss(party, world) and DebugLogging.ENABLED:
+				print("[BAND] Banda #%d riparte verso %s." % [party.id, str(party.exit_point)])

@@ -189,7 +189,8 @@ static func assign_slaughter(ctx: GameContext, worker: HumanIndividual, animal: 
 	var age_band := ctx.age_band_of(worker)
 	if not AssignService.check(request, age_band, effects):
 		return false
-	var tool_gate := ToolGateService.check_and_prepare(worker, task, ctx.game_data)
+	# Attrezzeria dell'edificio dell'animale (2026-12-04): la lama che copre non serve in cintura.
+	var tool_gate := ToolGateService.try_satisfy(worker, SlaughterJobProvider.worker_categories(ctx, animal), ctx.game_data)
 	if tool_gate["result"] != ToolGateService.Result.OK:
 		CommandFeedback.tool_gate_failure(worker, tool_gate, effects)
 		AssignService.reject_icon(request, effects)

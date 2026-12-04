@@ -73,6 +73,17 @@ text = "Popolazione per anno"
 layout_mode = 2
 script = ExtResource("2_chart")
 
+[node name="HousingCaption" type="Label" parent="MarginContainer/VBoxContainer/TabContainer/PopulationTab/PopulationContent"]
+layout_mode = 2
+text = "Abitazioni"
+
+[node name="HousingLabel" type="Label" parent="MarginContainer/VBoxContainer/TabContainer/PopulationTab/PopulationContent"]
+layout_mode = 2
+
+[node name="HousingChart" type="Control" parent="MarginContainer/VBoxContainer/TabContainer/PopulationTab/PopulationContent"]
+layout_mode = 2
+script = ExtResource("3_pie")
+
 [node name="ParametersTab" type="ScrollContainer" parent="MarginContainer/VBoxContainer/TabContainer"]
 visible = false
 layout_mode = 2
@@ -171,6 +182,9 @@ layout_mode = 2
 [node name="ReligiousValueLabel" type="Label" parent="MarginContainer/VBoxContainer/TabContainer/InfluenceTab/InfluenceContent"]
 layout_mode = 2
 
+[node name="MilitaryValueLabel" type="Label" parent="MarginContainer/VBoxContainer/TabContainer/InfluenceTab/InfluenceContent"]
+layout_mode = 2
+
 [node name="SeriesRow" type="HBoxContainer" parent="MarginContainer/VBoxContainer/TabContainer/InfluenceTab/InfluenceContent"]
 layout_mode = 2
 theme_override_constants/separation = 12
@@ -184,6 +198,10 @@ layout_mode = 2
 button_pressed = true
 
 [node name="ReligiousCheck" type="CheckBox" parent="MarginContainer/VBoxContainer/TabContainer/InfluenceTab/InfluenceContent/SeriesRow"]
+layout_mode = 2
+button_pressed = true
+
+[node name="MilitaryCheck" type="CheckBox" parent="MarginContainer/VBoxContainer/TabContainer/InfluenceTab/InfluenceContent/SeriesRow"]
 layout_mode = 2
 button_pressed = true
 
@@ -225,6 +243,13 @@ layout_mode = 2
 layout_mode = 2
 script = ExtResource("3_pie")
 
+[node name="MilitaryPieCaption" type="Label" parent="MarginContainer/VBoxContainer/TabContainer/InfluenceTab/InfluenceContent/PiesContainer"]
+layout_mode = 2
+
+[node name="MilitaryPieChart" type="Control" parent="MarginContainer/VBoxContainer/TabContainer/InfluenceTab/InfluenceContent/PiesContainer"]
+layout_mode = 2
+script = ExtResource("3_pie")
+
 [node name="BirthsTab" type="ScrollContainer" parent="MarginContainer/VBoxContainer/TabContainer"]
 visible = false
 layout_mode = 2
@@ -232,6 +257,7 @@ layout_mode = 2
 [node name="BirthsContent" type="VBoxContainer" parent="MarginContainer/VBoxContainer/TabContainer/BirthsTab"]
 layout_mode = 2
 size_flags_horizontal = 3
+size_flags_vertical = 3
 
 [node name="TotalBirthsLabel" type="Label" parent="MarginContainer/VBoxContainer/TabContainer/BirthsTab/BirthsContent"]
 layout_mode = 2

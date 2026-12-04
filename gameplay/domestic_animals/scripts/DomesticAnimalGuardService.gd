@@ -164,7 +164,8 @@ static func _wound_dog(animal: DomesticAnimal, rules: DomesticAnimalRules, visit
 	_log("[DOMESTIC GUARD] %s #%d ucciso da %s" % [animal.species, animal.id, visit.species])
 	if effects != null:
 		effects.notify(NotificationTypes.NotificationPopupType.WILD_ANIMAL_ATTACK,
-			GameContext.tr_text("notification_domestic_guard_died_%s" % animal.species))
+			GameContext.tr_text("notification_domestic_guard_died_%s" % animal.species), false,
+			NotificationTypes.target_point(animal.macro_coords, animal.position))
 
 
 # Cani arrivati sul branco: quanti aiutanti valgono (guard_helper_weight) e quante minacce coprono.

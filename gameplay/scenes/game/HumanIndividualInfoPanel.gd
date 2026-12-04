@@ -202,6 +202,9 @@ const LOYALTY_FROZEN_MODULATE := Color(0.55, 0.55, 0.55, 0.8)
 # Allevamento (2026-11-16, 14a skill).
 @onready var skill_husbandry_bar: ProgressBar = $SkillsBox/SkillsBoxMargin/SkillsBoxContent/SkillsRowMargin/SkillsRow/HusbandryColumn/HusbandryBar
 @onready var skill_husbandry_caption: Label = $SkillsBox/SkillsBoxMargin/SkillsBoxContent/SkillsRowMargin/SkillsRow/HusbandryColumn/HusbandryCaptionWrapper/HusbandryCaption
+# Militare (2026-12-04, 15a skill).
+@onready var skill_military_bar: ProgressBar = $SkillsBox/SkillsBoxMargin/SkillsBoxContent/SkillsRowMargin/SkillsRow/MilitaryColumn/MilitaryBar
+@onready var skill_military_caption: Label = $SkillsBox/SkillsBoxMargin/SkillsBoxContent/SkillsRowMargin/SkillsRow/MilitaryColumn/MilitaryCaptionWrapper/MilitaryCaption
 @onready var carried_boxes_row: HBoxContainer = $CarryRowMargin/CarryRow/CarriedBoxesRow
 # Primo riquadro (slot 0), in scena: fa anche da modello per gli altri, duplicati in _build_carried_slots.
 @onready var carried_resource_box: ColorRect = $CarryRowMargin/CarryRow/CarriedBoxesRow/CarriedResourceBox
@@ -694,7 +697,7 @@ func show_individual(
 	skill_leadership: float, skill_builder: float, skill_management: float,
 	skill_transporter: float, skill_gathering: float, skill_cognition: float,
 	skill_hunting: float, skill_crafting: float, skill_ritual: float, skill_social: float, skill_medicine: float,
-	skill_fishing: float, skill_farming: float, skill_husbandry: float,
+	skill_fishing: float, skill_farming: float, skill_husbandry: float, skill_military: float,
 	queued_task_descriptions: Array[String] = []
 ) -> void:
 	visible = true
@@ -891,6 +894,10 @@ func show_individual(
 	skill_husbandry_bar.value = skill_husbandry
 	skill_husbandry_bar.tooltip_text = TooltipText.wrap("%d/%d" % [int(skill_husbandry), int(HumanIndividual.SKILL_MAX)])
 	skill_husbandry_caption.text = tr("skill_husbandry_label")
+	skill_military_bar.max_value = HumanIndividual.SKILL_MAX
+	skill_military_bar.value = skill_military
+	skill_military_bar.tooltip_text = TooltipText.wrap("%d/%d" % [int(skill_military), int(HumanIndividual.SKILL_MAX)])
+	skill_military_caption.text = tr("skill_military_label")
 	_apply_skill_visibility()
 
 	# Capacità di trasporto (2026-09-13, richiesta utente — spostata in FONDO alle barre, dopo i 5

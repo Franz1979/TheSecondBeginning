@@ -78,13 +78,16 @@ static func selectable_species(game_data: GameData, building: Building = null) -
 	var result: Array[String] = []
 	if game_data == null:
 		return result
+	# Coltura fissa (2026-12-02, il Prato da foraggio): solo quella.
+	if fixed_species(building) != "":
+		result.append(fixed_species(building))
+		return result
 	var domestic_only := is_domestic_only(building)
 	for species in DomesticPlantCalculator.list_species():
 		var rules := DomesticPlantCalculator.get_rules(species)
-		# Prato (2026-11-29): solo nel campo, con la sua risorsa sbloccata (il fieno, Allevamento).
+		# Prato (2026-11-29): era una coltura del campo; dal 2026-12-02 (richiesta utente) solo nel Prato da foraggio, che
+		# ce l'ha fissa. Un campo che l'aveva già la tiene finché non cambia coltura (BuildingInfoPanel la aggiunge).
 		if is_perennial(rules):
-			if domestic_only and not TerrainScatteredResourceService.is_resource_locked(rules.domestic_resource_name):
-				result.append(species)
 			continue
 		if not TrialGardenService.can_sow(rules):
 			continue
@@ -99,8 +102,15 @@ static func selectable_species(game_data: GameData, building: Building = null) -
 	return result
 
 
+# Coltura fissa dell'edificio (BuildingRules.cultivation_fixed_species), "" se si sceglie.
+static func fixed_species(building: Building) -> String:
+	if building == null or building.rules == null:
+		return ""
+	return building.rules.cultivation_fixed_species
+
+
 static func can_change_species(building: Building) -> bool:
-	if not is_cultivated(building):
+	if not is_cultivated(building) or fixed_species(building) != "":
 		return false
 	# Dal prato (2026-11-29) si cambia quando nessuno sta mietendo: l'erba si lascia, i lotti tornano vuoti (set_species).
 	var from_perennial := is_perennial(DomesticPlantCalculator.get_rules(building.crop_species))
@@ -116,7 +126,7 @@ static func can_change_species(building: Building) -> bool:
 # Microcelle dei lotti (2026-11-15, passo 2 dei campi): il campo la sua terra senza il capanno (FieldShape.world_cells),
 # gli altri l'ingombro dell'edificio (l'orto: la sua microcella).
 static func lot_cells(building: Building) -> Array[Vector2i]:
-	if building.building_type_name == FieldShape.TYPE:
+	if FieldShape.is_field(building):
 		return FieldShape.world_cells(building)
 	return BuildingFootprint.cells_of(building)
 
@@ -146,6 +156,10 @@ static func _points_of(building: Building, points: Dictionary) -> Dictionary:
 static func lots(building: Building) -> Array[CropLot]:
 	if not is_cultivated(building):
 		return building.crop_lots if building != null else ([] as Array[CropLot])
+	# Coltura fissa (2026-12-02): messa da sé; i lotti vuoti del prato diventano erba al primo giro giornaliero.
+	var fixed := fixed_species(building)
+	if fixed != "" and building.crop_species != fixed:
+		building.crop_species = fixed
 	var cells := lot_cells(building)
 	var matches := building.crop_lots.size() == cells.size()
 	if matches:

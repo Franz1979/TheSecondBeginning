@@ -607,6 +607,10 @@ var skill_farming: float = 0.0
 # semina iniziale e ereditata alle nascite. Crescerà con i lavori della riga "Allevamento" (trasferimento degli animali
 # domestici, poi uova, lettiera...), accelerandone i tempi come le altre skill.
 var skill_husbandry: float = 0.0
+# military (2026-12-04, richiesta utente — 15a skill, filone militare): stesso trattamento/default delle altre, compare con
+# l'idea Difesa del villaggio (SKILL_REQUIRED_IDEAS) come la scheda 🛡️; ereditata alle nascite. Nessuna azione la usa
+# né la fa crescere ancora (arriverà con la reazione alle razzie).
+var skill_military: float = 0.0
 
 
 # Nomi di TUTTE le property skill_* dell'istanza, raccolti via reflection (2026-09-13, richiesta
@@ -627,6 +631,7 @@ const SKILL_REQUIRED_IDEAS := {
 	# Dal 2026-11-16 con la tettoia delle gabbie (mangiatoie sotto Allevamento), non più con l'idea Allevamento.
 	"skill_husbandry": "animal_domestication",
 	"skill_medicine": "herbal_medicine",
+	"skill_military": "village_defense",
 }
 
 

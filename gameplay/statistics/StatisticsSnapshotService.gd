@@ -99,6 +99,10 @@ static func _record_influence_snapshots(game_data: GameData, folk: Folk) -> void
 			if not by_type.has(influence_type):
 				by_type[influence_type] = {}
 			by_type[influence_type][game_data.year] = village.get_influence_value(influence_type)
+		# Esperienza militare (2026-12-05): stessa storia, sotto una chiave sua.
+		if not by_type.has(MilitaryExperienceService.SNAPSHOT_KEY):
+			by_type[MilitaryExperienceService.SNAPSHOT_KEY] = {}
+		by_type[MilitaryExperienceService.SNAPSHOT_KEY][game_data.year] = village.military_experience
 
 
 # Istantanea degli edifici dell'anno (scheda Statistiche/Edifici, GameData.building_snapshots): solo completi, senza

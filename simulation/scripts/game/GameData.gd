@@ -98,6 +98,10 @@ var player_individual_id: int = -1
 # = mai valorizzato: GameScene lascia lo zoom di default della .tscn (partita nuova, o save
 # precedente l'introduzione di questo campo).
 var camera_zoom: float = -1.0
+# Distanza della camera 3D dal punto guardato (2026-12-02, richiesta utente: al caricamento il 3D partiva sempre dal
+# massimo, perché ricavava la distanza dallo zoom 2D, fermo mentre si gioca in 3D). Scritta da Camera3DController a ogni
+# zoom; -1.0 = mai valorizzata (partita nuova o salvataggio precedente): la camera parte dalla sua distanza predefinita.
+var camera_3d_distance: float = -1.0
 
 # Posizione della Camera2D di GameScene, in pixel — lo "sgancio camera-player" anticipato nel
 # commento sopra (Step 3 del piano movimento indipendente, 2026-09-02: la camera non segue più
@@ -556,6 +560,8 @@ func allocate_ground_pile_id() -> int:
 # dal villaggio finché non vengono accolti o se ne vanno. Salvati da GameSaveService ("visitor_parties"),
 # insieme al prossimo id da assegnare.
 var visitor_parties: Array[VisitorParty] = []
+# Storico delle bande (2026-12-04, pannello militare — BandHistoryService): voci JSON-native, salvate così come sono.
+var band_history: Array = []
 var next_visitor_party_id: int = 1
 
 func allocate_visitor_party_id() -> int:

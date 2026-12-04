@@ -113,6 +113,8 @@ func set_action(action: String, status: String = "", kind: String = ClearOrderSe
 			_icon.kind = BuildingCommandIcon.KIND_CANCEL_CLEAR_ROCK if cancel else BuildingCommandIcon.KIND_CLEAR_ROCK
 		ClearOrderService.KIND_CLAY:
 			_icon.kind = BuildingCommandIcon.KIND_CANCEL_CLEAR_CLAY if cancel else BuildingCommandIcon.KIND_CLEAR_CLAY
+		ClearOrderService.KIND_ALL:
+			_icon.kind = BuildingCommandIcon.KIND_CANCEL_CLEAR_ALL if cancel else BuildingCommandIcon.KIND_CLEAR_ALL
 		_:
 			_icon.kind = BuildingCommandIcon.KIND_CANCEL_CLEAR_PLANTS if cancel else BuildingCommandIcon.KIND_CLEAR_PLANTS
 	if kind == ClearOrderService.KIND_PLANT:

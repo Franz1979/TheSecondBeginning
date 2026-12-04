@@ -234,7 +234,8 @@ static func complete_demolition(ctx: GameContext, building: Building, demolisher
 		# sconosciuti (salvataggi di prima) = quelli della scheda più gli appezzamenti.
 		var spent: Dictionary = building.built_materials.duplicate() if not building.built_materials.is_empty() \
 			else building.rules.required_materials.duplicate()
-		var plot_rules := BuildingCalculator.get_building_rules(FieldShape.PLOT_TYPE) \
+		var plot_type := building.rules.field_plot_type if building.rules.field_plot_type != "" else FieldShape.PLOT_TYPE
+		var plot_rules := BuildingCalculator.get_building_rules(plot_type) \
 			if building.built_materials.is_empty() and not building.field_extra_cells.is_empty() else null
 		if plot_rules != null:
 			for material_name in plot_rules.required_materials.keys():
@@ -338,6 +339,8 @@ static func demolish(ctx: GameContext, building: Building, effects: GameEffects,
 	building.is_demolished = true
 	ctx.world.buildings.erase(building)
 	village_center_removed(ctx, building, effects)
+	# Animali tenuti (2026-12-02): in un'altra tettoia con posto, gli altri scappano.
+	DomesticAnimalLifeService.release_from_removed_building(ctx, building, effects)
 	var pile := GroundPileService.drop_building_contents(ctx.game_data, building, ctx.world, salvaged, excluded_drop_cells)
 	# 6) Individui rimasti senza task per la demolizione: riprendono dalla coda o vanno in perditempo.
 	resolve_freed(ctx, individuals_to_resolve)
@@ -912,7 +915,8 @@ static func complete_construction(ctx: GameContext, building: Building, effects:
 static func merge_field_plot(ctx: GameContext, plot: Building, effects: GameEffects) -> void:
 	var macro_coords := Vector2i(plot.macro_x, plot.macro_y)
 	var microcell := Vector2i(plot.micro_x, plot.micro_y)
-	var field := BuildingVerificationService.find_extended_field(ctx.world, macro_coords, microcell)
+	# Campo scelto al piazzamento (Building.plot_field_id, 2026-12-02) o l'unico vicino.
+	var field := BuildingVerificationService.find_extended_field(ctx.world, macro_coords, microcell, plot.plot_field_id)
 	if field == null or not field.is_complete:
 		return
 	var base := FieldShape.base_cell_of(field, microcell)

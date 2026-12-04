@@ -94,7 +94,8 @@ func _resolve(individual: Variant, context: Dictionary) -> void:
 		if moving != null:
 			other = DomesticTransferService.nearest_breeding_building(game_data, world, species, macro, reserved)
 		else:
-			other = KeptAnimalService.find_building_with_room(game_data, world, species, macro, reserved, null, wild)
+			var micro := Vector2i(building.micro_x, building.micro_y) if building != null else Vector2i(-1, -1)
+			other = KeptAnimalService.find_building_with_room(game_data, world, species, macro, reserved, null, wild, micro)
 		if other != null:
 			entry["building_id"] = other.id
 			reserved.append(entry)

@@ -672,7 +672,8 @@ static func tick(game_data: GameData, world: World, now: float, effects: GameEff
 				arrival_emitter.call(party)
 			if effects != null:
 				effects.notify(NotificationTypes.NotificationPopupType.MERCHANTS_ARRIVED,
-					GameContext.tr_text("notification_merchants_arrived").format({"days": int(STAY_DAYS)}))
+					GameContext.tr_text("notification_merchants_arrived").format({"days": int(STAY_DAYS)}), false,
+					NotificationTypes.target_party(party.id))
 		elif now >= party.depart_day:
 			cancel_deal(game_data, party, "partenza")
 			if VisitorService.dismiss(party, world):

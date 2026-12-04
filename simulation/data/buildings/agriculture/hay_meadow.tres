@@ -1,0 +1,44 @@
+[gd_resource type="Resource" script_class="BuildingRules" format=3]
+
+[ext_resource type="Script" uid="uid://b8pl3yflicmtn" path="res://simulation/scripts/core/BuildingRules.gd" id="1_hay_meadow"]
+
+; Prato da foraggio (2026-12-02, richiesta utente): come il Campo con capanno (stesso codice: FieldShape.is_field, lotti,
+; appezzamenti), ma 5×5 microcelle (il capanno in un angolo e 24 lotti di prato) che si allarga con gli appezzamenti fino a
+; 10×10 (99 lotti). Una sola coltura, il prato (cultivation_fixed_species): niente semina né semi, 300 di fieno per lotto
+; d'estate con la Mietitura (1,5 giorni a lotto), il fieno al pagliaio. Si sblocca con Agricoltura (la falciatura del
+; fieno selvatico e il pagliaio restano di Allevamento). Recinto di bastoni piantati (quasi niente corde), capanno più
+; semplice di quello del campo, solo falcetti. Niente dissodamento: nessun piccone, poco lavoro.
+; Costi decisi il 2026-12-02: 10 legna, 100 bastoni (il recinto), 5 corde e 10 pietre (il capanno), lavoro 1500.
+[resource]
+script = ExtResource("1_hay_meadow")
+building_name = "building_hay_meadow"
+category = 12
+required_idea_id = "agriculture"
+also_required_idea_id = "animal_husbandry"
+min_construction_days = 1
+required_labor = 1500
+max_builders = 6
+lifespan_years = 25
+max_durability = 100
+defense = 5
+required_materials = {
+"fiber_rope": 5,
+"stick": 100,
+"stone": 10,
+"wood": 10
+}
+required_space = 25
+footprint = Vector2i(5, 5)
+has_door = false
+visibility_radius = 3
+toolkit_tool_types = 1
+toolkit_units_per_type = 10
+toolkit_extra_tools = Array[String](["flint_sickle"])
+cultivation_lots = 24
+field_max_side = 10
+field_plot_type = "hay_meadow_plot"
+cultivation_fixed_species = "meadow"
+cultivation_domestic_only = true
+people_path_weight_scale = 4.0
+closed_to_animals = true
+non_flammable = true

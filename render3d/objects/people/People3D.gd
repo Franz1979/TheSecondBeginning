@@ -58,6 +58,31 @@ const TRAVOIS_SCALE := 0.1
 const TRAVOIS_FOOT := Vector2(3.66, 1.41)
 const TRAVOIS_BACK := 0.13
 
+# Arma in mano (2026-12-01, richiesta utente — filone militare passo 1b: la banda armata). Modelli con un capo
+# nell'origine e l'arma lungo +X, lunga 1: lance e coltello sono quelli dell'arma scagliata a terra (WeaponDrops3D, punta
+# nell'origine, stesse lunghezze di WeaponDrops3D.LENGTHS), arco e ascia quelli di weapons_hand.py (gli stessi pezzi dei
+# mucchi del magazzino; arco con un puntale nell'origine, ascia con la testa). Per arma: "model" in WeaponDrops3D.MODEL_DIR,
+# "length" in microcelle, "left" = mano sinistra (arco) invece della destra, "grip" = punto impugnato in frazioni dalla
+# origine, "up" = inclinata in avanti con l'origine in alto (lance, arco, ascia: oscilla solo HELD_UP_SWING del braccio),
+# altrimenti lama in giù lungo il braccio (coltello, lo segue tutto).
+const HELD_WEAPONS := {
+	"wooden_spear": {"model": "weapon_ground_wooden_spear", "length": 0.34, "left": false, "grip": 0.62, "up": true},
+	"stone_spear": {"model": "weapon_ground_stone_spear", "length": 0.34, "left": false, "grip": 0.62, "up": true},
+	"stone_knife": {"model": "weapon_ground_stone_knife", "length": 0.1, "left": false, "grip": 0.75, "up": false},
+	"bow": {"model": "weapon_hand_bow", "length": 0.28, "left": true, "grip": 0.5, "up": true},
+	"stone_axe": {"model": "weapon_hand_stone_axe", "length": 0.12, "left": false, "grip": 0.9, "up": true},
+}
+# Inclinazione dalla verticale (radianti): 0.15 il 2026-12-01, poi 0.87 (~50°, richiesta utente: dall'alto, ferma, quasi
+# verticale la lancia non si vedeva).
+const HELD_UP_TILT := 0.87
+const HELD_UP_SWING := 0.3
+const HELD_DOWN_TILT := 0.35
+
+# Aura rossa di DEBUG sopra un gruppo (PeopleSnapshot3D.aura_*): disco rosso semitrasparente AURA_LIFT microcelle sopra il
+# terreno, disegnato sopra a tutto (niente prova di profondità: si vede anche tra gli alberi).
+const AURA_LIFT := 0.4
+const AURA_COLOR := Color(1.0, 0.0, 0.0, 0.3)
+
 enum Part { TORSO, HEAD, FACE, NOSE, LEG_L, LEG_R, ARM_L, ARM_R, LONG_HAIR, BELLY, CAP, RING }
 
 # Un blocco di dati per pezzo, consegnato al motore una volta per fotogramma (InstanceBuffer3D).
@@ -65,6 +90,10 @@ var _buffers: Array[InstanceBuffer3D] = []
 # Travois trainati e fagotti sopra (null se il modello manca).
 var _travois: InstanceBuffer3D
 var _travois_bundles: InstanceBuffer3D
+# Armi in mano: nome -> blocco (solo quelle col modello).
+var _held: Dictionary = {}
+# Aure di debug dei gruppi.
+var _auras: InstanceBuffer3D
 # Passo di ogni persona, dalla strada fatta (in comune con gli animali).
 var _steps := WalkSteps3D.new()
 var _blobs: BlobShadows3D
@@ -102,6 +131,40 @@ func _init(material: Material) -> void:
 	_travois = _model_buffer(TRAVOIS_MODEL)
 	_travois_bundles = _model_buffer(TRAVOIS_BUNDLE_MODEL)
 	_blobs = BlobShadows3D.new(self)
+	var disc := CylinderMesh.new()
+	disc.top_radius = 1.0
+	disc.bottom_radius = 1.0
+	disc.height = 0.01
+	disc.radial_segments = 32
+	disc.rings = 1
+	var aura_material := StandardMaterial3D.new()
+	aura_material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	aura_material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	aura_material.albedo_color = AURA_COLOR
+	aura_material.no_depth_test = true
+	aura_material.cull_mode = BaseMaterial3D.CULL_DISABLED
+	var aura_multimesh := MultiMesh.new()
+	aura_multimesh.transform_format = MultiMesh.TRANSFORM_3D
+	aura_multimesh.mesh = disc
+	var aura_instance := MultiMeshInstance3D.new()
+	aura_instance.multimesh = aura_multimesh
+	aura_instance.material_override = aura_material
+	aura_instance.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(aura_instance)
+	_auras = InstanceBuffer3D.new(aura_multimesh)
+	for weapon in HELD_WEAPONS:
+		var weapon_mesh := ModelMesh3D.load_mesh(WeaponDrops3D.MODEL_DIR + String(HELD_WEAPONS[weapon]["model"]) + ".gltf")
+		if weapon_mesh == null:
+			continue
+		var weapon_multimesh := MultiMesh.new()
+		weapon_multimesh.transform_format = MultiMesh.TRANSFORM_3D
+		weapon_multimesh.mesh = weapon_mesh
+		var weapon_instance := MultiMeshInstance3D.new()
+		weapon_instance.multimesh = weapon_multimesh
+		weapon_instance.material_override = material
+		weapon_instance.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		add_child(weapon_instance)
+		_held[weapon] = InstanceBuffer3D.new(weapon_multimesh)
 
 
 # Modello Blender in una MultiMesh, col materiale del .glb (nessun override: i colori dei vertici esportati sono
@@ -129,6 +192,8 @@ func update(snapshot: PeopleSnapshot3D) -> void:
 	if _travois_bundles != null:
 		_travois_bundles.begin()
 	_blobs.begin()
+	for buffer in _held.values():
+		(buffer as InstanceBuffer3D).begin()
 	for i in range(count):
 		var size := HEIGHT * snapshot.sizes[i]
 		var swing := sin(_steps.phase(snapshot.ids[i], snapshot.grounds[i], snapshot.walk_phases[i] != 0.0, STRIDE * size))
@@ -163,6 +228,9 @@ func update(snapshot: PeopleSnapshot3D) -> void:
 			_put(Part.CAP, body * _box(Vector3(0.0, HEAD_Y + 0.06, HEAD * 0.08), CAP), cap)
 		if snapshot.selected[i] == 1:
 			_put(Part.RING, SelectionRing3D.transform(Vector3(place.x, y, place.y), RING_RADIUS * size), Color.WHITE)
+		var weapon := snapshot.weapons[i]
+		if weapon != "" and _held.has(weapon):
+			(_held[weapon] as InstanceBuffer3D).add(body * _held_transform(HELD_WEAPONS[weapon], swing * ARM_SWING))
 		if snapshot.towing[i] != 0 and _travois != null:
 			var travois := _travois_transform(body, forward, place, ground, TRAVOIS_SCALE * snapshot.sizes[i])
 			_travois.add(travois, Color.WHITE)
@@ -176,6 +244,16 @@ func update(snapshot: PeopleSnapshot3D) -> void:
 	if _travois_bundles != null:
 		_travois_bundles.commit()
 	_blobs.commit()
+	for buffer in _held.values():
+		(buffer as InstanceBuffer3D).commit()
+	_auras.begin()
+	for i in range(snapshot.aura_positions.size()):
+		var aura_ground := snapshot.aura_grounds[i]
+		var aura_place := snapshot.aura_positions[i]
+		var aura_radius := snapshot.aura_radii[i]
+		_auras.add(Transform3D(Basis.from_scale(Vector3(aura_radius, 1.0, aura_radius)),
+			Vector3(aura_place.x, GroundHeight3D.land_height(aura_ground.x, aura_ground.y) + AURA_LIFT, aura_place.y)))
+	_auras.commit()
 	_steps.end_frame()
 
 
@@ -221,6 +299,27 @@ func _travois_transform(body: Transform3D, forward: Vector3, place: Vector2, gro
 	angle = asin(clampf((apex.y - GroundHeight3D.land_height(feet.x, feet.y)) / length, -1.0, 1.0))
 	var tilt := Basis.looking_at(forward, Vector3.UP) * Basis(Vector3.RIGHT, angle - rest)
 	return Transform3D(tilt.scaled_local(Vector3.ONE * model_scale), apex)
+
+
+# Arma in mano (coordinate del pupazzo alto 1, davanti -Z, destra +X; `spec` = una voce di HELD_WEAPONS): la mano è il
+# fondo del braccio destro o sinistro, ruotato come in update (`arm_angle` è quello del braccio destro, il sinistro va al
+# contrario). L'asse +X del modello (dall'origine all'altro capo) va in giù e indietro per le armi "up" (origine in alto e
+# in avanti), in su lungo il braccio per le altre (lama in giù); l'asse Z del modello va verso la destra del pupazzo (lame
+# di piatto verso i fianchi, pancia dell'arco verso l'esterno a sinistra, corda verso il corpo).
+static func _held_transform(spec: Dictionary, arm_angle: float) -> Transform3D:
+	var left: bool = spec["left"]
+	var angle := -arm_angle if left else arm_angle
+	var arm := Basis(Vector3.RIGHT, angle)
+	var hand := Vector3(-SHOULDER_X if left else SHOULDER_X, SHOULDER_Y, 0.0) + arm * Vector3(0.0, -ARM.y, 0.0)
+	var length: float = float(spec["length"]) / HEIGHT
+	var along: Vector3
+	if spec["up"]:
+		along = Basis(Vector3.RIGHT, angle * HELD_UP_SWING) * Vector3(0.0, -cos(HELD_UP_TILT), sin(HELD_UP_TILT))
+	else:
+		along = arm * Vector3(0.0, cos(HELD_DOWN_TILT), sin(HELD_DOWN_TILT))
+	var side := Vector3.RIGHT
+	var basis := Basis(along, side.cross(along), side)
+	return Transform3D(basis.scaled(Vector3.ONE * length), hand - along * length * float(spec["grip"]))
 
 
 # Pezzo fermo: forma unitaria scalata a `extent` e messa in `center` (coordinate del pupazzo alto 1).

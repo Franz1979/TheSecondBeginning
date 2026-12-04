@@ -30,6 +30,45 @@ const STRAW := Color(0.80, 0.70, 0.42, 1.0)
 const STRAW_DARK := Color(0.62, 0.52, 0.30, 1.0)
 const STONE := Color(0.62, 0.61, 0.58, 1.0)
 const FENCE_INSET := 0.6
+# Prato da foraggio (2026-12-02): erba al posto della terra a solchi, recinto di soli bastoni piantati, capanno di frasche.
+const MEADOW_TYPE := "hay_meadow"
+const MEADOW_GRASS := Color(0.40, 0.55, 0.24, 1.0)
+const MEADOW_GRASS_DARK := Color(0.30, 0.44, 0.17, 1.0)
+const MEADOW_GRASS_LIGHT := Color(0.55, 0.66, 0.32, 1.0)
+const MEADOW_STAKE_STEP := 1.25
+const BRANCH_ROOF := Color(0.45, 0.40, 0.24, 1.0)
+const BRANCH_ROOF_DARK := Color(0.33, 0.28, 0.16, 1.0)
+
+
+# Campo generico (2026-12-02, richiesta utente — Prato da foraggio): è "un campo" ogni edificio coltivato che si allarga
+# con gli appezzamenti (BuildingRules.field_max_side > 0), non solo il tipo "field". La misura di base è il suo footprint.
+static func is_field(building: Building) -> bool:
+	return building != null and is_field_rules(building.rules)
+
+
+static func is_field_rules(rules: BuildingRules) -> bool:
+	return rules != null and rules.field_max_side > 0 and rules.cultivation_lots > 0
+
+
+static func is_field_type(building_type_name: String) -> bool:
+	return is_field_rules(BuildingCalculator.get_building_rules(building_type_name))
+
+
+# Disegno di un campo qualunque per tipo (mappa, anteprima, icona): misura dal footprint, il prato col suo stile.
+static func draw_type(
+	canvas: CanvasItem, building_type_name: String, center: Vector2, direction: GameTypes.Direction = GameTypes.Direction.SOUTH,
+	invalid: bool = false, scale: float = 1.0, cells: Array[Vector2i] = []
+) -> void:
+	var rules := BuildingCalculator.get_building_rules(building_type_name)
+	var size := rules.footprint if rules != null and rules.footprint != Vector2i.ZERO else BASE_SIZE
+	draw(canvas, center, direction, invalid, scale, cells, size, building_type_name == MEADOW_TYPE)
+
+
+# Misura del rettangolo di base del campo (il 3×3 del campo; BASE_SIZE se l'edificio non ha scheda).
+static func base_size_of(building: Building) -> Vector2i:
+	if building == null or building.rules == null or building.rules.footprint == Vector2i.ZERO:
+		return BASE_SIZE
+	return building.rules.footprint
 
 
 # Microcelle del campo nella macrocella (2026-11-15, passo 2b — lotti): le celle di base girate come il disegno (stessa
@@ -38,11 +77,12 @@ const FENCE_INSET := 0.6
 static func world_cells(building: Building, include_shed: bool = false) -> Array[Vector2i]:
 	var result: Array[Vector2i] = []
 	var turns := posmod(int(building.rotation) - int(GameTypes.Direction.SOUTH), 4)
-	var center := Vector2i(building.micro_x, building.micro_y) + BASE_SIZE / 2
+	var size := base_size_of(building)
+	var center := Vector2i(building.micro_x, building.micro_y) + size / 2
 	for cell in base_cells_of(building):
 		if cell == SHED_CELL and not include_shed:
 			continue
-		var offset := cell - BASE_SIZE / 2
+		var offset := cell - size / 2
 		for i in range(turns):
 			offset = Vector2i(-offset.y, offset.x)
 		result.append(center + offset)
@@ -58,7 +98,7 @@ static func field_cells(building: Building) -> Array[Vector2i]:
 # Celle del campo in coordinate di griglia NON ruotate (2026-11-15, appezzamenti): il 3×3 di base più gli appezzamenti
 # entrati. È la forma che il disegno (draw, `cells`) segue col recinto.
 static func base_cells_of(building: Building) -> Array[Vector2i]:
-	var cells := base_cells()
+	var cells := base_cells(base_size_of(building))
 	if building != null:
 		for cell in building.field_extra_cells:
 			if not cells.has(cell):
@@ -70,26 +110,27 @@ static func base_cells_of(building: Building) -> Array[Vector2i]:
 # NON ruotate del campo, (0,0) = il capanno; fuori dal 3×3 continua (es. (4,4) = l'angolo opposto del quadrato 5×5).
 static func base_cell_of(building: Building, microcell: Vector2i) -> Vector2i:
 	var turns := posmod(int(building.rotation) - int(GameTypes.Direction.SOUTH), 4)
-	var center := Vector2i(building.micro_x, building.micro_y) + BASE_SIZE / 2
+	var size := base_size_of(building)
+	var center := Vector2i(building.micro_x, building.micro_y) + size / 2
 	var offset := microcell - center
 	for i in range(turns):
 		offset = Vector2i(offset.y, -offset.x)
-	return offset + BASE_SIZE / 2
+	return offset + size / 2
 
 
-static func base_cells() -> Array[Vector2i]:
+static func base_cells(size: Vector2i = BASE_SIZE) -> Array[Vector2i]:
 	var cells: Array[Vector2i] = []
-	for y in range(BASE_SIZE.y):
-		for x in range(BASE_SIZE.x):
+	for y in range(size.y):
+		for x in range(size.x):
 			cells.append(Vector2i(x, y))
 	return cells
 
 
 static func draw(
 	canvas: CanvasItem, center: Vector2, direction: GameTypes.Direction = GameTypes.Direction.SOUTH, invalid: bool = false,
-	scale: float = 1.0, cells: Array[Vector2i] = []
+	scale: float = 1.0, cells: Array[Vector2i] = [], base_size: Vector2i = BASE_SIZE, meadow: bool = false
 ) -> void:
-	var field_cells := cells if not cells.is_empty() else base_cells()
+	var field_cells := cells if not cells.is_empty() else base_cells(base_size)
 	var lookup: Dictionary = {}
 	for cell in field_cells:
 		lookup[cell] = true
@@ -97,9 +138,13 @@ static func draw(
 	canvas.draw_set_transform(center, angle, Vector2.ONE)
 	var tint := func(color: Color) -> Color: return PlaceholderBuildingShapes.INVALID_TINT if invalid else color
 	# Origine della griglia: angolo in alto a sinistra del 3×3 di base, centrato.
-	var origin := -Vector2(BASE_SIZE) * CELL * 0.5 * scale
+	var origin := -Vector2(base_size) * CELL * 0.5 * scale
 	var corner := func(cell: Vector2i) -> Vector2: return origin + Vector2(cell) * CELL * scale
 	var w := func(width: float) -> float: return width * scale
+	if meadow:
+		_draw_meadow(canvas, field_cells, lookup, corner, scale, tint)
+		canvas.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+		return
 	# Terra e solchi.
 	for cell in field_cells:
 		var top_left: Vector2 = corner.call(cell)
@@ -114,6 +159,58 @@ static func draw(
 	_draw_shed(canvas, corner.call(SHED_CELL), scale, tint)
 	_draw_fence(canvas, field_cells, lookup, corner, scale, tint)
 	canvas.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+
+
+# Prato da foraggio (2026-12-02): erba con qualche ciuffo (posizioni fisse per cella), capanno di frasche sulla cella
+# (0,0) e recinto di bastoni piantati fitti su ogni lato che dà fuori, senza cancellino.
+static func _draw_meadow(canvas: CanvasItem, cells: Array[Vector2i], lookup: Dictionary, corner: Callable, scale: float, tint: Callable) -> void:
+	for cell in cells:
+		var top_left: Vector2 = corner.call(cell)
+		canvas.draw_rect(Rect2(top_left, Vector2.ONE * CELL * scale), tint.call(SHED_FLOOR if cell == SHED_CELL else MEADOW_GRASS))
+		if cell == SHED_CELL:
+			continue
+		for i in range(5):
+			var h := absi(hash(Vector3i(cell.x, cell.y, i)))
+			var tuft := top_left + Vector2(1.2 + float(h % 76) / 10.0, 1.2 + float((h / 76) % 76) / 10.0) * scale
+			var color: Color = MEADOW_GRASS_DARK if i % 2 == 0 else MEADOW_GRASS_LIGHT
+			canvas.draw_line(tuft, tuft + Vector2(-0.4, -1.0) * scale, tint.call(color), 0.25 * scale, true)
+			canvas.draw_line(tuft, tuft + Vector2(0.4, -1.1) * scale, tint.call(color), 0.25 * scale, true)
+	_draw_meadow_shed(canvas, corner.call(SHED_CELL), scale, tint)
+	var inset := FENCE_INSET * scale
+	var size := CELL * scale
+	var stakes: Dictionary = {}
+	for cell in cells:
+		var top_left: Vector2 = corner.call(cell)
+		var sides := [
+			[cell + Vector2i(0, -1), top_left + Vector2(0.0, inset), top_left + Vector2(size, inset)],
+			[cell + Vector2i(1, 0), top_left + Vector2(size - inset, 0.0), top_left + Vector2(size - inset, size)],
+			[cell + Vector2i(0, 1), top_left + Vector2(0.0, size - inset), top_left + Vector2(size, size - inset)],
+			[cell + Vector2i(-1, 0), top_left + Vector2(inset, 0.0), top_left + Vector2(inset, size)],
+		]
+		for side: Array in sides:
+			if lookup.has(side[0]):
+				continue
+			var a: Vector2 = side[1]
+			var b: Vector2 = side[2]
+			var count := int(round(CELL / MEADOW_STAKE_STEP))
+			for i in range(count + 1):
+				var point := a.lerp(b, float(i) / float(count))
+				stakes[point.round()] = point
+	for stake in stakes.values():
+		canvas.draw_circle(stake, 0.38 * scale, tint.call(WOOD_DARK))
+
+
+# Capanno del prato: più piccolo di quello del campo, tetto di frasche a una falda su quattro pali, un falcetto appoggiato.
+static func _draw_meadow_shed(canvas: CanvasItem, top_left: Vector2, scale: float, tint: Callable) -> void:
+	var p := func(x: float, y: float) -> Vector2: return top_left + Vector2(x, y) * scale
+	canvas.draw_rect(Rect2(p.call(2.6, 2.8), Vector2(4.8, 4.2) * scale), tint.call(BRANCH_ROOF))
+	for i in range(4):
+		var y := 3.4 + float(i) * 1.0
+		canvas.draw_line(p.call(2.9, y), p.call(7.1, y + 0.2), tint.call(BRANCH_ROOF_DARK), 0.3 * scale, true)
+	for post in [Vector2(2.6, 2.8), Vector2(7.4, 2.8), Vector2(2.6, 7.0), Vector2(7.4, 7.0)]:
+		canvas.draw_circle(p.call(post.x, post.y), 0.45 * scale, tint.call(WOOD_DARK))
+	canvas.draw_line(p.call(4.0, 8.6), p.call(5.8, 7.9), tint.call(WOOD), 0.35 * scale, true)
+	canvas.draw_arc(p.call(6.1, 7.4), 0.8 * scale, -PI * 0.9, PI * 0.1, 6, tint.call(STONE), 0.35 * scale, true)
 
 
 # Capanno: quattro pali agli angoli, tetto di paglia a due falde, un bastone da scavo e un falcetto appoggiati.

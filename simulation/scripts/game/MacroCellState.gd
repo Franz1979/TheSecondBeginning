@@ -125,6 +125,11 @@ var vegetation_revision: int = 0
 # riassegnato altrove non appena l'eccezione scade.
 var tree_claimed_lots: Dictionary = {}
 var shrub_claimed_lots: Dictionary = {}
+# Semina dai vicini (2026-12-02, richiesta utente — ResourceGrowthService): WorldObjectType (TREE/SHRUB) -> Vector2i,
+# microcella d'ingresso vicino al bordo della macrocella confinante da cui la pianta è arrivata. Presente = i lotti nuovi
+# di quel tipo crescono per vicinanza ai lotti già presenti e a questo punto (IndividualVegetationService), non col
+# rumore. PERSISTITO (chiave assente se vuoto).
+var neighbor_seed_origins: Dictionary = {}
 # Disposizione salvata della vegetazione (2026-10-24, progetto B fase 1 — VegetationLayoutService): l'ultima uscita di
 # VegetationPositionService, tenuta invece di rigenerata a ogni taglio/cantiere/edificio. Lotto (Vector2i) -> numero di
 # posti (indici 0..n-1) per TREE/SHRUB; lotti d'erba (Vector2i -> true). vegetation_layout_ready = false: la disposizione

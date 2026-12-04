@@ -80,9 +80,15 @@ func _update_model(snapshot: PlacementGhostSnapshot3D, base_global: Vector2) -> 
 	if _model == null:
 		_model = MeshInstance3D.new()
 		_model.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		# Niente LOD come gli edifici costruiti (2026-12-03, BuildingModels3D.NO_LOD_BIAS): da lontano la versione
+		# semplificata cancellava pali, ante e pietre del cancello e restavano solo argine e architrave.
+		_model.lod_bias = BuildingModels3D.NO_LOD_BIAS
 		_model_material = StandardMaterial3D.new()
 		_model_material.vertex_color_use_as_albedo = true
 		_model_material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA_DEPTH_PRE_PASS
+		# Due facce come il materiale dei modelli (2026-12-03): alcune parti (i pali del cancello) hanno le facce girate e
+		# col solo lato davanti sparivano dal fantasma.
+		_model_material.cull_mode = BaseMaterial3D.CULL_DISABLED
 		_model.material_override = _model_material
 		add_child(_model)
 	_model.visible = true
@@ -103,7 +109,6 @@ func _update_model(snapshot: PlacementGhostSnapshot3D, base_global: Vector2) -> 
 		y = BuildingModels3D._ford_ground(base_global, center, _stream_mask)
 	var basis := Basis.looking_at(Vector3(door.x, 0.0, door.y), Vector3.UP).scaled(Vector3.ONE * BuildingModels3D.MODEL_SCALE)
 	_model.transform = Transform3D(basis, Vector3(center.x, y, center.y))
-
 
 # Triangolo a terra appena fuori dal lato della porta, punta verso fuori. null se l'edificio non ha porta.
 func _make_door_arrow(snapshot: PlacementGhostSnapshot3D, color: Color, base_global: Vector2) -> MeshInstance3D:

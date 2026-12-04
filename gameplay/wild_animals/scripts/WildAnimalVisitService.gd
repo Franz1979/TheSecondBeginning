@@ -938,7 +938,8 @@ static func _on_attack_contact(visit: WildAnimalVisit, target: HumanIndividual, 
 	var wild_species := group_rules.wild_species_name if group_rules != null else visit.species
 	effects.notify(NotificationTypes.NotificationPopupType.WILD_ANIMAL_ATTACK,
 		GameContext.tr_text("notification_wild_animal_attack").format({
-			"species": GameContext.tr_text("animal_species_" + wild_species), "name": target.name}))
+			"species": GameContext.tr_text("animal_species_" + wild_species), "name": target.name}), false,
+		NotificationTypes.target_individual(target.id))
 
 
 # Il caricato sceglie di nuovo dove scappare (DangerFleeService.needs_new_escape), lontano dal presente più vicino.

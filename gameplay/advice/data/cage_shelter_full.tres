@@ -1,0 +1,14 @@
+[gd_resource type="Resource" script_class="StrategicHintRules" format=3]
+
+[ext_resource type="Script" path="res://gameplay/advice/scripts/StrategicHintRules.gd" id="1_hint"]
+
+[resource]
+script = ExtResource("1_hint")
+id = "cage_shelter_full"
+title_key = "advice_cage_shelter_full_title"
+paragraph_keys = Array[String](["advice_cage_shelter_full_p1", "advice_cage_shelter_full_p2"])
+tip_keys = Array[String](["advice_cage_shelter_full_tip_slaughter", "advice_cage_shelter_full_tip_threshold", "advice_cage_shelter_full_tip_build"])
+trigger_days = 0
+repeat_days = 330
+min_population = 0
+visible_seconds = 25.0
