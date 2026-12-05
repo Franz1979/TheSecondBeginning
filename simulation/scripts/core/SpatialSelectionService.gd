@@ -62,15 +62,19 @@ static func find_nearest(
 	for candidate in candidates:
 		if excluded_ids.has(candidate.id):
 			continue
-		if not predicate.call(candidate):
-			continue
+		# Distanza prima del predicato (2026-12-05, richiesta utente — picchi di find_source_for_retrieval: ~160 edifici
+		# interrogati sulle scorte a ogni ricerca): chi non batterebbe il migliore già trovato non si interroga. Stesso
+		# risultato, il predicato è una domanda senza effetti.
 		var candidate_position := _position_relative_to(candidate, origin_macro_coords)
 		var distance_squared := origin_position.distance_squared_to(candidate_position)
-		if distance_squared < best_distance_squared and check_reachable and not reachable.call(candidate):
+		if distance_squared >= best_distance_squared:
 			continue
-		if distance_squared < best_distance_squared:
-			best_distance_squared = distance_squared
-			best = candidate
+		if not predicate.call(candidate):
+			continue
+		if check_reachable and not reachable.call(candidate):
+			continue
+		best_distance_squared = distance_squared
+		best = candidate
 
 	return best
 

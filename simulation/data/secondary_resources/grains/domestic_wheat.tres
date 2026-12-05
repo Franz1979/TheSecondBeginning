@@ -13,6 +13,7 @@ secondary_resource_name = "domestic_wheat"
 trade_base_value = 2.0
 calories_per_unit = 0.0
 category = 6
+panel_group = "domestic_grains"
 required_idea_id = "plant_domestication"
 day_durability = 1000
 space_per_unit = 0.5

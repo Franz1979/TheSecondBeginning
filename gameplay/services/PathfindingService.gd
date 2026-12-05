@@ -981,6 +981,27 @@ static func find_open_microcell(
 	return best
 
 
+# Microcella libera più vicina a `to` (in linea d'aria) tra quelle che si raggiungono da `from` (2026-12-05, visitatori
+# davanti agli ostacoli: chi non arriva alla meta si ferma qui invece di attraversare): regioni di `from` stessa o, se è
+# bloccata, dei suoi vicini liberi; mai una sacca. `accept`: come in find_open_microcell. NO_POCKET_EXIT se la griglia
+# manca o non c'è nessuna microcella valida.
+static func nearest_reachable_microcell(cell: LiveMacroCell, from: Vector2i, to: Vector2i, accept: Callable = Callable()) -> Vector2i:
+	if cell == null or cell.path_grid == null or not _in_bounds(from):
+		return NO_POCKET_EXIT
+	_ensure_regions(cell)
+	var best := NO_POCKET_EXIT
+	var best_distance := INF
+	for region in _regions_around(cell, from):
+		var candidate := find_open_microcell(cell, to, 0, region, accept)
+		if candidate == NO_POCKET_EXIT:
+			continue
+		var distance := Vector2(candidate - to).length_squared()
+		if distance < best_distance:
+			best_distance = distance
+			best = candidate
+	return best
+
+
 static func _index(position: Vector2i) -> int:
 	return position.y * World.WIDTH + position.x
 

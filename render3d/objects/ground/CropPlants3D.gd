@@ -2,7 +2,7 @@ class_name CropPlants3D
 extends RefCounted
 
 # Oggetto 3D: le piantine COLTIVATE dei campi e dell'orto delle prove di UNA macrocella (2026-11-28, passo 3 dei campi),
-# dalle stesse voci del 2D ("crop" dell'entry, CultivationService.crop_visual: una per lotto germogliato o maturo).
+# dalle stesse voci del 2D ("crop" dell'entry, CultivationService.crop_visual: una per lotto seminato, germogliato o maturo).
 # Scelte con l'utente (SOURCES_PER_GIOCO/blender/scripts/crops_review.py):
 #   - lotto germogliato: il germoglio nostro (crop_sprout), uguale per ogni specie, come nel 2D;
 #   - granaglia matura: la spiga delle granaglie selvatiche (grains_plant), il fiore grigio tinto col crop_color della
@@ -14,6 +14,13 @@ extends RefCounted
 
 const MODEL_DIR := "res://render3d/assets/models/vegetation/ground_plants/"
 const SPROUT_MODEL := "crop_sprout"
+# Terra seminata (2026-12-05, scelta A dell'utente, sown_review.py): chicchi chiari sui colmi, SEEDS_PER_ROW per fila
+# (più fitti delle piantine), quanti in proporzione alle once seminate; appoggiati SOPRA il colmo (SEED_LIFT), non affondati
+# come le piante: sono alti un palmo e sparirebbero nella terra. Spariscono quando il lotto germoglia.
+const SEED_MODEL := "crop_seed"
+const SEED_HEIGHT := 0.015
+const SEED_LIFT := 0.009                                  # colmo dei solchi (0,08 m) e un poco
+const SEEDS_PER_ROW := 16
 const GRAIN_MODEL := "grains_plant"
 const FLAX_MODEL := "wild_flax_plant_5"
 const FLAX_SPECIES := "flax"
@@ -44,9 +51,12 @@ static func build(items: Array, base_global: Vector2) -> Node3D:
 	var index_of: Dictionary = {}
 	for item: Dictionary in items:
 		var ready := int(item.get("phase", 0)) == CultivationService.Phase.READY
+		var sown := int(item.get("phase", 0)) == CultivationService.Phase.SOWN
 		var species := String(item.get("species", ""))
 		var key: String
-		if not ready:
+		if sown:
+			key = SEED_MODEL
+		elif not ready:
 			key = SPROUT_MODEL
 		elif species == FLAX_SPECIES:
 			key = FLAX_MODEL
@@ -61,18 +71,19 @@ static func build(items: Array, base_global: Vector2) -> Node3D:
 			transforms.append([])
 			colors.append([])
 		var k: int = index_of[key]
-		var height := SPROUT_HEIGHT if not ready else (FLAX_HEIGHT if species == FLAX_SPECIES else GRAIN_HEIGHT)
+		var height := SEED_HEIGHT if sown else (SPROUT_HEIGHT if not ready else (FLAX_HEIGHT if species == FLAX_SPECIES else GRAIN_HEIGHT))
+		var per_row := SEEDS_PER_ROW if sown else PER_ROW
 		var unit := height / maxf(float(entry[1]), 0.001)
 		var garden := bool(item.get("garden", false))
 		var rows: Array[float] = GARDEN_ROWS if garden else FIELD_ROWS
 		var x_range := GARDEN_X if garden else Vector2(-FIELD_HALF_X, FIELD_HALF_X)
 		var turns := int(item.get("turns", 0))
 		var lot: Vector2i = item.get("cell", Vector2i.ZERO)
-		var count := ceili(float(rows.size() * PER_ROW) * clampf(float(item.get("ratio", 0.0)), 0.0, 1.0))
+		var count := ceili(float(rows.size() * per_row) * clampf(float(item.get("ratio", 0.0)), 0.0, 1.0))
 		for i in range(count):
 			var h := hash(Vector3i(lot.x, lot.y, i * 7 + 3))
-			var row := rows[i / PER_ROW]
-			var t := float(i % PER_ROW) / float(PER_ROW - 1)
+			var row := rows[i / per_row]
+			var t := float(i % per_row) / float(per_row - 1)
 			var local := Vector2(lerpf(x_range.x, x_range.y, t) + _unit(h) * 2.0 * JITTER - JITTER,
 				row + _unit(h / 997) * 2.0 * JITTER - JITTER)
 			# Il campo girato di un quarto ha i solchi nord-sud: file girate con lui.
@@ -81,7 +92,7 @@ static func build(items: Array, base_global: Vector2) -> Node3D:
 			var pos := Vector2(lot) + Vector2(0.5, 0.5) + local / 10.0
 			var size := unit * lerpf(SIZE_RANGE.x, SIZE_RANGE.y, _unit(h / 31))
 			var yaw := _unit(h / 7919) * TAU
-			var y := GroundHeight3D.land_height(base_global.x + pos.x, base_global.y + pos.y) - SINK
+			var y := GroundHeight3D.land_height(base_global.x + pos.x, base_global.y + pos.y) + (SEED_LIFT if sown else -SINK)
 			(transforms[k] as Array).append(Transform3D(Basis(Vector3.UP, yaw).scaled(Vector3.ONE * size),
 				Vector3(pos.x, y, pos.y)))
 			(colors[k] as Array).append(TONES[posmod(h / 13, TONES.size())])

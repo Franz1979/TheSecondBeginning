@@ -102,6 +102,12 @@ enum NotificationPopupType {
 	# La banda attacca ma non trova niente da prendere e se ne va (2026-12-03, BandVisitService.tick). Stile "arrivi"
 	# come l'arrivo della banda (richiesta utente). Aggiunto IN CODA.
 	BAND_RAID_NOTHING,
+	# Mercanti o famiglia fermi davanti a un ostacolo che chiude la meta o l'uscita (2026-12-05, richiesta utente: nessuno
+	# attraversa gli ostacoli, va aperto il cancello — VisitorService.tick_blocked). Stile "alert" giallo. Aggiunto IN CODA.
+	VISITORS_BLOCKED,
+	# Mercanti o famiglia che rinunciano dopo l'attesa massima davanti al cancello chiuso e se ne vanno (2026-12-05,
+	# VisitorService.tick_blocked). Stile "arrivi". Aggiunto IN CODA.
+	VISITORS_GAVE_UP,
 }
 
 # Bersaglio di un avviso (2026-12-04, richiesta utente): cliccando l'avviso mentre è a schermo la telecamera ci va

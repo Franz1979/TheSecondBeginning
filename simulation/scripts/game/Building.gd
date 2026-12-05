@@ -372,6 +372,10 @@ var waste_emptying: bool = false
 var waste_closed: bool = false
 # Cancello (2026-10-23, BuildingRules.is_gate): aperto (si passa) o chiuso. Nasce aperto. Salvato.
 var gate_open: bool = true
+# Ordine di aprire o chiudere il cancello (2026-12-05, richiesta utente — non più un clic che lo cambia subito): il pulsante
+# del pannello lo mette o lo toglie, un pipottino va al cancello e lo cambia (GateAction, lavoro "military:gate:<id>").
+# Lo stato voluto è l'opposto di gate_open. Salvato.
+var gate_toggle_requested: bool = false
 
 
 # Calpestabile (2026-10-23): dal flag BuildingRules.walkable, oppure cancello completo e aperto. Letto da

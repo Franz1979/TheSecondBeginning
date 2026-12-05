@@ -82,7 +82,8 @@ const CROSSING_GAP := 5.0
 @onready var detail_description_label: Label = $Root/MarginContainer/VBoxContainer/ContentRow/DetailPanel/DetailMargin/DetailBox/DetailContent/DescriptionLabel
 @onready var detail_cost_label: Label = $Root/MarginContainer/VBoxContainer/ContentRow/DetailPanel/DetailMargin/DetailBox/DetailContent/CostLabel
 @onready var detail_requires_label: Label = $Root/MarginContainer/VBoxContainer/ContentRow/DetailPanel/DetailMargin/DetailBox/DetailContent/RequiresLabel
-@onready var detail_unlocks_label: Label = $Root/MarginContainer/VBoxContainer/ContentRow/DetailPanel/DetailMargin/DetailBox/DetailContent/UnlocksLabel
+# Sblocchi: un'etichetta per gruppo con un separatore prima di ciascuno (2026-12-05, richiesta utente — leggibilità).
+@onready var detail_unlocks_box: VBoxContainer = $Root/MarginContainer/VBoxContainer/ContentRow/DetailPanel/DetailMargin/DetailBox/DetailContent/UnlocksBox
 @onready var research_button: Button = $Root/MarginContainer/VBoxContainer/ContentRow/DetailPanel/DetailMargin/DetailBox/ResearchButton
 
 var _human_folk: Folk = null
@@ -877,7 +878,7 @@ func _update_detail(ideas: Dictionary) -> void:
 			prerequisite_names.append(tr(prerequisite.display_name) if prerequisite != null else prerequisite_id)
 		requires_text = tr("tech_tree_requires").format({"ideas": ", ".join(prerequisite_names)})
 	_set_optional_text(detail_requires_label, requires_text)
-	_set_optional_text(detail_unlocks_label, "\n".join(IdeaUnlocksService.format_lines(idea.id, _is_unlock_hidden)))
+	_fill_unlocks_box(IdeaUnlocksService.format_lines(idea.id, _is_unlock_hidden))
 
 	# Pulsante: attivo SOLO per un'idea disponibile e non già attiva; completata/in ricerca mostrano
 	# lo stato (disattivato), bloccata lascia il testo normale disattivato.
@@ -894,6 +895,19 @@ func _update_detail(ideas: Dictionary) -> void:
 		IdeaState.LOCKED:
 			research_button.text = tr("tech_tree_research_button")
 			research_button.disabled = true
+
+
+func _fill_unlocks_box(lines: Array[String]) -> void:
+	for child in detail_unlocks_box.get_children():
+		detail_unlocks_box.remove_child(child)
+		child.queue_free()
+	for line in lines:
+		detail_unlocks_box.add_child(HSeparator.new())
+		var label := Label.new()
+		label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		label.text = line
+		detail_unlocks_box.add_child(label)
+	detail_unlocks_box.visible = not lines.is_empty()
 
 
 func _set_optional_text(label: Label, text: String) -> void:

@@ -10,6 +10,11 @@ effects_by_action_key = {
 "skill": "skill_husbandry",
 "skill_max": 1000.0
 },
+"military": {
+"bonus": 0.5,
+"skill": "skill_military",
+"skill_max": 1000.0
+},
 "reap": {
 "bonus": 0.5,
 "skill": "skill_farming",

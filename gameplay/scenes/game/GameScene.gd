@@ -881,6 +881,7 @@ func _ready() -> void:
 	buildings_info_panel.building_center_requested.connect(_on_buildings_panel_center_requested)
 	military_panel = MilitaryPanel.new()
 	game_info_tabs.military_tab.add_child(military_panel)
+	military_panel.all_gates_requested.connect(_on_all_gates_requested)
 	domestic_animals_panel = DomesticAnimalsPanel.new()
 	game_info_tabs.animals_tab.add_child(domestic_animals_panel)
 	game_info_tabs.tab_changed.connect(_on_game_info_tab_changed)
@@ -926,6 +927,8 @@ func _ready() -> void:
 	BandVisitService.arrival_emitter = _emit_band_arrived
 	BandVisitService.raid_emitter = _on_band_raid_suffered
 	BandRaidService.panic_emitter = _emit_raid_panic_scream
+	# Cancello aperto o chiuso da qualcuno (2026-12-05, GateAction): ridisegno, griglia dei percorsi, pannello.
+	GateService.gate_changed_emitter = _on_gate_changed
 	MerchantVisitService.talk_emitter = _emit_merchants_talked
 	MerchantVisitService.thoughts_emitter = _on_merchant_thoughts_bought
 	DomesticAnimalSlaughterService.kill_sound_emitter = _emit_domestic_animal_slaughtered
@@ -9542,7 +9545,89 @@ func _job_board_providers() -> Array[Dictionary]:
 			"cancel": func(_job: Dictionary) -> void: pass,
 			"release": _lead_animal_job_release,
 		})
+		# Apri/Chiudi il cancello (2026-12-05, riga Militare): un cancello con l'ordine per lavoro, vedi GateJobProvider.
+		_job_board_provider_list.append({
+			"name": "military",
+			"collect": func(provider: Dictionary, assigned: Dictionary) -> Array[Dictionary]: return GateJobProvider.collect(_game_context(), provider, assigned),
+			"probe_key": func(_job: Dictionary) -> String: return GateService.TASK_DEFINITION_PATH,
+			"rejection": func(worker: HumanIndividual, job: Dictionary) -> String: return GateJobProvider.rejection(_game_context(), worker, job),
+			"assign": func(worker: HumanIndividual, job: Dictionary) -> void: _assign_gate_task(worker, job["target"]),
+			"workers": func(job: Dictionary) -> Array[HumanIndividual]: return GateJobProvider.workers(_game_context(), job),
+			"cancel_fields": func(_job: Dictionary) -> Dictionary: return {"cancel_disabled": false, "cancel_tooltip": tr("building_command_cancel_gate_detail")},
+			"cancel": func(job: Dictionary) -> void: _cancel_gate_order(job["target"]),
+			"release": func(job: Dictionary) -> void: _stop_gate_workers(job["target"], true),
+		})
 	return _job_board_provider_list
+
+
+# Apri/Chiudi il cancello preso dalla lista o scelto col mirino (2026-12-05): un solo lavoratore per cancello.
+func _assign_gate_task(worker: HumanIndividual, building: Building) -> void:
+	if not GateService.is_order_open(building) or not _gate_claimers(building).is_empty():
+		return
+	var task := GateService.build_task(worker, building)
+	if task == null:
+		return
+	if not worker.assign_task(task, _resolve_age_band(worker)) or (worker.current_task != task and not worker.task_queue.has(task)):
+		return
+	_ensure_step_signals(task)
+	if worker == individual:
+		_refresh_selected_individual_panel()
+
+
+func _gate_claimers(building: Building) -> Array:
+	var claimers: Array = []
+	for member in human_individuals:
+		for task in JobWorkScanService.open_tasks(member):
+			if GateService.is_gate_task(task, building.id):
+				claimers.append(member)
+				break
+	return claimers
+
+
+# Chi sta andando al cancello smette (ordine tolto, Rimetti in coda o Blocca). `requeue`: l'ordine resta e torna in coda.
+func _stop_gate_workers(building: Building, requeue: bool) -> void:
+	for member in _gate_claimers(building):
+		if GateService.is_gate_task(member.current_task, building.id):
+			member.skip_job_board_once = requeue
+			_stop_member_task(member)
+		else:
+			for queued in member.task_queue.duplicate():
+				if GateService.is_gate_task(queued as Task, building.id):
+					member.task_queue.erase(queued)
+	_refresh_selected_individual_panel()
+
+
+func _cancel_gate_order(building: Building) -> void:
+	if building == null or not building.gate_toggle_requested:
+		return
+	building.gate_toggle_requested = false
+	_stop_gate_workers(building, false)
+	_refresh_pending_entries()
+	_refresh_selected_building_panel()
+
+
+# Chiudi / Apri tutti i cancelli dalla scheda 🛡️ (2026-12-05, passo B): un ordine per cancello, come il suo pulsante;
+# gli ordini opposti ancora in attesa si tolgono e chi ci stava andando smette.
+func _on_all_gates_requested(want_open: bool) -> void:
+	var result := GateService.order_all(macro_world, want_open)
+	for building in result["cancelled"]:
+		_stop_gate_workers(building, false)
+	for building in result["ordered"]:
+		var cell: LiveMacroCell = live_cells.get(Vector2i(building.macro_x, building.macro_y))
+		if cell != null:
+			_spawn_command_icon_at_microcell(cell, Vector2i(building.micro_x, building.micro_y), "gate")
+	_refresh_pending_entries()
+	_refresh_selected_building_panel()
+
+
+# Il cancello ha cambiato stato (GateService.apply_toggle): ridisegno della cella, che rifà anche la griglia dei percorsi
+# (chi stava camminando ricalcola), e pannello.
+func _on_gate_changed(building: Building) -> void:
+	var cell: LiveMacroCell = live_cells.get(Vector2i(building.macro_x, building.macro_y))
+	if cell != null:
+		_refresh_building_visuals(cell)
+	_refresh_pending_entries()
+	_refresh_selected_building_panel()
 
 
 # Semina o Mietitura presa dalla lista (2026-11-15): un solo lavoratore per lotto; l'attrezzo (bastone o falcetto) da
@@ -14651,8 +14736,21 @@ func _refresh_collected_resource_visuals(cell: LiveMacroCell, collected: Diction
 		# solo alberi o arbusti (ricostruiti a fine ciclo, end_vegetation_batch).
 		if TerrainScatteredResourceService.FRUIT_STOCK_SOURCES.has(resource_key):
 			var signature: Array = LotCapacityService.get_visual_ratio_signature(cell.macro_state, resource_key)
-			if signature != cell.last_berry_signature.get(resource_key, []):
-				var ratio_by_lot: Dictionary = LotCapacityService.get_visual_ratios_by_lot(cell.macro_state, resource_key)
+			var last_signature: Array = cell.last_berry_signature.get(resource_key, [])
+			if signature != last_signature:
+				# Solo il lotto toccato (2026-12-05, richiesta utente — ~20 ms a ogni frutto raccolto ricalcolando tutti i lotti
+				# della cella): stessa stagione, stesso ricalcolo e stessi lotti di prima, cambia solo il raccolto di quel lotto.
+				# Altrimenti (o lotto sconosciuto) il calcolo completo di sempre.
+				var ratio_by_lot: Dictionary = {}
+				var single_ratio: Variant = null
+				if touched_lot != null and last_signature.size() == signature.size() and last_signature.slice(0, 3) == signature.slice(0, 3) \
+						and cell.cached_berry_ratio_by_lot.has(resource_key):
+					single_ratio = LotCapacityService.get_visual_ratio_for_lot(cell.macro_state, resource_key, Vector2i(touched_lot.x, touched_lot.y))
+				if single_ratio != null:
+					ratio_by_lot = (cell.cached_berry_ratio_by_lot[resource_key] as Dictionary).duplicate()
+					ratio_by_lot[Vector2i(touched_lot.x, touched_lot.y)] = single_ratio
+				else:
+					ratio_by_lot = LotCapacityService.get_visual_ratios_by_lot(cell.macro_state, resource_key)
 				cell.cached_berry_ratio_by_lot[resource_key] = ratio_by_lot
 				cell.last_berry_signature[resource_key] = signature
 				var object_type: GameTypes.WorldObjectType = TerrainScatteredResourceService.FRUIT_STOCK_SOURCES[resource_key]["object_type"]
@@ -16083,11 +16181,24 @@ func _on_cancel_empty_pit_requested(building: Building) -> void:
 func _on_gate_toggle_requested(building: Building) -> void:
 	if building == null or building.rules == null or not building.rules.is_gate or not building.is_complete:
 		return
-	building.gate_open = not building.gate_open
+	# Dal 2026-12-05 (richiesta utente: non più all'istante) il pulsante dà o toglie l'ordine; il cancello lo cambia chi ci
+	# va (GateService, lavoro "military" della lista). Senza la lista dei lavori: mirino per scegliere chi ci va.
+	if building.gate_toggle_requested:
+		_cancel_gate_order(building)
+		return
+	GateService.toggle_order(building)
 	var cell: LiveMacroCell = live_cells.get(Vector2i(building.macro_x, building.macro_y))
 	if cell != null:
-		_refresh_building_visuals(cell)
+		_spawn_command_icon_at_microcell(cell, Vector2i(building.micro_x, building.micro_y), "gate")
 	_refresh_selected_building_panel()
+	if JobBoardService.is_enabled(human_folk):
+		_refresh_pending_entries()
+		return
+	_enter_worker_pick_mode(
+		tr("job_gate_close" if building.gate_open else "job_gate_open"),
+		func(worker: HumanIndividual) -> void: _assign_gate_task(worker, building),
+		func() -> void: _cancel_gate_order(building)
+	)
 
 
 # Sposta qui il centro del villaggio (2026-10-26, cerchio del consiglio): conferma irreversibile; se il villaggio non ha
@@ -16501,11 +16612,6 @@ func _toggle_warehouse_drawer() -> void:
 		# Carne lasciata nelle postazioni (2026-10-20): dato della partita, letto da WarehouseManagerService.
 		_warehouse_panel.set_workstation_food_rule(game_data.stock_workstation_food_rule_enabled)
 		_warehouse_panel.workstation_food_rule_toggled.connect(func(enabled: bool) -> void: game_data.stock_workstation_food_rule_enabled = enabled)
-		_warehouse_panel.set_cultivation_rule(game_data.stock_cultivation_auto)
-		_warehouse_panel.cultivation_rule_toggled.connect(func(enabled: bool) -> void:
-			game_data.stock_cultivation_auto = enabled
-			_refresh_selected_building_panel()
-		)
 		# Frequenza dell'inventario (2026-10-11): dato della partita.
 		_warehouse_panel.set_inventory_interval(game_data.inventory_interval_hours)
 		_warehouse_panel.inventory_interval_changed.connect(func(hours: int) -> void:
@@ -16533,7 +16639,7 @@ func _refresh_warehouse_panel() -> void:
 	if _warehouse_panel == null or not is_instance_valid(_warehouse_panel) or macro_world == null:
 		return
 	# Numeri dell'ultimo inventario (2026-10-11, GameData.stock_snapshot), non in tempo reale.
-	_warehouse_panel.refresh_stock(game_data.stock_snapshot, WarehouseManagerService.village_daily_calorie_need(_game_context()), game_data.stock_snapshot_fill, game_data.stock_snapshot_in_use, game_data.stock_snapshot_processing)
+	_warehouse_panel.refresh_stock(game_data.stock_snapshot, WarehouseManagerService.village_daily_calorie_need(_game_context()), game_data.stock_snapshot_fill, game_data.stock_snapshot_in_use, game_data.stock_snapshot_processing, game_data.domesticated_species)
 	_warehouse_panel.set_inventory_info(_inventory_info_text(), _inventory_info_tooltip())
 
 
@@ -16638,7 +16744,7 @@ func _sync_warehouse_highlight() -> void:
 # alla prima razzia subita). Ricalcolata col bottone delle idee; la partita corrente passata al pannello ogni volta.
 func _refresh_military_tab() -> void:
 	if military_panel != null:
-		military_panel.setup(game_data)
+		military_panel.setup(game_data, macro_world)
 	game_info_tabs.set_military_visible(MilitaryPanel.is_available(human_folk))
 
 
@@ -16800,6 +16906,13 @@ func _toggle_task_assignment_drawer() -> void:
 			game_data.pit_drive_enabled = enabled
 			if not enabled:
 				game_data.pit_drive_candidates.clear()
+		)
+		# Semina e mietitura automatiche nei terreni (2026-12-05, dalle regole del WM — prima "Coltiva in automatico tutti i
+		# terreni"): visibile con almeno un terreno coltivato finito, letta da CultivationService.is_auto.
+		_task_assignment_panel.set_cultivation_auto(CultivationService.has_any_cultivated(macro_world), game_data.stock_cultivation_auto)
+		_task_assignment_panel.cultivation_auto_changed.connect(func(enabled: bool) -> void:
+			game_data.stock_cultivation_auto = enabled
+			_refresh_selected_building_panel()
 		)
 		_task_assignment_panel.auto_clear_rubble_changed.connect(func(enabled: bool) -> void:
 			game_data.job_board_auto_clear_rubble = enabled
@@ -17311,7 +17424,8 @@ func _is_placement_buildable_or_report(world_position: Vector2, rules: BuildingR
 		var reporter: HumanIndividual = selected[0] if not selected.is_empty() else null
 		var blocks := BuildingVerificationService.get_removable_blocks(footprint_placement)
 		if blocks["woody"]:
-			_report_command_rejection(reporter, tr("build_blocked_cut_trees_first"))
+			# Qui il solo ostacolo sono le piante, e con l'ascia passerebbero: quindi manca l'ascia (2026-12-05).
+			_report_command_rejection(reporter, tr("build_blocked_needs_axe"))
 		if blocks["pile"]:
 			_report_command_rejection(reporter, tr("build_blocked_clear_ground_pile_first"))
 		if blocks["waste_pebbles"]:

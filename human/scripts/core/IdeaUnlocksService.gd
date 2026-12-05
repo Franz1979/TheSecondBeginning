@@ -62,6 +62,8 @@ static func _sources() -> Array[Dictionary]:
 		{"kind": &"idea", "label_key": "unlock_kind_idea", "collect": IdeaUnlocksService._collect_ideas},
 		{"kind": &"building", "label_key": "unlock_kind_building", "collect": IdeaUnlocksService._collect_buildings},
 		{"kind": &"resource", "label_key": "unlock_kind_resource", "collect": IdeaUnlocksService._collect_resources},
+		# Attrezzi (category TOOL) in un gruppo a sé (2026-12-05, richiesta utente — elenco più leggibile).
+		{"kind": &"tool_item", "label_key": "unlock_kind_tool_item", "collect": IdeaUnlocksService._collect_tool_items},
 		# Strumenti dell'interfaccia (2026-09-27, richiesta utente — zone di lavoro), vedi TOOLS.
 		{"kind": &"tool", "label_key": "unlock_kind_tool", "collect": IdeaUnlocksService._collect_tools},
 	]
@@ -112,10 +114,20 @@ static func _collect_buildings(idea_id: String) -> Array[Dictionary]:
 
 
 static func _collect_resources(idea_id: String) -> Array[Dictionary]:
+	return _collect_secondary_resources(idea_id, false)
+
+
+static func _collect_tool_items(idea_id: String) -> Array[Dictionary]:
+	return _collect_secondary_resources(idea_id, true)
+
+
+# Risorse secondarie sbloccate dall'idea: solo attrezzi (category TOOL) o solo il resto.
+static func _collect_secondary_resources(idea_id: String, tools_only: bool) -> Array[Dictionary]:
 	var entries: Array[Dictionary] = []
 	for resource_name in CaloricCalculator.list_secondary_resource_names():
 		var rules := CaloricCalculator.get_caloric_source_rules(resource_name)
-		if rules != null and rules.required_idea_id == idea_id:
+		if rules != null and rules.required_idea_id == idea_id \
+				and (rules.category == SecondaryResourceTypes.Category.TOOL) == tools_only:
 			var display_name := IconRegistry.get_resource_display_name(resource_name)
 			var workstations := _missing_workstation_names(idea_id, rules)
 			if not workstations.is_empty():

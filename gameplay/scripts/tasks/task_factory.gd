@@ -405,6 +405,13 @@ static func build_task(definition: TaskDefinition, context: Dictionary) -> Task:
 					continue
 				steps.append(TakeAnimalsAction.new(context[step_definition.context_keys[0]]))
 				step_descriptions.append(step_definition.step_description)
+			TaskTypes.ActionType.GATE:
+				# 1 argomento (il cancello) — 2026-12-05, aprire o chiudere come lavoro.
+				if step_definition.context_keys.is_empty() or not context.has(step_definition.context_keys[0]):
+					push_error("TaskFactory.build_task: context_keys[0] mancante per step GATE di TaskDefinition '%s'." % definition.task_name)
+					continue
+				steps.append(GateAction.new(context[step_definition.context_keys[0]]))
+				step_descriptions.append(step_definition.step_description)
 			TaskTypes.ActionType.RETILL:
 				# 1 argomento (il campo da rizollare) — 2026-11-15, Cura del campo.
 				if step_definition.context_keys.is_empty() or not context.has(step_definition.context_keys[0]):

@@ -318,6 +318,10 @@ func begin_vegetation_batch() -> void:
 # ricostruzione completa, vince la completa (che rifà anche i frutti).
 func end_vegetation_batch() -> void:
 	_vegetation_batch_active = false
+	if drawing_suspended:
+		_suspended_dirty.merge(_vegetation_batch_dirty)
+		_vegetation_batch_dirty.clear()
+		return
 	var start_usec := Time.get_ticks_usec()
 	if _vegetation_batch_dirty.get("tree", false):
 		_rebuild_tree_multimeshes()
@@ -340,15 +344,49 @@ func end_vegetation_batch() -> void:
 	queue_redraw()
 
 
+# Disegno 2D della vegetazione sospeso (2026-12-05, richiesta utente — col 3D acceso le MultiMesh 2D di alberi, arbusti
+# ed erba si ricostruivano senza che nessuno le vedesse, ~15-65 ms a ogni ridisegno per movimento/nebbia): lo accende
+# GameStateReader.set_2d_visible(false) (View3D.activate). I dati (posizioni, età, frutti) si aggiornano come sempre: il 3D
+# li legge da qui, e nessuna lettura del 3D dipende da ciò che le ricostruzioni riempiono. Le ricostruzioni si segnano in
+# _suspended_dirty e si fanno in resume_drawing al ritorno al 2D.
+static var drawing_suspended: bool = false
+var _suspended_dirty: Dictionary = {}
+
+
+# Ritorno al 2D: una ricostruzione per tipo rimasto in sospeso. Senza la disposizione a gruppi (valeva per la ricostruzione
+# del suo momento): giro completo di sempre. I soli frutti ricadono da sé sul completo se l'elenco delle piante da frutto
+# non vale più.
+func resume_drawing() -> void:
+	if _suspended_dirty.is_empty():
+		return
+	var dirty := _suspended_dirty
+	_suspended_dirty = {}
+	_tree_group_layout_fresh = false
+	_shrub_group_layout_fresh = false
+	if dirty.get("tree", false):
+		_rebuild_tree_multimeshes()
+	elif dirty.get("tree_fruit", false):
+		_rebuild_tree_fruit_multimeshes()
+	if dirty.get("shrub", false):
+		_rebuild_shrub_multimeshes()
+	elif dirty.get("shrub_fruit", false):
+		_rebuild_shrub_fruit_multimesh()
+	if dirty.get("grass", false):
+		_rebuild_grass_buffers()
+	queue_redraw()
+
+
 # Usati dai setter sotto al posto della chiamata diretta a _rebuild_*_multimeshes/_rebuild_grass_
 # buffers: dentro una finestra di batch rimandano il rebuild vero a end_vegetation_batch(), fuori
-# (comportamento di sempre) rebuildano subito.
+# (comportamento di sempre) rebuildano subito; col disegno sospeso lo segnano per resume_drawing.
 # Un dato degli alberi/arbusti è cambiato: l'elenco delle piante da frutto non vale più finché la ricostruzione completa
 # (subito o a fine batch) non lo rifà — così il percorso dei soli frutti non usa mai dati vecchi.
 func _defer_or_rebuild_tree() -> void:
 	_tree_fruit_entries_valid = false
 	if _vegetation_batch_active:
 		_vegetation_batch_dirty["tree"] = true
+	elif drawing_suspended:
+		_suspended_dirty["tree"] = true
 	else:
 		_rebuild_tree_multimeshes()
 
@@ -357,6 +395,8 @@ func _defer_or_rebuild_shrub() -> void:
 	_shrub_fruit_entries_valid = false
 	if _vegetation_batch_active:
 		_vegetation_batch_dirty["shrub"] = true
+	elif drawing_suspended:
+		_suspended_dirty["shrub"] = true
 	else:
 		_rebuild_shrub_multimeshes()
 
@@ -365,6 +405,8 @@ func _defer_or_rebuild_shrub() -> void:
 func _defer_or_rebuild_tree_fruit() -> void:
 	if _vegetation_batch_active:
 		_vegetation_batch_dirty["tree_fruit"] = true
+	elif drawing_suspended:
+		_suspended_dirty["tree_fruit"] = true
 	else:
 		last_fruit_rebuild_paths.erase("tree")
 		_rebuild_tree_fruit_multimeshes()
@@ -373,6 +415,8 @@ func _defer_or_rebuild_tree_fruit() -> void:
 func _defer_or_rebuild_shrub_fruit() -> void:
 	if _vegetation_batch_active:
 		_vegetation_batch_dirty["shrub_fruit"] = true
+	elif drawing_suspended:
+		_suspended_dirty["shrub_fruit"] = true
 	else:
 		last_fruit_rebuild_paths.erase("shrub")
 		_rebuild_shrub_fruit_multimesh()
@@ -381,6 +425,8 @@ func _defer_or_rebuild_shrub_fruit() -> void:
 func _defer_or_rebuild_grass() -> void:
 	if _vegetation_batch_active:
 		_vegetation_batch_dirty["grass"] = true
+	elif drawing_suspended:
+		_suspended_dirty["grass"] = true
 	else:
 		_rebuild_grass_buffers()
 
@@ -1849,8 +1895,8 @@ func _draw_buildings(canvas: CanvasItem) -> void:
 		if (mm as MultiMesh).instance_count > 0:
 			canvas.draw_multimesh(mm, null)
 			_debug_draw_primitive_count += 1
-	# Piantine dei terreni coltivati (2026-11-15): germogli, poi steli e spighe, tre MultiMesh per tutta la cella.
-	for mm in [_crop_sprout_mm, _crop_stalk_mm, _crop_ear_mm]:
+	# Piantine dei terreni coltivati (2026-11-15): chicchi dei lotti seminati, germogli, poi steli e spighe.
+	for mm in [_crop_seed_mm, _crop_sprout_mm, _crop_stalk_mm, _crop_ear_mm]:
 		if mm != null and (mm as MultiMesh).instance_count > 0:
 			canvas.draw_multimesh(mm, null)
 			_debug_draw_primitive_count += 1
@@ -1874,6 +1920,10 @@ func _draw_buildings(canvas: CanvasItem) -> void:
 const CROP_MAX_PLANTS_PER_LOT := 12
 const CROP_SPROUT_COLOR := Color(0.42, 0.7, 0.28, 1.0)
 const CROP_STALK_COLOR := Color(0.5, 0.58, 0.28, 1.0)
+# Terra seminata (2026-12-05, scelta A dell'utente, sown_review.py): chicchi chiari sui posti delle future piantine, quanti
+# in proporzione alle once seminate; spariscono quando il lotto germoglia.
+const CROP_SEED_COLOR := Color(0.88, 0.78, 0.52, 1.0)
+var _crop_seed_mm: MultiMesh = null
 var _crop_sprout_mm: MultiMesh = null
 var _crop_stalk_mm: MultiMesh = null
 var _crop_ear_mm: MultiMesh = null
@@ -1900,6 +1950,7 @@ static func _ellipse_points(radius_x: float, radius_y: float, center: Vector2, s
 func _ensure_crop_multimeshes() -> void:
 	if _crop_sprout_mm != null:
 		return
+	_crop_seed_mm = _make_multimesh(_build_fan_mesh(_ellipse_points(0.3, 0.18, Vector2.ZERO, 6), CROP_SEED_COLOR), false)
 	_crop_sprout_mm = _make_multimesh(_build_fan_mesh(_ellipse_points(0.35, 0.7, Vector2.ZERO, 6), CROP_SPROUT_COLOR), false)
 	_crop_stalk_mm = _make_multimesh(_build_fan_mesh(PackedVector2Array([
 		Vector2(-0.12, 0.0), Vector2(0.12, 0.0), Vector2(0.12, -1.6), Vector2(-0.12, -1.6)]), CROP_STALK_COLOR), false)
@@ -1909,6 +1960,7 @@ func _ensure_crop_multimeshes() -> void:
 
 func _rebuild_crop_multimeshes() -> void:
 	_ensure_crop_multimeshes()
+	var seeds: Array = []
 	var sprouts: Array = []
 	var stalks: Array = []
 	var ear_colors: Array = []
@@ -1920,6 +1972,7 @@ func _rebuild_crop_multimeshes() -> void:
 				continue
 			var lot: Vector2i = crop.get("cell", Vector2i.ZERO)
 			var ready := int(crop.get("phase", 0)) == CultivationService.Phase.READY
+			var sown := int(crop.get("phase", 0)) == CultivationService.Phase.SOWN
 			for i in range(count):
 				# Griglia 4×3 con un poco di disordine, sempre la stessa per microcella e indice.
 				var seed_value := hash(lot * 53 + Vector2i(i * 7 + 3, i * 13 + 5))
@@ -1928,11 +1981,15 @@ func _rebuild_crop_multimeshes() -> void:
 				var jitter := Vector2(float(posmod(seed_value, 100)) / 100.0 - 0.5, float(posmod(seed_value / 100, 100)) / 100.0 - 0.5) * 0.12
 				var local := Vector2(0.16 + 0.22 * float(column), 0.3 + 0.27 * float(row)) + jitter
 				var transform := Transform2D(0.0, (Vector2(lot) + local) * CELL_SIZE)
-				if ready:
+				if sown:
+					# Chicco girato a caso, sempre uguale per lotto e indice.
+					seeds.append(Transform2D(float(posmod(seed_value / 10000, 100)) / 100.0 * PI, transform.origin))
+				elif ready:
 					stalks.append(transform)
 					ear_colors.append(crop.get("color", Color.WHITE))
 				else:
 					sprouts.append(transform)
+	_apply_transforms(_crop_seed_mm, seeds)
 	_apply_transforms(_crop_sprout_mm, sprouts)
 	_apply_transforms(_crop_stalk_mm, stalks)
 	_apply_transforms(_crop_ear_mm, stalks)

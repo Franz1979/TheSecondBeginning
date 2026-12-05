@@ -306,6 +306,8 @@ static func _action_type_for_step(step: Action) -> int:
 		return TaskTypes.ActionType.REAP
 	if step is RetillAction:
 		return TaskTypes.ActionType.RETILL
+	if step is GateAction:
+		return TaskTypes.ActionType.GATE
 	if step is TakeAnimalsAction:
 		return TaskTypes.ActionType.TAKE_ANIMALS
 	if step is PutHalterAction:
@@ -648,6 +650,8 @@ static func _build_step(action_type: int, step_data: Dictionary, macro_state: Ma
 			step = ReapAction.new(_find_building_by_id(world, int(step_data.get("reap_garden_id", -1))))
 		TaskTypes.ActionType.RETILL:
 			step = RetillAction.new(_find_building_by_id(world, int(step_data.get("retill_garden_id", -1))))
+		TaskTypes.ActionType.GATE:
+			step = GateAction.new(_find_building_by_id(world, int(step_data.get("gate_building_id", -1))))
 		TaskTypes.ActionType.EMPTY_TRAP:
 			# La trappola della tappa (giro delle trappole, 2026-11-07) nel costruttore: load_save_data vale solo per lo step corrente.
 			step = EmptyTrapAction.new(int(step_data.get("trap_id", 0)))

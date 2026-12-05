@@ -51,6 +51,9 @@ var field_cells: Array = []
 var meadow_stages: Array = []
 # Annerito (2026-11-28, incendio passo 5): "scorch" del 2D, 0..1 (BuildingFireService.scorch_ratio); 0 per gli altri.
 var scorch := PackedFloat32Array()
+# Cartello del lavoro in attesa (2026-12-05): come il 2D (MicroCellRenderer._draw_job_markers), BuildingModels3D.JOB_SIGN_*:
+# 0 nessuno, 1 in miglioramento ("upgrading"), 2 da demolire ("marked_for_demolition", vince sul miglioramento).
+var job_signs := PackedInt32Array()
 # Guado sul gradino diagonale (2026-11-28): "ford_span" del 2D, [inizio, fine] della fila sulle due microcelle
 # (StreamMicrocellService.ford_span); PackedVector2Array vuoto per gli altri edifici e per il guado su un tratto solo.
 var ford_spans: Array[PackedVector2Array] = []

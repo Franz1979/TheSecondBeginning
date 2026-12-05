@@ -412,6 +412,8 @@ const COMMAND_ICONS := {
 	# "produce" (2026-09-23, richiesta utente — Produce Task): icona provvisoria.
 	"produce": "⚒️",
 	"demolish": "🧨",
+	# "gate" (2026-12-05, ordine di aprire o chiudere un cancello): la porta, lampeggia sul cancello al comando.
+	"gate": "🚪",
 	# "rite" (2026-10-02, task Rite): sulla mappa vale l'icona disegnata (COMMAND_ICON_NODES, CommandMoonIcon); questa
 	# emoji resta solo per le righe del popup di scelta del rito (interfaccia, non mappa).
 	"rite": "🌙",

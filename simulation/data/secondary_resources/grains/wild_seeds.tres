@@ -16,6 +16,7 @@ trade_base_value = 1.0
 calories_per_unit = 0.0
 seasonal_availability_multiplier = Array[float]([0.0, 0.2, 1.0, 0.5])
 category = 6
+panel_group = "wild_grains"
 required_idea_id = "pottery"
 also_required_idea_ids = Array[String](["plant_lore"])
 generation_source = 1

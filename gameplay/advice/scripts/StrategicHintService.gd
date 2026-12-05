@@ -28,6 +28,28 @@ const CAGE_SHELTER_MAX_FREE_PLACES := 3
 # Gestione scorte ma tutti nelle cinture di chi fa la corda di fila).
 const TOOLS_ALL_BORROWED_ID := "tools_all_borrowed"
 
+# "Le piante selvatiche non cambiano da sole" (2026-12-05, richiesta utente): dopo Addomesticazione delle piante, promemoria
+# finché non c'è un orto con una pianta selvatica in coltivazione. Seconda frase e suggerimento secondo il caso.
+const WILD_PLANTS_IDLE_ID := "wild_plants_idle"
+const PLANT_DOMESTICATION_IDEA_ID := "plant_domestication"
+const WILD_PLANTS_NO_GARDEN_KEY := "advice_wild_plants_idle_no_garden"
+const WILD_PLANTS_NO_SEEDS_KEY := "advice_wild_plants_idle_no_seeds"
+const WILD_PLANTS_IDLE_GARDEN_KEY := "advice_wild_plants_idle_idle_garden"
+const WILD_PLANTS_TIP_BUILD_KEY := "advice_wild_plants_idle_tip_build"
+const WILD_PLANTS_TIP_GATHER_KEY := "advice_wild_plants_idle_tip_gather"
+const WILD_PLANTS_TIP_SOW_KEY := "advice_wild_plants_idle_tip_sow"
+# "Animali domestici senza casa" (2026-12-05, richiesta utente): specie piccola addomesticata con animali ancora nella
+# tettoia delle gabbie e nessun edificio d'allevamento della specie (DomesticTransferService: senza posto i piccoli
+# domestici si macellano appena nati).
+const HOMELESS_ANIMALS_ID := "homeless_domestic_animals"
+const ANIMAL_HUSBANDRY_IDEA_ID := "animal_husbandry"
+const HOMELESS_SPECIES_KEY_PREFIX := "advice_homeless_domestic_animals_species_"
+const HOMELESS_TIP_BUILD_KEY_PREFIX := "advice_homeless_domestic_animals_tip_build_"
+const SEASON_KEYS := {
+	GameTypes.Season.WINTER: "season_winter", GameTypes.Season.SPRING: "season_spring",
+	GameTypes.Season.SUMMER: "season_summer", GameTypes.Season.AUTUMN: "season_autumn",
+}
+
 static var _rules_cache: Array[StrategicHintRules] = []
 static var _rules_loaded: bool = false
 
@@ -100,7 +122,162 @@ static func build_hint(rules: StrategicHintRules, ctx: GameContext, force: bool)
 			return _build_cage_shelter_full(rules, ctx, force)
 		TOOLS_ALL_BORROWED_ID:
 			return _build_tools_all_borrowed(rules, ctx, force)
+		WILD_PLANTS_IDLE_ID:
+			return _build_wild_plants_idle(rules, ctx, force)
+		HOMELESS_ANIMALS_ID:
+			return _build_homeless_domestic_animals(rules, ctx, force)
 	return {}
+
+
+# "Animali domestici senza casa": per ogni edificio a specie fissa (BuildingRules.required_domesticated_species: conigliera,
+# pollaio), la specie è addomesticata, ha animali in una tettoia delle gabbie (non allevamento) e non c'è nessun edificio
+# di quel tipo, nemmeno in costruzione. Una frase per specie (chiave per specie, altrimenti generica), poi i piccoli
+# macellati; suggerimento: senza Allevamento studiarla, con Allevamento un "Costruisci" per edificio. Ogni repeat_days.
+static func _build_homeless_domestic_animals(rules: StrategicHintRules, ctx: GameContext, force: bool) -> Dictionary:
+	var game_data := ctx.game_data
+	var homeless: Array[Dictionary] = []
+	for type_name in BuildingCalculator.list_building_type_names():
+		var building_rules := BuildingCalculator.get_building_rules(type_name)
+		if building_rules == null or building_rules.required_domesticated_species == "":
+			continue
+		var species := building_rules.required_domesticated_species
+		if not DomesticAnimalService.is_domesticated(game_data, species):
+			continue
+		if _has_building_of_type(ctx.world, type_name) or not _has_species_in_cage_shelter(game_data, ctx.world, species):
+			continue
+		homeless.append({"species": species, "type_name": type_name, "rules": building_rules})
+	if homeless.is_empty():
+		if not force:
+			return {}
+		var sample := BuildingCalculator.get_building_rules("rabbit_hutch")
+		homeless.append({"species": "domestic_rabbit", "type_name": "rabbit_hutch", "rules": sample})
+	var hint := _hint_dict(rules, {}, [] as Array[String])
+	var species_lines: Array[String] = []
+	var tips: Array[String] = []
+	var has_idea := ctx.folk != null and ctx.folk.completed_ideas.has(ANIMAL_HUSBANDRY_IDEA_ID)
+	for entry in homeless:
+		species_lines.append(_translate_or(HOMELESS_SPECIES_KEY_PREFIX + String(entry["species"]),
+			HOMELESS_SPECIES_KEY_PREFIX + "other", {"species": KeptAnimalService.species_display_name(String(entry["species"]), false)}))
+		if has_idea:
+			var building_rules: BuildingRules = entry["rules"]
+			tips.append(_translate_or(HOMELESS_TIP_BUILD_KEY_PREFIX + String(entry["type_name"]), HOMELESS_TIP_BUILD_KEY_PREFIX + "other",
+				{"building": TranslationServer.translate(building_rules.building_name) if building_rules != null else ""}))
+	if not has_idea:
+		for tip_key in rules.tip_keys:
+			tips.append(TranslationServer.translate(tip_key))
+	var paragraphs: Array[String] = species_lines
+	paragraphs.append_array(hint["paragraphs"])
+	hint["paragraphs"] = paragraphs
+	hint["tips"] = tips
+	return hint
+
+
+# Testo di `key` se tradotto, altrimenti quello di `fallback_key`; entrambi con `params`.
+static func _translate_or(key: String, fallback_key: String, params: Dictionary) -> String:
+	var text := TranslationServer.translate(key)
+	if text == key:
+		text = TranslationServer.translate(fallback_key)
+	return text.format(params)
+
+
+# Un edificio del tipo, finito o in costruzione, non demolito.
+static func _has_building_of_type(world: World, type_name: String) -> bool:
+	if world == null:
+		return false
+	for building in world.buildings:
+		if building != null and building.building_type_name == type_name and not building.is_demolished:
+			return true
+	return false
+
+
+# Animali di `species` in una tettoia delle gabbie (contenitore di animali che non è d'allevamento).
+static func _has_species_in_cage_shelter(game_data: GameData, world: World, species: String) -> bool:
+	if world == null:
+		return false
+	for building in world.buildings:
+		if building == null or building.rules == null or building.rules.animal_capacity <= 0 \
+				or building.rules.keeps_big_animals or KeptAnimalService.is_breeding(building):
+			continue
+		for animal in DomesticAnimalService.get_kept_animals(game_data, building.id):
+			if animal.species == species:
+				return true
+	return false
+
+
+# "Le piante selvatiche non cambiano da sole": idea Addomesticazione delle piante completata, almeno una specie seminabile
+# non ancora domestica, e nessun orto (terreno non solo domestico, finito) che la stia coltivando: lotto seminato o con semi,
+# oppure specie selvatica scelta con i suoi semi nei depositi (la semina partirà nella sua stagione). Il primo avviso
+# trigger_days dopo che la condizione vale la prima volta (nessun giorno di completamento delle idee salvato: l'attesa si
+# segna in strategic_hint_last_shown come se l'avviso fosse uscito repeat_days - trigger_days giorni fa), poi ogni
+# repeat_days. Casi: nessun orto -> costruiscilo; orto senza semi selvatici nei depositi -> raccoglili; altrimenti una
+# riga per specie con i semi: la sua stagione di semina.
+static func _build_wild_plants_idle(rules: StrategicHintRules, ctx: GameContext, force: bool) -> Dictionary:
+	var game_data := ctx.game_data
+	var wild_species: Array[DomesticPlantRules] = []
+	for species in DomesticPlantCalculator.list_species():
+		var plant := DomesticPlantCalculator.get_rules(species)
+		if plant != null and TrialGardenService.can_sow(plant) and not CultivationService.is_perennial(plant) \
+				and plant.harvest_resource_name != "" and not game_data.domesticated_species.has(species):
+			wild_species.append(plant)
+	var with_seeds: Array[DomesticPlantRules] = []
+	for plant in wild_species:
+		if _stored_anywhere(ctx.world, plant.harvest_resource_name):
+			with_seeds.append(plant)
+	var has_garden := false
+	var garden_in_use := false
+	if ctx.world != null:
+		for building in ctx.world.buildings:
+			if not CultivationService.is_cultivated(building) or CultivationService.is_domestic_only(building) \
+					or CultivationService.fixed_species(building) != "" or not building.is_complete or building.is_demolished:
+				continue
+			has_garden = true
+			var crop := DomesticPlantCalculator.get_rules(building.crop_species)
+			if crop == null or not wild_species.has(crop):
+				continue
+			if with_seeds.has(crop):
+				garden_in_use = true
+			for lot in CultivationService.lots(building):
+				if lot.phase != CultivationService.Phase.EMPTY or lot.seeds > 0:
+					garden_in_use = true
+	if not force:
+		if ctx.folk == null or not ctx.folk.completed_ideas.has(PLANT_DOMESTICATION_IDEA_ID):
+			return {}
+		if wild_species.is_empty() or garden_in_use:
+			return {}
+		var last_shown := game_data.strategic_hint_last_shown
+		if not last_shown.has(rules.id):
+			last_shown[rules.id] = game_data.get_absolute_day() - rules.repeat_days + rules.trigger_days
+			return {}
+	if wild_species.is_empty():
+		wild_species.append(DomesticPlantCalculator.get_rules("wheat"))
+	var plant_names: Array[String] = []
+	for plant in wild_species:
+		var plant_name := TranslationServer.translate(plant.display_name)
+		plant_names.append(plant_name if plant_names.is_empty() else plant_name.to_lower())
+	var hint := _hint_dict(rules, {"plants": _join_names(plant_names)}, [] as Array[String])
+	var tips: Array[String] = []
+	if not has_garden:
+		hint["paragraphs"].append(TranslationServer.translate(WILD_PLANTS_NO_GARDEN_KEY))
+		tips.append(TranslationServer.translate(WILD_PLANTS_TIP_BUILD_KEY))
+	elif with_seeds.is_empty():
+		hint["paragraphs"].append(TranslationServer.translate(WILD_PLANTS_NO_SEEDS_KEY))
+		tips.append(TranslationServer.translate(WILD_PLANTS_TIP_GATHER_KEY))
+	else:
+		hint["paragraphs"].append(TranslationServer.translate(WILD_PLANTS_IDLE_GARDEN_KEY))
+		for plant in with_seeds:
+			tips.append(TranslationServer.translate(WILD_PLANTS_TIP_SOW_KEY).format({
+				"species": TranslationServer.translate(plant.wild_display_name),
+				"season": TranslationServer.translate(String(SEASON_KEYS.get(plant.sowing_season, ""))).to_lower(),
+			}))
+	hint["tips"] = tips
+	return hint
+
+
+# "A, b, c e d" (l'ultima unita con la congiunzione tradotta).
+static func _join_names(names: Array[String]) -> String:
+	if names.size() <= 1:
+		return "".join(names)
+	return "%s %s %s" % [", ".join(names.slice(0, names.size() - 1)), TranslationServer.translate("advice_list_and"), names[-1]]
 
 
 # "Attrezzi tutti in prestito": qualcuno è fermo su un passo per attrezzi mancanti (Action.tool_wait_result MISSING_TOOLS)

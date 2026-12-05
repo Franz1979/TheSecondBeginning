@@ -1093,6 +1093,7 @@ func building_models(coords: Vector2i) -> BuildingModelsSnapshot3D:
 		snapshot.field_cells.append(entry.get("field_cells", []))
 		snapshot.meadow_stages.append(_meadow_stages(entry, by_id))
 		snapshot.scorch.append(float(entry.get("scorch", 0.0)))
+		snapshot.job_signs.append(_job_sign(entry))
 		snapshot.ford_spans.append(entry.get("ford_span", PackedVector2Array()))
 	snapshot.ford_links = ford_links(cell.renderer.buildings)
 	return snapshot
@@ -1123,6 +1124,7 @@ func building_models_signature(coords: Vector2i) -> Array:
 		signature.append(",".join(_kept_animals(entry, kept)))
 		signature.append(BuildingModels3D.scorch_step(float(entry.get("scorch", 0.0))))
 		signature.append(_meadow_stage_code(entry, by_id))
+		signature.append(_job_sign(entry))
 	return signature
 
 
@@ -1189,7 +1191,9 @@ func _model_entries(renderer: MicroCellRenderer) -> Array:
 		# Anche ogni cantiere non ancora allestito, di qualsiasi tipo: ha il cartello (come nel 2D).
 		var not_set_up: bool = not entry.get("is_complete", true) and not entry.get("site_setup_complete", false)
 		# E ogni cantiere coi detriti dei ceppi (2026-11-23): le macerie sopra, anche se il tipo non ha modello.
-		if not_set_up or _has_site_debris(entry) or BuildingModels3D.has_models(String(entry.get("building_type_name", ""))):
+		# E ogni edificio con un lavoro in attesa (2026-12-05): il cartello verde o rosso, anche se il tipo non ha modello.
+		if not_set_up or _has_site_debris(entry) or _job_sign(entry) != BuildingModels3D.JOB_SIGN_NONE \
+				or BuildingModels3D.has_models(String(entry.get("building_type_name", ""))):
 			entries.append(entry)
 	return entries
 
@@ -1235,6 +1239,15 @@ static func _meadow_stage_code(entry: Dictionary, by_id: Dictionary) -> int:
 	for lot in CultivationService.lots(building):
 		code = (code * 3 + meadow_stage(lot, season)) % 1000000007
 	return code
+
+
+# Cartello del lavoro in attesa, dagli stessi campi del 2D (MicroCellRenderer._draw_job_markers): demolizione prima.
+static func _job_sign(entry: Dictionary) -> int:
+	if bool(entry.get("marked_for_demolition", false)):
+		return BuildingModels3D.JOB_SIGN_DEMOLISH
+	if bool(entry.get("upgrading", false)):
+		return BuildingModels3D.JOB_SIGN_UPGRADE
+	return BuildingModels3D.JOB_SIGN_NONE
 
 
 # Cantiere coi detriti dei ceppi ancora da portare via: lo stesso campo con cui il 2D ci disegna sopra le macerie.
@@ -1414,7 +1427,8 @@ func dirt_ground_tiles(coords: Vector2i) -> DirtGroundSnapshot3D:
 # nell'erba). Mattonella coi lati dritti verso il fondo e verso i pezzi col fondo; gli altri pezzi restano sull'erba.
 static func _add_path_ground_tiles(snapshot: DirtGroundSnapshot3D, buildings: Array) -> void:
 	var paths := _finished_paths(buildings)
-	var grounded := _grounded_paths(paths)
+	var fills := _path_ground_fills(paths, buildings)
+	var grounded := _grounded_paths(paths, fills)
 	for entry in paths:
 		var pos: Vector2i = entry["position"]
 		# Striscia di terra chiara sotto i sassi (PathStrip3D): nell'erba è tutto il fondo del pezzo; sulla terra battuta
@@ -1424,7 +1438,7 @@ static func _add_path_ground_tiles(snapshot: DirtGroundSnapshot3D, buildings: Ar
 		snapshot.path_masks.append(int(entry.get("linear_neighbors", 0)))
 		if not grounded.has(pos):
 			continue
-		var mask := int(entry.get("linear_ground_fill", 0))
+		var mask := int(fills.get(pos, 0))
 		for side in range(4):
 			if int(entry.get("linear_neighbors", 0)) & (1 << side) 					and grounded.has(pos + Vector2i(LinearShape.SIDE_DIRECTIONS[side])):
 				mask |= 1 << side
@@ -1485,10 +1499,39 @@ static func _finished_paths(buildings: Array) -> Array:
 
 # Pezzi di sentiero con la terra battuta sotto, regola del 2D (MicroCellRenderer): confinano col fondo di un edificio
 # ("linear_ground_fill"), o hanno almeno due pezzi accanto che ce l'hanno (un passaggio solo). Vector2i -> true.
-static func _grounded_paths(paths: Array) -> Dictionary:
+# Lati di ogni pezzo di sentiero verso un fondo (Vector2i -> maschera dei lati): quello del 2D ("linear_ground_fill":
+# terra battuta, capanna di stoccaggio...) più, nel 3D, gli edifici finiti con la terra battuta sotto
+# (BEATEN_UNDER_BUILDINGS, gli stessi di dirt_ground_tiles). 2026-12-05, richiesta utente: accanto a un edificio che nel
+# 2D sta sull'erba il pezzo restava sull'erba mentre l'edificio aveva il suo fondo chiaro, con una fascia d'erba in mezzo.
+static func _path_ground_fills(paths: Array, buildings: Array) -> Dictionary:
+	var ground := {}
+	if BEATEN_UNDER_BUILDINGS:
+		for entry in buildings:
+			var type_name := String(entry.get("building_type_name", ""))
+			if type_name in NO_BEATEN_UNDER_TYPES or type_name == "pebble_path" or not entry.get("is_complete", true):
+				continue
+			var corner: Vector2i = entry["position"]
+			var size: Vector2i = entry.get("size", Vector2i(1, 1))
+			for dy in range(size.y):
+				for dx in range(size.x):
+					ground[corner + Vector2i(dx, dy)] = true
+	var fills := {}
+	for entry in paths:
+		var pos: Vector2i = entry["position"]
+		var neighbors := int(entry.get("linear_neighbors", 0))
+		var mask := int(entry.get("linear_ground_fill", 0))
+		if not ground.is_empty():
+			for side in range(4):
+				if not (neighbors & (1 << side)) and ground.has(pos + Vector2i(LinearShape.SIDE_DIRECTIONS[side])):
+					mask |= 1 << side
+		fills[pos] = mask
+	return fills
+
+
+static func _grounded_paths(paths: Array, fills: Dictionary) -> Dictionary:
 	var grounded := {}
 	for entry in paths:
-		if int(entry.get("linear_ground_fill", 0)) != 0:
+		if int(fills.get(entry["position"], 0)) != 0:
 			grounded[entry["position"]] = true
 	var filled := {}
 	for entry in paths:
@@ -1517,7 +1560,7 @@ static func _grass_with_paths(grass: Array, buildings: Array) -> Array:
 	var paths := _finished_paths(buildings)
 	if paths.is_empty() or grass.is_empty():
 		return grass
-	var grounded := _grounded_paths(paths)
+	var grounded := _grounded_paths(paths, _path_ground_fills(paths, buildings))
 	var grass_set := {}
 	for pos in grass:
 		grass_set[pos] = true
@@ -2096,7 +2139,13 @@ func camera_input_locked() -> bool:
 # Nasconde/mostra tutta la mappa 2D (celle, persone, animali). La UI sta nel CanvasLayer e resta visibile.
 func set_2d_visible(value: bool) -> void:
 	_game.visible = value
+	# Vegetazione 2D non ricostruita mentre è nascosta (2026-12-05, MicroCellRenderer.drawing_suspended); al ritorno ogni
+	# cella viva rifà ciò che ha in sospeso.
+	MicroCellRenderer.drawing_suspended = not value
 	if value:
+		for cell in (_game.get("live_cells") as Dictionary).values():
+			if (cell as LiveMacroCell).renderer != null:
+				(cell as LiveMacroCell).renderer.resume_drawing()
 		for labels in _hidden_screen_labels:
 			if is_instance_valid(labels):
 				(labels as CanvasLayer).visible = true

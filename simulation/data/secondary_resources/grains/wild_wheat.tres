@@ -13,6 +13,7 @@ trade_base_value = 1.0
 calories_per_unit = 0.0
 seasonal_availability_multiplier = Array[float]([0.0, 0.0, 1.0, 0.2])
 category = 6
+panel_group = "wild_grains"
 required_idea_id = "plant_domestication"
 generation_source = 1
 day_durability = 365

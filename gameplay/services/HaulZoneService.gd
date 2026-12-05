@@ -600,8 +600,7 @@ static func choose_work_area_from(
 			break
 		var area: WorkArea = candidate["area"]
 		var macro_state := world.get_cell_state_at(area.macro_coords.x, area.macro_coords.y)
-		var available := _count_calories_capped(area, macro_state, candidate["names"], cap) if by_calories \
-			else _count_available_capped(area, macro_state, candidate["names"], cap)
+		var available := _count_zone_capped(area, macro_state, candidate["names"], cap, by_calories)
 		if available <= 0:
 			continue
 		var score := available * factor
@@ -643,18 +642,43 @@ static func _zone_calories(area: WorkArea, macro_state: MacroCellState, names: A
 	return int(total)
 
 
+# Conto con tetto tenuto in memoria (2026-12-05, richiesta utente — picchi di ~70 ms: ogni ordine di raccolta automatico
+# rileggeva le stesse zone, e una zona povera, che non arriva mai al tetto, si legge tutta; un ordine senza zona riprova
+# ogni RETRY_MSEC e rifaceva la stessa scansione). Stessa regola di _area_cell_totals: vale finché non passano
+# CELL_TOTALS_MAX_AGE_MSEC, non cambia il giorno e nessuno raccoglie da terra (consume_revision).
+static var _zone_count_cache: Dictionary = {}
+
+
+static func _count_zone_capped(area: WorkArea, macro_state: MacroCellState, names: Array[String], cap: int, by_calories: bool) -> int:
+	var now_msec := Time.get_ticks_msec()
+	var day := GameSettings.active_game_data.get_absolute_day() if GameSettings.active_game_data != null else -1
+	var revision := TerrainScatteredResourceService.consume_revision
+	var cache_key := [area.id, area.macro_coords, area.rect, names, cap, by_calories]
+	var cached: Variant = _zone_count_cache.get(cache_key)
+	if cached != null and now_msec - int(cached["time"]) < CELL_TOTALS_MAX_AGE_MSEC \
+			and int(cached["day"]) == day and int(cached["revision"]) == revision:
+		return int(cached["result"])
+	if _zone_count_cache.size() >= CELL_TOTALS_CACHE_MAX:
+		_zone_count_cache.clear()
+	var result := _count_calories_capped(area, macro_state, names, cap) if by_calories \
+		else _count_available_capped(area, macro_state, names, cap)
+	_zone_count_cache[cache_key] = {"result": result, "time": now_msec, "day": day, "revision": revision}
+	return result
+
+
 # Calorie di `names` nella zona, lette direttamente e fermandosi a `cap` (come _count_available_capped).
 static func _count_calories_capped(area: WorkArea, macro_state: MacroCellState, names: Array[String], cap: int) -> int:
 	if macro_state == null:
 		return 0
 	var calories_by_name := _calories_by_name(names)
 	var total := 0.0
-	for y in range(area.rect.position.y, area.rect.end.y):
-		for x in range(area.rect.position.x, area.rect.end.x):
-			var cell := Vector2i(x, y)
-			for candidate_name in names:
-				var units := maxi(PickUpAction.get_source_available_at(macro_state, cell, PickUpAction.SourceKind.TERRAIN, candidate_name), 0)
-				total += float(units) * float(calories_by_name.get(candidate_name, 0.0))
+	for candidate_name in names:
+		var calories := float(calories_by_name.get(candidate_name, 0.0))
+		if calories <= 0.0:
+			continue
+		for cell in _zone_positions_for(area, macro_state, candidate_name):
+			var units := maxi(PickUpAction.get_source_available_at(macro_state, cell, PickUpAction.SourceKind.TERRAIN, candidate_name), 0)
+			total += float(units) * calories
 			if total >= cap:
 				return cap
 	return int(total)
@@ -665,14 +689,40 @@ static func _count_available_capped(area: WorkArea, macro_state: MacroCellState,
 	if macro_state == null:
 		return 0
 	var total := 0
-	for y in range(area.rect.position.y, area.rect.end.y):
-		for x in range(area.rect.position.x, area.rect.end.x):
-			var cell := Vector2i(x, y)
-			for candidate_name in names:
-				total += maxi(PickUpAction.get_source_available_at(macro_state, cell, PickUpAction.SourceKind.TERRAIN, candidate_name), 0)
+	for candidate_name in names:
+		for cell in _zone_positions_for(area, macro_state, candidate_name):
+			total += maxi(PickUpAction.get_source_available_at(macro_state, cell, PickUpAction.SourceKind.TERRAIN, candidate_name), 0)
 			if total >= cap:
 				return cap
 	return total
+
+
+# Posizioni della zona dove `resource_name` può esserci (2026-12-05, richiesta utente — picchi del conto delle zone: si
+# leggevano tutte le ~1100 celle del rettangolo per ogni risorsa, quasi tutte vuote). Per le risorse a lotti solo le
+# posizioni con un lotto (lot_capacity_cache) o con unità in più (lot_registry negativo) dentro la zona; la disponibilità
+# vera la dà sempre get_available (blocco per idea, stagione, freschezza). Tutto il rettangolo quando i lotti non sono
+# ancora calcolati (sassi: li calcola la prima get_available), sono più delle celle della zona (erba fitta), o la risorsa
+# non è a lotti (scorte di frutta).
+static func _zone_positions_for(area: WorkArea, macro_state: MacroCellState, resource_name: String) -> Array:
+	var rules := CaloricCalculator.get_caloric_source_rules(resource_name)
+	var capacities: Dictionary = macro_state.lot_capacity_cache.get(resource_name, {})
+	var registry: Dictionary = macro_state.lot_registry.get(resource_name, {})
+	var area_cells := area.rect.size.x * area.rect.size.y
+	if rules == null or rules.lot_source == SecondaryResourceTypes.LotSource.NONE \
+			or not macro_state.lot_capacity_cache.has(resource_name) or capacities.size() + registry.size() >= area_cells:
+		var all_cells: Array = []
+		for y in range(area.rect.position.y, area.rect.end.y):
+			for x in range(area.rect.position.x, area.rect.end.x):
+				all_cells.append(Vector2i(x, y))
+		return all_cells
+	var positions: Array = []
+	for position in capacities:
+		if int(capacities[position]) > 0 and area.rect.has_point(position):
+			positions.append(position)
+	for position in registry:
+		if int(registry[position]) < 0 and int(capacities.get(position, 0)) <= 0 and area.rect.has_point(position):
+			positions.append(position)
+	return positions
 
 
 # Prima cella della zona con qualcosa tra `names` (null se nessuna), per la raggiungibilità dell'ordine del cassetto.

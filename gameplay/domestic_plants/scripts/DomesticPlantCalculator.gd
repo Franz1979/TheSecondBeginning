@@ -37,6 +37,23 @@ static func list_species() -> Array[String]:
 	return names
 
 
+# Risorsa domestica -> specie (2026-12-05, Gestione scorte: la riga di una granaglia domestica solo a specie addomesticata).
+# Le colture perenni (il prato: niente addomesticazione) restano fuori. Costruita una volta.
+static var _domestic_resource_species: Dictionary = {}
+static var _domestic_resource_species_ready: bool = false
+
+
+# Specie di cui `resource_name` è la risorsa domestica, "" se nessuna.
+static func species_of_domestic_resource(resource_name: String) -> String:
+	if not _domestic_resource_species_ready:
+		_domestic_resource_species_ready = true
+		for species in list_species():
+			var rules := get_rules(species)
+			if rules != null and rules.domestic_resource_name != "" and not CultivationService.is_perennial(rules):
+				_domestic_resource_species[rules.domestic_resource_name] = species
+	return String(_domestic_resource_species.get(resource_name, ""))
+
+
 # Unità raccolte in attesa nel context della Task: {specie: unità}. Convertite in punti a fine tappa
 # (HumanIndividualActionService, units_to_points) prima di CONTEXT_PENDING_DOMESTICATION_POINTS.
 const CONTEXT_PENDING_HARVEST_UNITS := "pending_plant_harvest_units"

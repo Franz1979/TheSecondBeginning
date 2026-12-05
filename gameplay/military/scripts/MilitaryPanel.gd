@@ -29,8 +29,23 @@ const ICON_SIZE := Vector2(22, 17)
 const DETAIL_FONT_SIZE: int = 12
 const DETAIL_BG_COLOR := Color(1, 1, 1, 0.04)
 const DETAIL_BORDER_COLOR := Color(1, 1, 1, 0.18)
+# Gettoni dei cancelli (aperti / chiusi / da cambiare).
+const CHIP_BG_COLOR := Color(1, 1, 1, 0.08)
+const CHIP_TEXT_COLOR := Color(0.9, 0.9, 0.9)
+const PENDING_COLOR := Color(1.0, 0.85, 0.35)
+
+# Chiudi / Apri tutti i cancelli (2026-12-05, richiesta utente — passo B): GameScene dà gli ordini (GateService.order_all).
+signal all_gates_requested(want_open: bool)
 
 var _game_data: GameData
+var _world: World
+# Riquadro dei cancelli nella scheda Stato: nascosto finché non c'è un cancello completo.
+var _gates_box: VBoxContainer
+var _gates_open_chip: PanelContainer
+var _gates_closed_chip: PanelContainer
+var _gates_pending_chip: PanelContainer
+var _close_gates_button: Button
+var _open_gates_button: Button
 var _tabs: TabContainer
 var _status_box: VBoxContainer
 var _experience_label: Label
@@ -46,7 +61,8 @@ static func is_available(human_folk: Folk) -> bool:
 	return human_folk != null and human_folk.completed_ideas.has(DEFENSE_IDEA_ID)
 
 
-func setup(game_data: GameData) -> void:
+func setup(game_data: GameData, world: World = null) -> void:
+	_world = world
 	if _game_data == game_data:
 		return
 	_game_data = game_data
@@ -92,7 +108,92 @@ func _fill_status() -> void:
 	fill.set_corner_radius_all(4)
 	_experience_bar.add_theme_stylebox_override("fill", fill)
 	_status_box.add_child(_experience_bar)
+	_fill_gates()
 	_refresh_status()
+
+
+# Cancelli (2026-12-05): titolo con la porta, tre "gettoni" (aperti 🔓, chiusi 🔒, da cambiare 🚶 — quest'ultimo solo con
+# ordini in corso) e i due comandi affiancati. Ogni comando dà a ciascun cancello lo stesso ordine del suo pulsante: ci va
+# qualcuno (riga Militare della lista dei lavori). Impaginazione rifatta il 2026-12-05 (richiesta utente: più ordinata).
+func _fill_gates() -> void:
+	_gates_box = VBoxContainer.new()
+	_gates_box.add_theme_constant_override("separation", 6)
+	_gates_box.add_child(HSeparator.new())
+	var header := HBoxContainer.new()
+	header.add_theme_constant_override("separation", 8)
+	var title := _label("🚪 " + tr("military_gates_title"), false)
+	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	header.add_child(title)
+	_gates_open_chip = _chip("military_gates_open_tooltip", CHIP_TEXT_COLOR)
+	_gates_closed_chip = _chip("military_gates_closed_tooltip", CHIP_TEXT_COLOR)
+	_gates_pending_chip = _chip("military_gates_pending_tooltip", PENDING_COLOR)
+	header.add_child(_gates_open_chip)
+	header.add_child(_gates_closed_chip)
+	header.add_child(_gates_pending_chip)
+	_gates_box.add_child(header)
+	var buttons := HBoxContainer.new()
+	buttons.add_theme_constant_override("separation", 6)
+	_close_gates_button = _gate_button("🔒", "military_close_all_gates", "military_close_all_gates_tooltip", false)
+	_open_gates_button = _gate_button("🔓", "military_open_all_gates", "military_open_all_gates_tooltip", true)
+	buttons.add_child(_close_gates_button)
+	buttons.add_child(_open_gates_button)
+	_gates_box.add_child(buttons)
+	_status_box.add_child(_gates_box)
+
+
+# Gettone: numero con l'icona su un fondino arrotondato, spiegato dal tooltip.
+func _chip(tooltip_key: String, color: Color) -> PanelContainer:
+	var chip := PanelContainer.new()
+	var style := StyleBoxFlat.new()
+	style.bg_color = CHIP_BG_COLOR
+	style.set_corner_radius_all(8)
+	style.content_margin_left = 6
+	style.content_margin_right = 6
+	style.content_margin_top = 1
+	style.content_margin_bottom = 1
+	chip.add_theme_stylebox_override("panel", style)
+	chip.tooltip_text = TooltipText.wrap(tr(tooltip_key))
+	chip.mouse_filter = Control.MOUSE_FILTER_STOP
+	var label := Label.new()
+	label.add_theme_color_override("font_color", color)
+	label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	chip.add_child(label)
+	return chip
+
+
+func _set_chip(chip: PanelContainer, icon: String, value: int) -> void:
+	(chip.get_child(0) as Label).text = "%s %d" % [icon, value]
+
+
+func _gate_button(icon: String, text_key: String, tooltip_key: String, want_open: bool) -> Button:
+	var button := Button.new()
+	button.text = "%s %s" % [icon, tr(text_key)]
+	button.tooltip_text = TooltipText.wrap(tr(tooltip_key))
+	button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	button.custom_minimum_size = Vector2(0, ROW_HEIGHT)
+	button.clip_text = true
+	button.pressed.connect(func() -> void:
+		all_gates_requested.emit(want_open)
+		_refresh_gates())
+	return button
+
+
+func _refresh_gates() -> void:
+	if _gates_box == null:
+		return
+	var counts := GateService.counts(_world)
+	var open_count := int(counts["open"])
+	var closed_count := int(counts["closed"])
+	var pending := int(counts["pending"])
+	_gates_box.visible = open_count + closed_count > 0
+	if not _gates_box.visible:
+		return
+	_set_chip(_gates_open_chip, "🔓", open_count)
+	_set_chip(_gates_closed_chip, "🔒", closed_count)
+	_set_chip(_gates_pending_chip, "🚶", pending)
+	_gates_pending_chip.visible = pending > 0
+	_close_gates_button.disabled = open_count == 0 and pending == 0
+	_open_gates_button.disabled = closed_count == 0 and pending == 0
 
 
 func _refresh_status() -> void:
@@ -102,6 +203,7 @@ func _refresh_status() -> void:
 	var value := folk.get_military_experience() if folk != null else 0.0
 	_experience_label.text = tr("military_experience_value").format({"value": roundi(value)})
 	_experience_bar.value = minf(value, MilitaryExperienceService.BAR_MAX)
+	_refresh_gates()
 
 
 func _process(delta: float) -> void:

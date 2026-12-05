@@ -260,11 +260,30 @@ func refresh_building_models(snapshot: BuildingModelsSnapshot3D, signature: Arra
 
 
 # Terra battuta: come i suoli, è una maschera del materiale del terreno (aggiornata sul posto), non un nodo.
+# Solo ciò che è cambiato (2026-12-05, richiesta utente — picchi di ~100 ms: l'impronta contiene tutto l'elenco degli
+# edifici, quindi ogni loro cambiamento rifaceva la maschera del sentiero, 92 pezzi pixel per pixel, e la cottura dei pesi):
+# la maschera della terra battuta si rimette se i suoi byte sono diversi, quella del sentiero se cambiano i pezzi o i
+# raccordi col guado, la cottura solo se una delle due è cambiata.
+var _beaten_bytes := PackedByteArray()
+var _path_strip_key: Array = []
+
+
 func refresh_dirt_ground(snapshot: DirtGroundSnapshot3D, signature: Array) -> void:
 	_layer_signatures[&"dirt_ground"] = signature
-	TerrainMaterial3D.set_beaten(_terrain_material, DirtGround3D.build_image(snapshot))
-	TerrainMaterial3D.set_path_strip(_terrain_material, PATH_STRIP.build_image(snapshot))
-	TerrainWeightsBaker3D.request(self)
+	var changed := false
+	var beaten_image := DirtGround3D.build_image(snapshot)
+	var beaten_bytes := beaten_image.get_data()
+	if beaten_bytes != _beaten_bytes:
+		_beaten_bytes = beaten_bytes
+		TerrainMaterial3D.set_beaten(_terrain_material, beaten_image)
+		changed = true
+	var path_key: Array = [snapshot.path_positions, snapshot.path_masks, snapshot.ford_links]
+	if path_key != _path_strip_key:
+		_path_strip_key = path_key
+		TerrainMaterial3D.set_path_strip(_terrain_material, PATH_STRIP.build_image(snapshot))
+		changed = true
+	if changed:
+		TerrainWeightsBaker3D.request(self)
 
 
 # Erba calpestata dei pascoli: maschera del materiale del terreno come la terra battuta, ma solo tinta (niente pesi cotti).

@@ -445,6 +445,8 @@ static func tick_second(ctx: GameContext, now: float, effects: GameEffects) -> v
 	BuildingFireService.tick(ctx, now, effects)
 	# Mercanti allo Spiazzo delle feste (2026-11-29): momento di partenza, poi ripartono.
 	MerchantVisitService.tick(ctx.game_data, ctx.world, now, effects)
+	# Mercanti e famiglie fermi davanti al cancello chiuso (2026-12-05): avviso di aprirlo, dopo l'attesa massima se ne vanno.
+	VisitorService.tick_blocked(ctx.game_data, ctx.world, now, effects)
 	# Banda ferma a distanza dal villaggio (2026-12-01): avviso, momento di partenza, poi riparte.
 	BandVisitService.tick(ctx.game_data, ctx.world, now, effects, ctx.individuals)
 	# Chi aspetta un attrezzo per produrre (2026-10-23): riprova a prenderlo in deposito.

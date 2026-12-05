@@ -132,10 +132,6 @@ var _banquet_safe_only: bool = true
 # casella. Stato da GameScene (set_workstation_food_rule, prima di _ready); i cambi escono con workstation_food_rule_toggled.
 signal workstation_food_rule_toggled(enabled: bool)
 var _workstation_food_rule_enabled: bool = true
-# Regola "Coltiva in automatico tutti i terreni" (2026-11-15, GameData.stock_cultivation_auto): una casella. Stato da
-# GameScene (set_cultivation_rule, prima di _ready); i cambi escono con cultivation_rule_toggled.
-signal cultivation_rule_toggled(enabled: bool)
-var _cultivation_rule_enabled: bool = true
 const INVENTORY_INTERVAL_OPTIONS: Array[int] = [6, 12, 24, 48, 72, 120]
 var _inventory_label: Label = null
 var _inventory_info: Array = []
@@ -197,6 +193,8 @@ var _tab_bar: TabBar = null
 var _list_box: VBoxContainer = null
 # Categoria -> VBoxContainer con le sue righe (solo quella scelta è visibile).
 var _category_boxes: Dictionary = {}
+# Specie addomesticate (GameData.domesticated_species, da refresh_stock): filtro delle granaglie domestiche.
+var _domesticated_species: Array[String] = []
 # Nome risorsa -> Label della quantità (aggiornata a ogni refresh_stock).
 var _quantity_labels: Dictionary = {}
 # Nome risorsa -> Label della parte in prestito "(n)", una per ogni Label di _quantity_labels, nello stesso ordine.
@@ -264,9 +262,11 @@ func _ready() -> void:
 # (VillageStockService.get_village_stock), `daily_calorie_need` = consumo giornaliero di tutti gli individui,
 # `storage_fill` = [spazio occupato, spazio totale] dei depositi (VillageStockService.get_storage_fill).
 # `in_use` (2026-10-24): la parte di `stock` fuori dai depositi (attrezzi in prestito, travois trainati).
-func refresh_stock(stock: Dictionary, daily_calorie_need: float, storage_fill: Array = [], in_use: Dictionary = {}, processing: Dictionary = {}) -> void:
+func refresh_stock(stock: Dictionary, daily_calorie_need: float, storage_fill: Array = [], in_use: Dictionary = {}, processing: Dictionary = {},
+		domesticated_species: Array[String] = []) -> void:
 	if _list_box == null:
 		return
+	_domesticated_species = domesticated_species
 	var names := _visible_resource_names()
 	# Livelli spenti (2026-10-31, richiesta utente — prodotti senza la loro postazione completa): righe rifatte quando
 	# cambiano (un edificio finito o demolito).
@@ -537,8 +537,8 @@ const RULE_WATER := "water"
 const RULE_TOOLKIT := "toolkit"
 # "Trappole per zona" (2026-11-07): con almeno un edificio finito che fabbrica una trappola (capanna del trappoliere).
 const RULE_TRAPS := "traps"
-# "Coltiva in automatico tutti i terreni" (2026-11-15): con almeno un terreno coltivato finito (CultivationService).
-const RULE_CULTIVATION := "cultivation"
+# "Coltiva in automatico tutti i terreni" stava qui dal 2026-11-15 al 2026-12-05: ora è "Semina e mietitura automatiche
+# nei terreni" nelle Regole di assegnazione (TaskAssignmentPanel), perché non passa dall'inventario.
 # "Semi nei campi" (2026-11-15): con almeno un campo finito che tiene i semi (FieldSeedStoreService).
 const RULE_FIELD_SEEDS := "field_seeds"
 # Massimo dei giorni di cibo e di paglia (mangiatoie e lettiere: pannello Animali e pannello dell'edificio). Le due regole
@@ -546,7 +546,7 @@ const RULE_FIELD_SEEDS := "field_seeds"
 const FEEDER_DAYS_MAX := 60
 const BANQUET_BUILDING_TYPE := "feast_ground"
 var _available_rules: Dictionary = {RULE_BANQUET: true, RULE_WATER: true, RULE_TOOLKIT: true, RULE_TRAPS: true,
-	RULE_CULTIVATION: true, RULE_FIELD_SEEDS: true}
+	RULE_FIELD_SEEDS: true}
 
 
 func set_available_rules(available: Dictionary) -> void:
@@ -560,7 +560,7 @@ func get_available_rules() -> Dictionary:
 # {RULE_*: bool} dagli edifici finiti e non demoliti di `world`.
 static func available_rules_for(world: World) -> Dictionary:
 	var result := {RULE_BANQUET: false, RULE_WATER: false, RULE_TOOLKIT: false, RULE_TRAPS: false,
-		RULE_CULTIVATION: false, RULE_FIELD_SEEDS: false}
+		RULE_FIELD_SEEDS: false}
 	if world == null:
 		return result
 	var trap_workstations: Array[String] = []
@@ -578,8 +578,6 @@ static func available_rules_for(world: World) -> Dictionary:
 			result[RULE_TOOLKIT] = true
 		if trap_workstations.has(building.building_type_name):
 			result[RULE_TRAPS] = true
-		if CultivationService.is_cultivated(building):
-			result[RULE_CULTIVATION] = true
 		if FieldSeedStoreService.is_seed_store(building):
 			result[RULE_FIELD_SEEDS] = true
 	return result
@@ -611,26 +609,6 @@ func _build_banquet_rule_rows() -> Control:
 
 func set_workstation_food_rule(enabled: bool) -> void:
 	_workstation_food_rule_enabled = enabled
-
-
-func set_cultivation_rule(enabled: bool) -> void:
-	_cultivation_rule_enabled = enabled
-
-
-# Regola della coltivazione automatica: una casella, con la spiegazione nel tooltip.
-func _build_cultivation_rule_row() -> Control:
-	var toggle := CheckBox.new()
-	toggle.text = tr("warehouse_rule_cultivation")
-	toggle.tooltip_text = TooltipText.wrap(tr("warehouse_rule_cultivation_tooltip"))
-	toggle.button_pressed = _cultivation_rule_enabled
-	toggle.focus_mode = Control.FOCUS_NONE
-	toggle.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	toggle.add_theme_font_size_override("font_size", LIST_FONT_SIZE)
-	toggle.toggled.connect(func(pressed: bool) -> void:
-		_cultivation_rule_enabled = pressed
-		cultivation_rule_toggled.emit(pressed)
-	)
-	return toggle
 
 
 # Regola della carne lasciata nelle postazioni: una casella, con la spiegazione nel tooltip.
@@ -998,8 +976,6 @@ func _build_rules_section() -> void:
 		DashedSeparator.add_item(_rules_box, _build_toolkit_rule_rows())
 	if bool(_available_rules.get(RULE_WATER, true)):
 		DashedSeparator.add_item(_rules_box, _build_water_rule_rows())
-	if bool(_available_rules.get(RULE_CULTIVATION, true)):
-		DashedSeparator.add_item(_rules_box, _build_cultivation_rule_row())
 	if bool(_available_rules.get(RULE_FIELD_SEEDS, true)):
 		DashedSeparator.add_item(_rules_box, _build_field_seed_rule_rows())
 		DashedSeparator.add_item(_rules_box, _build_field_care_rule_rows())
@@ -1390,6 +1366,10 @@ func _visible_resource_names() -> Array[String]:
 		# tettoia", nessuna riga di livello.
 		if resource_name == WaterJarService.WATER:
 			continue
+		# Granaglie domestiche (2026-12-05, richiesta utente): la riga solo a specie addomesticata, prima non si possono avere.
+		var plant_species := DomesticPlantCalculator.species_of_domestic_resource(resource_name)
+		if plant_species != "" and not _domesticated_species.has(plant_species):
+			continue
 		if not TerrainScatteredResourceService.is_resource_locked(resource_name) and not WasteDisposalService.is_waste_only(resource_name) \
 				and ProductionService.is_recipe_known(resource_name, GameSettings.active_human_folk):
 			names.append(resource_name)
@@ -1462,7 +1442,9 @@ func _rebuild_rows(names: Array[String]) -> void:
 
 # Gruppi delle righe (2026-11-09, richiesta utente — attrezzi raggruppati, SecondaryResourceRules.panel_group): in quest'ordine,
 # poi eventuali gruppi non elencati in ordine alfabetico; le righe senza gruppo in fondo, senza riquadro.
-const PANEL_GROUP_ORDER: Array[String] = ["hunting", "traps_fishing", "work", "transport", "containers"]
+# Granaglie (2026-12-05, richiesta utente): selvatiche, domestiche, lavorate.
+const PANEL_GROUP_ORDER: Array[String] = ["hunting", "traps_fishing", "work", "transport", "containers",
+	"wild_grains", "domestic_grains", "processed_grains"]
 
 
 # Gruppo -> nomi (ordine alfabetico già dato da `names`), con "" per le righe senza gruppo. Vuoto se nessuna riga ha un

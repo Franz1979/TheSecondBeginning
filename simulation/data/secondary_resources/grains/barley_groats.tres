@@ -13,6 +13,7 @@ secondary_resource_name = "barley_groats"
 trade_base_value = 3.0
 calories_per_unit = 0.0
 category = 6
+panel_group = "processed_grains"
 required_idea_id = "agriculture"
 generation_source = 2
 day_durability = 120

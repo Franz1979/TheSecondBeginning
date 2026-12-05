@@ -147,7 +147,26 @@ static func room(building: Building, resource_name: String) -> int:
 
 # true se almeno un magazzino in funzione del mondo ha posto nei contenitori per `resource_name` (raccolta: niente
 # raccolta oltre lo spazio nei vasi, HaulZoneService.work_area_accepts).
+# Memoria di un fotogramma (2026-12-05, richiesta utente — picchi di ~70 ms: la stessa domanda per ogni ordine di raccolta
+# e ogni zona, 108 volte nello stesso fotogramma, ognuna su tutti gli edifici): nome -> risposta, svuotata al fotogramma
+# dopo. Un deposito nello stesso fotogramma si vede al successivo.
+static var _village_room_cache: Dictionary = {}
+static var _village_room_frame: int = -1
+
+
 static func village_has_room(resource_name: String) -> bool:
+	var frame := Engine.get_process_frames()
+	if frame != _village_room_frame:
+		_village_room_frame = frame
+		_village_room_cache.clear()
+	if _village_room_cache.has(resource_name):
+		return bool(_village_room_cache[resource_name])
+	var result := _compute_village_has_room(resource_name)
+	_village_room_cache[resource_name] = result
+	return result
+
+
+static func _compute_village_has_room(resource_name: String) -> bool:
 	var world := GameSettings.active_world
 	if world == null:
 		return false

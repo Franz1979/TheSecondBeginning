@@ -47,20 +47,20 @@ help_shift_right_click_move,"l'individuo selezionato va lì e basta, qualunque c
 help_debug_clear_backpack,(debug) svuota lo zaino dell'individuo selezionato
 help_fog_of_war_menu_link,Nebbia di guerra
 help_fog_of_war_title,Nebbia di guerra
-"help_fog_of_war_intro,""Le zone del mondo che non hai mai esplorato restano nascoste sulla mappa. Quando ti sposti ed esplori una macrocella, questa diventa visibile e ne impari il contenuto (terreno, risorse, chi ci si trova)."""
-"help_fog_of_war_memory_intro,""Se poi ti allontani e non ci torni per un po', il ricordo di quella zona non sparisce di colpo, ma sfuma gradualmente su tre livelli, ciascuno con la propria durata di memoria (più lunga per le cose che cambiano più lentamente):"""
-"help_fog_of_war_tier_detail,""Dettaglio (posizione esatta di animali e persone): il primo a svanire, perché è l'informazione più effimera."""
-"help_fog_of_war_tier_resources,""Risorse (piante, pietre, quantità disponibili): dura più a lungo del dettaglio."""
-"help_fog_of_war_tier_terrain,""Terreno (tipo di suolo, biomi, fiumi, montagne): il più lento a essere dimenticato, perché cambia raramente."""
-"help_fog_of_war_full_forget,""Se resti lontano abbastanza da superare anche l'ultima soglia, la cella torna completamente sconosciuta come se non l'avessi mai vista."""
-"help_fog_of_war_persistence,""Questo comportamento è persistente: viene salvato e ricaricato correttamente con le partite salvate, quindi il tuo ricordo del mondo non si azzera riaprendo il gioco."""
-"help_fog_of_war_per_macrocell,""È gestito per macrocella (non per singola microcella al suo interno): l'unità minima di quanto ricordi è sempre l'intera macrocella che hai visitato."""
+help_fog_of_war_intro,"Le zone del mondo che non hai mai esplorato restano nascoste sulla mappa. Quando ti sposti ed esplori una macrocella, questa diventa visibile e ne impari il contenuto (terreno, risorse, chi ci si trova)."
+help_fog_of_war_memory_intro,"Se poi ti allontani e non ci torni per un po', il ricordo di quella zona non sparisce di colpo, ma sfuma gradualmente su tre livelli, ciascuno con la propria durata di memoria (più lunga per le cose che cambiano più lentamente):"
+help_fog_of_war_tier_detail,"Dettaglio (posizione esatta di animali e persone): il primo a svanire, perché è l'informazione più effimera."
+help_fog_of_war_tier_resources,"Risorse (piante, pietre, quantità disponibili): dura più a lungo del dettaglio."
+help_fog_of_war_tier_terrain,"Terreno (tipo di suolo, biomi, fiumi, montagne): il più lento a essere dimenticato, perché cambia raramente."
+help_fog_of_war_full_forget,"Se resti lontano abbastanza da superare anche l'ultima soglia, la cella torna completamente sconosciuta come se non l'avessi mai vista."
+help_fog_of_war_persistence,"Questo comportamento è persistente: viene salvato e ricaricato correttamente con le partite salvate, quindi il tuo ricordo del mondo non si azzera riaprendo il gioco."
+help_fog_of_war_per_macrocell,È gestito per macrocella (non per singola microcella al suo interno): l'unità minima di quanto ricordi è sempre l'intera macrocella che hai visitato.
 help_era_advancement_menu_link,Avanzamento Era
 help_era_advancement_title,Avanzamento Era
-"help_era_advancement_intro,""Il tuo popolo attraversa Ere successive (periodi geologici e tecnologici, come il Paleolitico) man mano che la partita procede. Ogni Era ha le proprie condizioni di vita, che influenzano quanto a lungo vivono in media le persone del tuo popolo."""
-"help_era_advancement_longevity,""Cambiare Era allunga o accorcia la durata delle fasce di età adulta e anziana: un'Era con condizioni di vita migliori porta a vite adulte più lunghe, una più dura le accorcia."""
-"help_era_advancement_bands_unaffected,""Infanzia, adolescenza ed età fertile restano invece invariate da un'Era all'altra: sono le fasi più vecchie della vita a essere modulate dall'Era corrente, non quelle giovanili."""
-"help_era_advancement_not_yet_active,""Questa meccanica è ancora in sviluppo: al momento non esiste ancora un modo per far avanzare il tuo popolo a un'Era successiva."""
+help_era_advancement_intro,"Il tuo popolo attraversa Ere successive (periodi geologici e tecnologici, come il Paleolitico) man mano che la partita procede. Ogni Era ha le proprie condizioni di vita, che influenzano quanto a lungo vivono in media le persone del tuo popolo."
+help_era_advancement_longevity,"Cambiare Era allunga o accorcia la durata delle fasce di età adulta e anziana: un'Era con condizioni di vita migliori porta a vite adulte più lunghe, una più dura le accorcia."
+help_era_advancement_bands_unaffected,"Infanzia, adolescenza ed età fertile restano invece invariate da un'Era all'altra: sono le fasi più vecchie della vita a essere modulate dall'Era corrente, non quelle giovanili."
+help_era_advancement_not_yet_active,Questa meccanica è ancora in sviluppo: al momento non esiste ancora un modo per far avanzare il tuo popolo a un'Era successiva.
 statistics_tooltip,Statistiche
 statistics_tab_mortality,Mortalità
 statistics_tab_births,Natalità
@@ -138,6 +138,7 @@ idea_warehouse_management_description,Un membro del gruppo tiene ordine nelle sc
 unlock_kind_idea,Ora puoi ricercare
 unlock_kind_building,Sblocca edifici
 unlock_kind_resource,Sblocca risorse
+unlock_kind_tool_item,Sblocca attrezzi
 unlock_resource_needs_workstation,{resource} (serve: {workstation})
 unlock_kind_tool,Nuove funzioni
 unlock_next_ideas,Idea consigliata
@@ -555,7 +556,7 @@ task_debug_panel_clear_button,Svuota
 task_debug_panel_refresh_button_tooltip,Aggiorna elenco
 task_debug_panel_unnamed_task,(senza nome)
 individual_queued_tasks_label,Azioni in coda:
-individual_queued_task_paused_with_cargo,{task} · in pausa, con carico
+individual_queued_task_paused_with_cargo,"{task} · in pausa, con carico"
 building_status_label,Stato: {status}
 building_status_complete,Completo
 building_status_under_construction,In costruzione
@@ -838,6 +839,7 @@ discovery_first_thought_building_gift_title,La prima idea del villaggio: {idea}
 discovery_first_thought_building_gift_p1,"Accumulando i primi pensieri, il villaggio ha avuto la sua prima idea, in dono."
 discovery_first_thought_building_gift_p2,Ora puoi disegnare sulla mappa un'area di raccolta e mandarci un abitante: sceglierà da solo dove e quanto cibo raccogliere.
 build_blocked_cut_trees_first,Taglia prima alberi e arbusti
+build_blocked_needs_axe,Serve un'ascia nel villaggio per costruire su alberi e arbusti
 build_blocked_clear_ground_pile_first,Libera prima il mucchio a terra
 task_rest_name,Riposo
 task_rest_step_rest,Riposando
@@ -1211,8 +1213,6 @@ task_assignment_kind_build,Cantieri
 task_assignment_kind_upgrade,Miglioramenti
 task_assignment_kind_demolish,Demolizioni e sgomberi
 task_assignment_kind_transport,Trasporti
-task_assignment_kind_move_up,Sposta su
-task_assignment_kind_move_down,Sposta giù
 task_assignment_kind_order_edit,Modifica ordine…
 task_assignment_kind_order_title,Ordine dei lavori
 produce_output_full_warning,Uscita piena: si fermerà dopo {count}
@@ -1333,6 +1333,8 @@ building_integrity_percent_label,Integrità: {percent}%
 building_integrity_fire_damaged,danneggiato da un incendio
 task_repair_name,Riparazione
 task_repair_step_repair,Riparando
+task_gate_name,Cancello
+task_gate_step_gate,Al cancello
 task_activity_repair,riparare
 building_repair_button,Ripara
 building_command_repair_labor,Lavoro necessario: {labor}
@@ -1679,6 +1681,9 @@ building_close_gate_button,Chiudi il cancello
 building_command_close_gate_detail,Aperto adesso: chiuso nessuno potrà più passare
 building_open_gate_button,Apri il cancello
 building_command_open_gate_detail,Chiuso adesso: aperto si torna a passare
+building_cancel_close_gate_button,Annulla: chiudi il cancello
+building_cancel_open_gate_button,Annulla: apri il cancello
+building_command_cancel_gate_detail,Nessuno ci è ancora arrivato: togli l'ordine
 building_info_waste_emptying,In svuotamento: {debris} detriti da portare via
 building_info_waste_closed,Chiusa ai rifiuti
 pending_empty_pit,Svuotamento · {building}
@@ -1690,7 +1695,7 @@ building_rubble_abandoned_label,Detriti abbandonati
 building_rubble_abandoned_name,detriti abbandonati
 warehouse_max_level_tooltip,"Massimo: oltre questa quantità, all'Inventario il gestore delle scorte fa portare l'eccedenza nella Fossa dei rifiuti. — = nessun massimo"
 drawer_order_waste_row,Buttare · {quantity} {resource}
-pending_stock_waste_blocked,Nessuna Fossa dei rifiuti aperta con posto, o nessun magazzino con la risorsa
+pending_stock_waste_blocked,"Nessuna Fossa dei rifiuti aperta con posto, o nessun magazzino con la risorsa"
 rubble_origin_collapse,Crollo di {building}
 rubble_origin_demolition,Demolizione di {building}
 rubble_origin_stumps,Ceppi del cantiere di {building}
@@ -1705,6 +1710,9 @@ warehouse_group_traps_fishing,Trappole e pesca
 warehouse_group_work,Lavoro
 warehouse_group_transport,Trasporto
 warehouse_group_containers,Recipienti
+warehouse_group_wild_grains,Selvatiche
+warehouse_group_domestic_grains,Domestiche
+warehouse_group_processed_grains,Lavorate
 warehouse_column_min,Min
 warehouse_column_max,Max
 warehouse_level_wheel_hint,Rotella del mouse per cambiare (Shift: 10 alla volta); vuoto = nessun limite
@@ -1724,6 +1732,8 @@ job_clear_rock,"Cava · Sgombera la roccia ({count} estrazioni)"
 job_clear_clay,"Cava · Sgombera l'argilla ({count} scavi)"
 clear_order_cancel_tooltip,"Annulla lo sgombero: la microcella non è più segnata. Chi ci sta già lavorando finisce il suo lavoro da 5."
 job_butcher,"Macellazione · {species}"
+job_gate_close,Chiudi il cancello
+job_gate_open,Apri il cancello
 task_assignment_kind_butcher,Macellazione
 job_postponed_site_cut,"Rimandato da {name}: in attesa del taglio"
 site_cut_command_needs_axe,"Cantiere in attesa del taglio: serve qualcuno con l'ascia"
@@ -2126,8 +2136,12 @@ building_kept_species_eats,Mangiano: {foods} (calorie per unità).
 building_kept_species_locked_tooltip,"Con animali dentro la specie non si cambia: prima la tettoia deve tornare vuota."
 building_kept_animal_row,"{name}, {sex}, età {age}"
 idea_animal_husbandry,Allevamento
-idea_animal_husbandry_summary,"Edifici per tenere e far crescere gli animali addomesticati, uno per ogni specie."
+idea_animal_husbandry_summary,"Gli animali addomesticati lasciano le gabbie: ogni specie ha il suo edificio, dove mangia, fa i piccoli e sporca. Il fieno li nutrirà d'inverno."
 idea_animal_husbandry_description,"Chi ha imparato a prendere gli animali vivi e a tenerli nelle gabbie capisce che, con il riparo giusto e cure costanti, possono vivere e moltiplicarsi accanto al villaggio. Ogni specie addomesticata avrà il suo edificio, che tiene solo animali domestici: si potrà costruire quando quella specie sarà addomesticata nella tettoia delle gabbie (la conigliera col primo coniglio domestico, il pollaio con la prima gallina)."
+discovery_animal_husbandry_how_to_title,Come si alleva
+discovery_animal_husbandry_how_to_p1,"[b]Un edificio per specie.[/b] La Conigliera è per i conigli, il Pollaio per le galline. Si costruiscono solo quando la specie è addomesticata; prima gli animali restano nella tettoia delle gabbie. Quando l'edificio è finito, i piccoli domestici ci vengono portati da soli: nella lista dei lavori compare «Trasferimento animali»."
+discovery_animal_husbandry_how_to_p2,"[b]Cibo e pulizia.[/b] Il gestore scorte riempie la mangiatoia con i cibi della specie e fa portare via il letame alla Fossa dei rifiuti. Se il letame arriva al massimo, gli animali rischiano di ammalarsi e morire. I giorni di cibo e la soglia di pulizia si regolano nel pannello Animali o sul singolo edificio."
+discovery_animal_husbandry_how_to_p3,"[b]Il fieno.[/b] D'estate l'erba si può falciare per farne fieno, che d'inverno nutre gli animali. Serve il falcetto di selce (Addomesticazione delle piante). Si ordina con «Falciatura nelle zone», e il fieno si tiene solo nel Pagliaio: costruiscine uno prima di falciare."
 building_rabbit_hutch,Conigliera
 build_bar_rabbit_hutch_tooltip,Conigliera
 building_spinning_hut,Filatoio
@@ -2138,7 +2152,7 @@ building_chicken_coop,Pollaio
 build_bar_chicken_coop_tooltip,Pollaio
 build_bar_chicken_coop_description,"Casetta coperta con un recinto di paletti dove vivranno le galline. Si costruisce quando la gallina è addomesticata."
 build_bar_requires_domesticated_tooltip,Richiede: {species} addomesticato
-build_bar_requires_domesticated_big_tooltip,Richiede: un animale grosso addomesticato (capra, pecora, maiale, asino, cavallo o bue)
+build_bar_requires_domesticated_big_tooltip,"Richiede: un animale grosso addomesticato (capra, pecora, maiale, asino, cavallo o bue)"
 carried_resource_tooltip_seed_jar,Vaso da semi
 carried_live_animals_tooltip,"In braccio, vivi: {count} × {species}"
 carried_live_animals_destination,Per: {buildings}
@@ -2198,7 +2212,7 @@ building_field_seeds_tooltip,"Once del seme del campo da tenere nel capanno, per
 building_field_seeds_reset,Torna alla regola generale
 building_field_seeds_default_tooltip,Segue la regola generale.
 building_field_fertility,Fertilità: {percent}%
-building_field_fertility_tooltip,"Quante piantine arrivano a fare i semi. Ogni anno di mietitura cala del 10% (in proporzione ai lotti mietuti); il primo raccolto dopo un cambio di semenza invece la alza del 10%. Un anno senza semina (Coltiva in automatico: sempre no) la alza del 20%. Mai sotto il 30%."
+building_field_fertility_tooltip,"Quante piantine arrivano a fare i semi. Ogni anno di mietitura cala del 10% (in proporzione ai lotti mietuti); il primo raccolto dopo un cambio di semenza invece la alza del 10%. Un anno senza semina (Semina e mietitura automatiche: No) la alza del 20%. Mai sotto il 30%."
 building_field_resting,A riposo quest'anno (maggese): niente semina.
 building_field_care,Cura del campo:
 building_field_care_rule,Come la regola ({remedy})
@@ -2346,6 +2360,8 @@ task_pit_drive_job_name,Spingi {animal} verso le fosse ({area})
 task_pit_drive_job_tooltip,"Andare dietro la mandria di {animal} vicina alla zona {area} e spaventarla: gli animali corrono verso la fossa più vicina e chi ci passa sopra può caderci. Nessun attrezzo."
 task_assignment_setting_pit_drive,Spingi le prede grosse verso le fosse
 task_assignment_setting_pit_drive_tooltip,"Quando una mandria grossa che si vede passa vicino a una zona con una fossa vuota, compare il lavoro (lista Trappole) di andarle dietro e spingerla verso la fossa. Spenta, nessuno lo fa."
+task_assignment_setting_cultivation,Semina e mietitura automatiche nei terreni
+task_assignment_setting_cultivation_tooltip,"Accesa: quando è stagione, Semina e Mietitura di orti e campi entrano da sole nella lista dei lavori. Vale per i terreni lasciati su ""Come il villaggio""; quelli su ""Sì"" o ""No"" fanno come hanno scelto."
 task_sow_name,Semina
 task_sow_step_walk_source,Va a prendere i semi
 task_sow_step_take,Prende i semi
@@ -2366,15 +2382,16 @@ task_reap_job_name,Mieti {species} ({building})
 task_reap_job_tooltip,"Mietere col falcetto le piante mature di {species} in {building}. Il raccolto resta in un mucchio accanto, da portare in magazzino o granaio. Le piante non mietute entro la fine della stagione marciscono."
 building_crop_reaping,"mietitura in corso ({mature} piante, {percent}%)"
 sow_blocked_harvest_pile,Prima va portato via il raccolto
-building_crop_auto,Coltiva in automatico:
-building_crop_auto_tooltip,"Sì: Semina e Mietitura di questo terreno escono da sole nella lista dei lavori, nelle loro stagioni. No: nessuno semina né miete qui (chi sta già lavorando finisce). ""Come la regola"" segue la regola del WM ""Coltiva in automatico tutti i terreni""; ""sempre sì"" e ""sempre no"" vincono sulla regola. Le piante mature non mietute marciscono comunque a fine stagione."
-building_crop_auto_rule,Come la regola ({state})
+building_crop_auto,Semina e mietitura automatiche:
+building_crop_auto_tooltip,"Sì: quando è stagione, Semina e Mietitura di questo terreno entrano da sole nella lista dei lavori.
+No: qui nessuno semina né miete (chi ha già iniziato finisce). Un anno senza semina fa riposare il terreno: la fertilità sale.
+Come il villaggio: segue la regola di assegnazione ""Semina e mietitura automatiche nei terreni"".
+Le piante mature non mietute marciscono a fine stagione."
+building_crop_auto_rule,Come il villaggio ({state})
 building_crop_auto_yes,sì
 building_crop_auto_no,no
-building_crop_auto_always,Sempre sì
-building_crop_auto_never,Sempre no
-warehouse_rule_cultivation,Coltiva in automatico tutti i terreni
-warehouse_rule_cultivation_tooltip,"Accesa: Semina e Mietitura di orti e campi escono da sole nella lista dei lavori, nelle loro stagioni. Vale per i terreni lasciati su ""come la regola""; quelli con ""sempre sì"" o ""sempre no"" fanno come hanno scelto."
+building_crop_auto_always,Sì
+building_crop_auto_never,No
 carried_resource_tooltip_domestic_barley,Orzo
 carried_resource_tooltip_barley_groats,Semola d'orzo
 carried_resource_tooltip_domestic_wheat,Grano
@@ -2428,6 +2445,7 @@ skill_husbandry_short,All.
 building_kept_animal_to_slaughter_no_room,"da macellare (manca posto)"
 notification_domestic_no_breeding_room,"{count} {species} nella {shelter} vanno macellati: non c'è una {building} con posto per loro. I domestici non restano nella tettoia delle gabbie."
 task_assignment_kind_husbandry,Allevamento
+task_assignment_kind_military,Militare
 task_transfer_animals_name,Trasferimento animali
 task_transfer_animals_step_walk_shelter,Verso la tettoia delle gabbie
 task_transfer_animals_step_take,Prendendo gli animali
@@ -2531,6 +2549,24 @@ advice_tools_all_borrowed_p2,"Chi tiene un attrezzo in prestito lo riporta in de
 advice_tools_all_borrowed_tip_min,"Alza il minimo in Gestione scorte: il numero azzurro tra parentesi nella colonna Qtà dice quanti sono in prestito."
 advice_tools_all_borrowed_tip_requeue,"Oppure rimetti in coda il lavoro di chi aspetta: lo prenderà chi ha già l'attrezzo."
 advice_tools_all_borrowed_others,{name} e altri {count}
+advice_wild_plants_idle_title,Le piante selvatiche non cambiano da sole
+advice_wild_plants_idle_p1,"Ancora selvatiche: {plants}. Raccogliendole il villaggio impara a conoscerle, ma solo fino a un certo punto: per renderle domestiche bisogna seminarle anno dopo anno nell'orto dell'addomesticazione."
+advice_wild_plants_idle_no_garden,Il villaggio non ha ancora un orto dell'addomesticazione.
+advice_wild_plants_idle_no_seeds,"L'orto c'è, ma nei vasi da semi non ci sono semi selvatici da seminare."
+advice_wild_plants_idle_idle_garden,"L'orto è vuoto, ma nei vasi ci sono semi selvatici pronti."
+advice_wild_plants_idle_tip_build,Costruisci un Orto dell'addomesticazione.
+advice_wild_plants_idle_tip_gather,Raccogli i semi selvatici dall'erba e conservali nei vasi da semi della Capanna di stoccaggio.
+advice_wild_plants_idle_tip_sow,{species}: si semina in {season}.
+advice_list_and,e
+advice_homeless_domestic_animals_title,Animali domestici senza casa
+advice_homeless_domestic_animals_species_domestic_rabbit,"Il coniglio è addomesticato, ma il villaggio non ha un edificio dove tenerlo."
+advice_homeless_domestic_animals_species_chicken,"La gallina è addomesticata, ma il villaggio non ha un edificio dove tenerla."
+advice_homeless_domestic_animals_species_other,"{species}: la specie è addomesticata, ma il villaggio non ha un edificio dove tenerla."
+advice_homeless_domestic_animals_p_young,I piccoli domestici non possono restare nella tettoia delle gabbie: senza un posto pronto vengono macellati appena nati.
+advice_homeless_domestic_animals_tip_study,Studia Allevamento: sblocca la Conigliera e il Pollaio.
+advice_homeless_domestic_animals_tip_build_rabbit_hutch,Costruisci una Conigliera: i piccoli domestici ci verranno portati da soli e la tettoia si libererà per nuove catture.
+advice_homeless_domestic_animals_tip_build_chicken_coop,Costruisci un Pollaio: i piccoli domestici ci verranno portati da soli e la tettoia si libererà per nuove catture.
+advice_homeless_domestic_animals_tip_build_other,Costruisci: {building}. I piccoli domestici ci verranno portati da soli e la tettoia si libererà per nuove catture.
 warehouse_column_quantity_tooltip,"Quanti ne ha il villaggio. Il numero azzurro tra parentesi è la parte in prestito, nella cintura di chi la sta usando: torna in deposito da sola e conta già nella scorta."
 random_event_building_fire_name,Incendio in un edificio
 rubble_origin_fire,Incendio di {building}
@@ -2615,7 +2651,7 @@ band_label_attitude,Atteggiamento
 band_raiding_now,Stanno razziando il villaggio!
 band_report_loot,Bottino
 band_report_by_building,Da dove
-band_outcome_left_in_peace,Se ne vanno in pace, senza toccare il villaggio.
+band_outcome_left_in_peace,"Se ne vanno in pace, senza toccare il villaggio."
 band_outcome_raid_success,Razzia riuscita: se ne vanno col bottino.
 band_outcome_raid_empty,Razzia fallita: se ne vanno a mani vuote.
 band_outcome_nothing_to_take,Non hanno trovato niente da prendere e se ne vanno.
@@ -2633,6 +2669,14 @@ band_hunger_desperate,Disperati
 notification_band_raid_loot,"Razzia riuscita: {loot}."
 notification_band_raid_empty,"La banda fugge a mani vuote."
 notification_band_raid_nothing,"La banda non trova niente da prendere e se ne va."
+notification_merchants_blocked,"La carovana dei mercanti non trova un passaggio per lo Spiazzo delle feste e aspetta fuori: apri il cancello per farla entrare."
+notification_migrants_blocked,"La famiglia in arrivo non trova un passaggio fino al centro del villaggio e aspetta fuori: apri il cancello per farla entrare."
+notification_merchants_blocked_exit,"La carovana dei mercanti vuole ripartire ma non trova un'uscita: apri il cancello."
+notification_migrants_blocked_exit,"La famiglia vuole andarsene ma non trova un'uscita: apri il cancello."
+notification_merchants_gave_up,"La carovana dei mercanti si è stancata di aspettare davanti al cancello chiuso e se ne va."
+notification_migrants_gave_up,"La famiglia si è stancata di aspettare davanti al cancello chiuso e se ne va."
+notification_merchants_blocked_reminder,"La carovana dei mercanti aspetta da {days} giorni davanti al cancello chiuso: se non apri, fra {left} giorni se ne va."
+notification_migrants_blocked_reminder,"La famiglia aspetta da {days} giorni davanti al cancello chiuso: se non apri, fra {left} giorni se ne va."
 notification_band_left,"La banda se ne va senza toccare il villaggio."
 notification_band_attack,"La banda attacca il villaggio!"
 band_nature_peaceful,Pacifici
@@ -2686,4 +2730,12 @@ skill_military_short,Mil.
 statistics_influence_military,Militare
 statistics_influence_value_events,{name}: {value} (solo dagli avvenimenti)
 military_experience_value,Esperienza militare: {value}
+military_gates_title,Cancelli
+military_gates_open_tooltip,Cancelli aperti
+military_gates_closed_tooltip,Cancelli chiusi
+military_gates_pending_tooltip,"Cancelli da cambiare: qualcuno ci deve andare (riga Militare della lista dei lavori)."
+military_close_all_gates,Chiudi tutti
+military_close_all_gates_tooltip,"Manda qualcuno a chiudere ogni cancello aperto (riga Militare della lista dei lavori)."
+military_open_all_gates,Apri tutti
+military_open_all_gates_tooltip,"Manda qualcuno ad aprire ogni cancello chiuso (riga Militare della lista dei lavori)."
 military_experience_tooltip,"Cresce con gli avvenimenti militari del villaggio: per ora, ogni razzia subita."

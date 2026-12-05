@@ -25,6 +25,10 @@ var target_point: Vector2 = Vector2.ZERO
 # Momento di partenza in giorni di gioco (assoluti + frazione) per chi resta da solo (fase STAYING, i mercanti —
 # MerchantVisitService): fissato al primo giro dopo l'arrivo; -1 = non ancora fissato. Salvato ("depart_day").
 var depart_day: float = -1.0
+# Inizio dell'attesa davanti a un ostacolo che chiude la meta (2026-12-05, richiesta utente: tempo massimo, poi mercanti e
+# famiglie se ne vanno — VisitorService.tick_blocked), in giorni di gioco assoluti; -1 = non in attesa. Torna a -1 quando
+# il gruppo riparte. Salvato ("blocked_since_day").
+var blocked_since_day: float = -1.0
 # Fame della banda (2026-12-03, VisitorTypes.BandHunger, tirata all'arrivo da BandVisitEvent): -1 per gli altri gruppi.
 # Salvata ("band_hunger").
 var band_hunger: int = -1
@@ -76,6 +80,16 @@ var path: Array[Vector2] = []
 var path_target: Vector2 = Vector2.ZERO
 var path_planned: bool = false
 var path_block_version: int = -1
+# Destinazione chiusa da un ostacolo (2026-12-05, richiesta utente: nessuno attraversa gli ostacoli, visitatori compresi):
+# il percorso porta alla microcella raggiungibile più vicina alla meta e il gruppo si ferma qui ad aspettare che si apra
+# un passaggio (cambio di blocco → ricalcolo). Vector2.INF = meta raggiungibile. NON salvato, come il percorso.
+var path_stop: Vector2 = Vector2.INF
+# Fermo a path_stop (2026-12-05): l'avviso "aprite il cancello" esce una volta per attesa (VisitorService.tick_blocked).
+# NON salvati: dopo un caricamento l'avviso può uscire di nuovo.
+var blocked_waiting: bool = false
+var blocked_notified: bool = false
+# Secondo avviso a metà dell'attesa massima già dato (VisitorService.tick_blocked). NON salvato.
+var blocked_reminded: bool = false
 # Carovana in fila indiana (2026-11-29, VisitorService._record_trail): ultime posizioni della testa, per chi la segue.
 # NON salvata: al caricamento i membri ripartono dalle loro posizioni salvate ("pos" nei membri) e la scia si rifà.
 var trail: Array[Vector2] = []
@@ -130,6 +144,7 @@ func to_save_data() -> Dictionary:
 		"target_x": target_point.x,
 		"target_y": target_point.y,
 		"depart_day": depart_day,
+		"blocked_since_day": blocked_since_day,
 		"band_hunger": band_hunger,
 		"band_nature": band_nature,
 		"band_attitude": band_attitude,
@@ -187,6 +202,7 @@ static func from_save_data(data: Dictionary) -> VisitorParty:
 	party.exit_point = Vector2(float(data.get("exit_x", 0.0)), float(data.get("exit_y", 0.0)))
 	party.target_point = Vector2(float(data.get("target_x", 0.0)), float(data.get("target_y", 0.0)))
 	party.depart_day = float(data.get("depart_day", -1.0))
+	party.blocked_since_day = float(data.get("blocked_since_day", -1.0))
 	party.band_hunger = int(data.get("band_hunger", -1))
 	party.band_nature = int(data.get("band_nature", -1))
 	party.band_fleeing = bool(data.get("band_fleeing", false))

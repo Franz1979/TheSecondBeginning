@@ -331,6 +331,20 @@ static func get_visual_ratios_by_lot(macro_state: MacroCellState, resource_name:
 	return ratios
 
 
+# Il rapporto di get_visual_ratios_by_lot per un lotto solo (2026-12-05, raccolta di un frutto: si rifà il lotto toccato
+# invece di tutti); null se il lotto non è nella capacità della risorsa.
+static func get_visual_ratio_for_lot(macro_state: MacroCellState, resource_name: String, lot: Vector2i) -> Variant:
+	var rules := CaloricCalculator.get_caloric_source_rules(resource_name)
+	var cache: Dictionary = macro_state.lot_capacity_cache.get(resource_name, {})
+	if rules == null or not cache.has(lot):
+		return null
+	var seasonal_capacity := _apply_seasonal_availability_to_capacity(rules, maxi(int(cache[lot]), 0))
+	if seasonal_capacity <= 0:
+		return 0.0
+	var available: int = maxi(seasonal_capacity - int((macro_state.lot_registry.get(resource_name, {}) as Dictionary).get(lot, 0)), 0)
+	return minf(float(available) / float(seasonal_capacity), 1.0)
+
+
 # Firma leggera per get_visual_ratios_by_lot: stagione, checkpoint e numero dei lotti della capacità, e il registro del
 # raccolto (piccolo: solo i lotti toccati). Uguale = rapporti invariati, il chiamante non li ricalcola.
 static func get_visual_ratio_signature(macro_state: MacroCellState, resource_name: String) -> Array:

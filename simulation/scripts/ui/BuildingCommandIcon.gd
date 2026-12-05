@@ -26,6 +26,9 @@ const KIND_OPEN_PIT := "open_pit"
 # Cancello (2026-10-23): ante aperte (comando "Apri") e chiuse (comando "Chiudi").
 const KIND_OPEN_GATE := "open_gate"
 const KIND_CLOSE_GATE := "close_gate"
+# Annulla l'ordine di aprire o chiudere (2026-12-05, cancello come lavoro): il cancello com'è adesso con la croce rossa.
+const KIND_CANCEL_OPEN_GATE := "cancel_open_gate"
+const KIND_CANCEL_CLOSE_GATE := "cancel_close_gate"
 # Sposta qui il centro del villaggio (2026-10-26, cerchio del consiglio): anello di pietre con una freccia che vi scende.
 const KIND_MOVE_VILLAGE_CENTER := "move_village_center"
 # Dai un nome al villaggio (2026-10-26): pietra ritta con segni incisi.
@@ -132,6 +135,12 @@ func _draw() -> void:
 			_draw_gate(true)
 		KIND_CLOSE_GATE:
 			_draw_gate(false)
+		KIND_CANCEL_OPEN_GATE:
+			_draw_gate(true)
+			_draw_cancel_cross()
+		KIND_CANCEL_CLOSE_GATE:
+			_draw_gate(false)
+			_draw_cancel_cross()
 		KIND_MOVE_VILLAGE_CENTER:
 			_draw_move_village_center()
 		KIND_NAME_VILLAGE:

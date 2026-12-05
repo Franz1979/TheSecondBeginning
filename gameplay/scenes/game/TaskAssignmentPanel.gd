@@ -64,6 +64,11 @@ signal single_builder_changed(enabled: bool)
 signal pit_drive_changed(enabled: bool)
 var _pit_drive_shown: bool = false
 var _pit_drive_enabled: bool = false
+# Regola "Semina e mietitura automatiche nei terreni" (2026-12-05, GameData.stock_cultivation_auto; spostata qui dalle regole
+# del WM): visibile con almeno un terreno coltivato finito. Stato da GameScene (set_cultivation_auto, prima di _ready).
+signal cultivation_auto_changed(enabled: bool)
+var _cultivation_auto_shown: bool = false
+var _cultivation_auto_enabled: bool = true
 # Bottone "Produci" (2026-10-09, ordini creati dal cassetto): GameScene risponde con open_produce_overlay (le ricette).
 # "Invia in coda" nello strato = produce_orders_submitted: `orders` = [{"recipe", "quantity"}] delle ricette preparate,
 # `deliver_to_warehouse` = la spunta "Porta al deposito" al momento dell'invio.
@@ -150,10 +155,8 @@ var _priority_mode: String = JobBoardService.DEFAULT_PRIORITY_MODE
 var _kind_order: Array[String] = []
 var _kind_order_panel: Control = null
 var _kind_order_box: VBoxContainer = null
-var _kind_order_summary: Label = null
 var _kind_order_popup: PopupPanel = null
 var _kind_order_anchor: Control = null
-const KIND_ORDER_SUMMARY_COUNT: int = 3
 const KIND_ORDER_POPUP_INSET: int = 8
 # Bottone "Produci" (2026-10-09): acceso solo se esiste un edificio completo dove si può fare almeno una ricetta
 # (set_produce_available, da GameScene; valore tenuto qui se arriva prima di _ready).
@@ -977,6 +980,8 @@ func _build_settings_section() -> void:
 	DashedSeparator.add_item(_settings_box, _build_single_builder_setting_row())
 	if _pit_drive_shown:
 		DashedSeparator.add_item(_settings_box, _build_pit_drive_setting_row())
+	if _cultivation_auto_shown:
+		DashedSeparator.add_item(_settings_box, _build_cultivation_auto_setting_row())
 	DashedSeparator.add_item(_settings_box, _build_collect_piles_setting_row())
 	DashedSeparator.add_item(_settings_box, _build_empty_outputs_setting_row())
 	_build_priority_setting(_settings_box)
@@ -1000,7 +1005,6 @@ func _on_settings_toggled(pressed: bool) -> void:
 			_auto_repair_spin.apply()
 	_settings_overlay.visible = pressed
 	if pressed:
-		_refresh_kind_order_summary()
 		# Un solo strato alla volta (2026-10-09): le regole chiudono "Produci" e "Taglia".
 		close_produce_overlay()
 		close_cut_overlay()
@@ -1151,6 +1155,28 @@ func _build_pit_drive_setting_row() -> Control:
 			return
 		_pit_drive_enabled = pressed
 		pit_drive_changed.emit(pressed)
+	)
+	return check
+
+
+func set_cultivation_auto(is_shown: bool, enabled: bool) -> void:
+	_cultivation_auto_shown = is_shown
+	_cultivation_auto_enabled = enabled
+
+
+func _build_cultivation_auto_setting_row() -> Control:
+	var check := CheckBox.new()
+	check.text = tr("task_assignment_setting_cultivation")
+	check.tooltip_text = TooltipText.wrap(tr("task_assignment_setting_cultivation_tooltip"))
+	check.focus_mode = Control.FOCUS_NONE
+	check.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	check.add_theme_font_size_override("font_size", LIST_FONT_SIZE)
+	check.button_pressed = _cultivation_auto_enabled
+	check.toggled.connect(func(pressed: bool) -> void:
+		if _cultivation_auto_enabled == pressed:
+			return
+		_cultivation_auto_enabled = pressed
+		cultivation_auto_changed.emit(pressed)
 	)
 	return check
 
@@ -1333,6 +1359,14 @@ func _build_priority_setting(parent: VBoxContainer) -> void:
 	parent.add_child(HSeparator.new())
 	parent.add_child(_section_title(tr("task_assignment_priority_section")))
 	var group := ButtonGroup.new()
+	# "Modifica ordine…" accanto a "Personalizzata" sulla stessa riga (2026-12-05, richiesta utente: niente riepilogo dei
+	# primi tipi sotto), visibile solo con quel modo. L'elenco da riordinare vive nel popup _kind_order_popup.
+	var edit_button := Button.new()
+	edit_button.text = tr("task_assignment_kind_order_edit")
+	edit_button.focus_mode = Control.FOCUS_NONE
+	edit_button.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	edit_button.add_theme_font_size_override("font_size", LIST_FONT_SIZE)
+	_kind_order_panel = edit_button
 	for mode in JobBoardService.PRIORITY_MODES:
 		var name_key := String(JobBoardService.PRIORITY_NAME_KEYS[mode])
 		var option := CheckBox.new()
@@ -1346,27 +1380,14 @@ func _build_priority_setting(parent: VBoxContainer) -> void:
 			if pressed:
 				_on_priority_mode_selected(mode)
 		)
-		parent.add_child(option)
-	# Riepilogo dell'ordine e "Modifica ordine…", rientrati sotto i modi (2026-10-17, richiesta utente: l'elenco intero
-	# occupava quasi tutto lo strato). L'elenco con ▲▼ vive nel popup _kind_order_popup.
-	var margin := MarginContainer.new()
-	margin.add_theme_constant_override("margin_left", 20)
-	parent.add_child(margin)
-	_kind_order_panel = margin
-	var summary_box := VBoxContainer.new()
-	summary_box.add_theme_constant_override("separation", 2)
-	margin.add_child(summary_box)
-	_kind_order_summary = Label.new()
-	_kind_order_summary.add_theme_font_size_override("font_size", LIST_FONT_SIZE)
-	_kind_order_summary.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_kind_order_summary.mouse_filter = Control.MOUSE_FILTER_STOP
-	summary_box.add_child(_kind_order_summary)
-	var edit_button := Button.new()
-	edit_button.text = tr("task_assignment_kind_order_edit")
-	edit_button.focus_mode = Control.FOCUS_NONE
-	edit_button.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
-	edit_button.add_theme_font_size_override("font_size", LIST_FONT_SIZE)
-	summary_box.add_child(edit_button)
+		if mode == JobBoardService.PRIORITY_CUSTOM:
+			var row := HBoxContainer.new()
+			row.add_theme_constant_override("separation", 8)
+			row.add_child(option)
+			row.add_child(edit_button)
+			parent.add_child(row)
+		else:
+			parent.add_child(option)
 	_build_kind_order_popup()
 	edit_button.pressed.connect(func() -> void: _open_kind_order_popup(edit_button))
 	_rebuild_kind_order_rows()
@@ -1419,23 +1440,6 @@ func _fit_kind_order_popup() -> void:
 	_kind_order_popup.size = rect.size
 
 
-# Testo del riepilogo: i primi tipi in ordine ("Riti › Inventario › Raccolta › …"), nel tooltip l'elenco numerato.
-func _refresh_kind_order_summary() -> void:
-	if _kind_order_summary == null:
-		return
-	var names: Array[String] = []
-	for index in _visible_kind_indices():
-		names.append(JobBoardService.get_kind_name(_kind_order[index]))
-	var shown := names.slice(0, KIND_ORDER_SUMMARY_COUNT)
-	if names.size() > KIND_ORDER_SUMMARY_COUNT:
-		shown.append("…")
-	_kind_order_summary.text = " › ".join(PackedStringArray(shown))
-	var lines := PackedStringArray()
-	for index in names.size():
-		lines.append("%d. %s" % [index + 1, names[index]])
-	_kind_order_summary.tooltip_text = "\n".join(lines)
-
-
 func _on_priority_mode_selected(mode: String) -> void:
 	if _priority_mode == mode:
 		return
@@ -1444,35 +1448,89 @@ func _on_priority_mode_selected(mode: String) -> void:
 	priority_mode_changed.emit(mode)
 
 
-# Una riga per tipo: "N. nome", poi ▲ (spento sul primo) e ▼ (spento sull'ultimo).
+# Una riga per tipo (2026-12-05, richiesta utente — le ▲▼ erano macchinose): un riquadrino "≡ N. nome" che si trascina su o
+# giù tenendo premuto il mouse e si lascia sopra un'altra riga: va prima di lei se lasciato nella metà alta, dopo se nella
+# bassa (una linea chiara sul bordo mostra dove). Drag and drop di Godot con set_drag_forwarding, niente script per riga.
 func _rebuild_kind_order_rows() -> void:
 	for child in _kind_order_box.get_children():
 		_kind_order_box.remove_child(child)
 		child.queue_free()
-	# Tipi non ancora comparsi (JobBoardService.is_kind_discovered) nascosti: ▲▼ scambiano con il vicino visibile.
+	# Tipi non ancora comparsi (JobBoardService.is_kind_discovered) nascosti: lo spostamento riordina solo quelli visibili.
 	var visible_indices := _visible_kind_indices()
 	for position in visible_indices.size():
 		var index := visible_indices[position]
-		var row := HBoxContainer.new()
-		row.add_theme_constant_override("separation", 4)
+		var row := PanelContainer.new()
+		row.mouse_filter = Control.MOUSE_FILTER_STOP
+		row.mouse_default_cursor_shape = Control.CURSOR_MOVE
+		row.add_theme_stylebox_override("panel", _kind_row_style(KindDropMark.NONE))
 		var label := Label.new()
-		label.text = "%d. %s" % [position + 1, JobBoardService.get_kind_name(_kind_order[index])]
+		label.text = "≡  %d. %s" % [position + 1, JobBoardService.get_kind_name(_kind_order[index])]
 		label.add_theme_font_size_override("font_size", LIST_FONT_SIZE)
 		label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 		# Una riga sola, con i puntini se il nome non ci sta (2026-10-18, nel popup — prima andava a capo e il popup, a ogni
 		# ricostruzione, si allungava).
 		label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-		label.tooltip_text = label.text
-		label.mouse_filter = Control.MOUSE_FILTER_PASS
+		label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		row.add_child(label)
-		var above := visible_indices[position - 1] if position > 0 else -1
-		var below := visible_indices[position + 1] if position + 1 < visible_indices.size() else -1
-		row.add_child(_build_kind_move_button("▲", tr("task_assignment_kind_move_up"), index, above))
-		row.add_child(_build_kind_move_button("▼", tr("task_assignment_kind_move_down"), index, below))
+		row.set_drag_forwarding(
+			func(_at: Vector2) -> Variant: return _kind_row_drag_data(row, label.text, position),
+			func(at: Vector2, data: Variant) -> bool: return _kind_row_can_drop(row, at, data),
+			func(at: Vector2, data: Variant) -> void: _kind_row_drop(row, at, data, position)
+		)
+		row.mouse_exited.connect(func() -> void: row.add_theme_stylebox_override("panel", _kind_row_style(KindDropMark.NONE)))
 		_kind_order_box.add_child(row)
 	_fit_kind_order_popup.call_deferred()
-	_refresh_kind_order_summary()
+
+
+enum KindDropMark { NONE, BEFORE, AFTER }
+const KIND_ROW_BG := Color(1.0, 1.0, 1.0, 0.06)
+const KIND_ROW_BORDER := Color(1.0, 1.0, 1.0, 0.15)
+const KIND_ROW_DROP_LINE := Color(0.95, 0.85, 0.45, 1.0)
+
+
+# Riquadrino della riga; `mark`: linea chiara in alto (va prima) o in basso (va dopo) mentre ci si passa sopra trascinando.
+func _kind_row_style(mark: KindDropMark) -> StyleBoxFlat:
+	var style := StyleBoxFlat.new()
+	style.bg_color = KIND_ROW_BG
+	style.border_color = KIND_ROW_BORDER
+	style.set_border_width_all(1)
+	style.set_corner_radius_all(3)
+	style.content_margin_left = 6.0
+	style.content_margin_right = 6.0
+	style.content_margin_top = 2.0
+	style.content_margin_bottom = 2.0
+	if mark != KindDropMark.NONE:
+		style.border_color = KIND_ROW_DROP_LINE
+		style.set_border_width_all(0)
+		if mark == KindDropMark.BEFORE:
+			style.border_width_top = 3
+		else:
+			style.border_width_bottom = 3
+	return style
+
+
+func _kind_row_drag_data(row: Control, text: String, position: int) -> Variant:
+	var preview := Label.new()
+	preview.text = text
+	preview.add_theme_font_size_override("font_size", LIST_FONT_SIZE)
+	preview.modulate = Color(1.0, 1.0, 1.0, 0.8)
+	row.set_drag_preview(preview)
+	return {"kind_order_position": position}
+
+
+func _kind_row_can_drop(row: Control, at: Vector2, data: Variant) -> bool:
+	if not (data is Dictionary and (data as Dictionary).has("kind_order_position")):
+		return false
+	var mark: KindDropMark = KindDropMark.BEFORE if at.y < row.size.y * 0.5 else KindDropMark.AFTER
+	row.add_theme_stylebox_override("panel", _kind_row_style(mark))
+	return true
+
+
+func _kind_row_drop(row: Control, at: Vector2, data: Variant, target_position: int) -> void:
+	var from_position := int((data as Dictionary)["kind_order_position"])
+	var insert_at := target_position if at.y < row.size.y * 0.5 else target_position + 1
+	_move_kind(from_position, insert_at)
 
 
 # Indici di _kind_order dei tipi già comparsi per il popolo del giocatore.
@@ -1485,27 +1543,29 @@ func _visible_kind_indices() -> Array[int]:
 	return result
 
 
-# `target`: indice con cui scambiare (-1 = nessuno, bottone spento).
-func _build_kind_move_button(text: String, tooltip: String, index: int, target: int) -> Button:
-	var button := Button.new()
-	button.text = text
-	button.tooltip_text = TooltipText.wrap(tooltip)
-	button.focus_mode = Control.FOCUS_NONE
-	button.add_theme_font_size_override("font_size", LIST_FONT_SIZE - 2)
-	button.disabled = target < 0 or target >= _kind_order.size()
-	button.pressed.connect(func() -> void: _move_kind(index, target))
-	return button
-
-
-# Scambia due tipi e avvisa subito. Le righe si rifanno a fine frame: il bottone premuto è una di quelle.
-func _move_kind(from_index: int, to_index: int) -> void:
-	if to_index < 0 or to_index >= _kind_order.size():
+# Sposta il tipo alla posizione visibile `from_position` davanti a quella che ora è `insert_at` (size = in fondo), fra i
+# soli tipi visibili: quelli nascosti restano ai loro posti. Avvisa subito; le righe si rifanno a fine frame (quella
+# trascinata è una di loro).
+func _move_kind(from_position: int, insert_at: int) -> void:
+	var visible_indices := _visible_kind_indices()
+	if from_position < 0 or from_position >= visible_indices.size():
 		return
-	var moved := _kind_order[from_index]
-	_kind_order[from_index] = _kind_order[to_index]
-	_kind_order[to_index] = moved
+	var kinds: Array[String] = []
+	for index in visible_indices:
+		kinds.append(_kind_order[index])
+	var moved: String = kinds[from_position]
+	kinds.remove_at(from_position)
+	if insert_at > from_position:
+		insert_at -= 1
+	kinds.insert(clampi(insert_at, 0, kinds.size()), moved)
+	var changed := false
+	for slot in visible_indices.size():
+		if _kind_order[visible_indices[slot]] != kinds[slot]:
+			changed = true
+		_kind_order[visible_indices[slot]] = kinds[slot]
 	_rebuild_kind_order_rows.call_deferred()
-	kind_order_changed.emit(_kind_order.duplicate())
+	if changed:
+		kind_order_changed.emit(_kind_order.duplicate())
 
 
 func _store_wait_setting(seconds: int) -> void:

@@ -152,10 +152,18 @@ static func find_border_point(world: World, macro_coords: Vector2i, from_point: 
 		, random_start)
 		if strict != null:
 			return strict
+		# Villaggio chiuso (2026-12-05): un punto libero fuori da ogni sacca, da cui si arriva almeno davanti all'ostacolo
+		# (prima: il primo punto non d'acqua, anche sopra un ostacolo).
+		var free: Variant = _scan_border(from_point, func(microcell: Vector2i) -> bool:
+			return not (water as Dictionary).has(microcell) and not PathfindingService.is_blocked(live_cell, microcell) \
+				and PathfindingService.is_approachable(live_cell, microcell)
+		, random_start)
 		if DebugLogging.ENABLED:
-			print("[VISITOR] Nessun punto del bordo di %s libero e raggiungibile da %s: si usa il primo punto non d'acqua." % [
-				macro_coords, from_cell
+			print("[VISITOR] Nessun punto del bordo di %s libero e raggiungibile da %s: si entra da %s." % [
+				macro_coords, from_cell, str(free) if free != null else "il primo punto non d'acqua"
 			])
+		if free != null:
+			return free
 	return _scan_border(from_point, func(microcell: Vector2i) -> bool: return not (water as Dictionary).has(microcell),
 		random_start)
 
@@ -679,17 +687,82 @@ static func _walk_band_to_arc(party: VisitorParty, game_delta: float) -> void:
 		_step_band_member(party, i, spots[i][0], spots[i][1], MOVE_SPEED * game_delta * _band_pace(party, i))
 
 
-# Un passo dritto di `step` microcelle verso `goal`; arrivato guarda verso `final_facing`, in cammino dove va.
+# Un passo di `step` microcelle verso `goal`; arrivato guarda verso `final_facing`, in cammino dove va.
+# Attorno agli ostacoli (2026-12-05, richiesta utente: nessuno li attraversa) con la stessa regola degli animali
+# (AnimalGroupRenderer, rientro nel gruppetto): ogni passo con la collisione (PathfindingService.move_with_collision: mai
+# dentro una microcella bloccata, si scivola lungo l'ostacolo); chi non si avvicina più al suo posto per
+# MEMBER_STUCK_DISTANCE di cammino si fa un percorso suo per aggirare (member["detour"], PathfindingService.plan_waypoints
+# sulla griglia delle persone), seguito finché non è di nuovo vicino. Con il posto irraggiungibile il percorso porta alla
+# microcella libera più vicina e lì si aspetta finché il posto non si sposta (member["detour_goal"]). Non salvati.
+const MEMBER_STUCK_DISTANCE: float = 0.5
+const MEMBER_STUCK_PROGRESS_RATIO: float = 0.25
+const MEMBER_DETOUR_CLEAR_DISTANCE: float = 1.0
+const MEMBER_REPLAN_DISTANCE: float = 1.0
+
+
 static func _step_band_member(party: VisitorParty, index: int, goal: Vector2, final_facing: Vector2, step: float) -> void:
 	var member: Dictionary = party.members[index]
 	var from: Vector2 = member["pos"]
-	var to_goal := goal - from
-	if to_goal.length() <= maxf(step, MEMBER_REACH_DISTANCE):
+	var cell := PathfindingService.get_live_cell(party.macro_coords)
+	var has_grid := cell != null and cell.path_grid != null
+	var goal_free := not has_grid or not PathfindingService.is_blocked(cell, Vector2i(goal.floor()))
+	if goal_free and from.distance_to(goal) <= maxf(step, MEMBER_REACH_DISTANCE):
 		member["pos"] = goal
 		member["face"] = final_facing
+		_clear_member_detour(member)
 		return
-	member["pos"] = from + to_goal.normalized() * step
-	member["face"] = to_goal.normalized()
+	if not has_grid:
+		var direct := goal - from
+		member["pos"] = from + direct.normalized() * minf(step, direct.length())
+		member["face"] = direct.normalized()
+		return
+	var detour: Array = member.get("detour", [])
+	var detour_goal: Vector2 = member.get("detour_goal", Vector2.INF)
+	if detour_goal.distance_to(goal) > MEMBER_REPLAN_DISTANCE or from.distance_to(goal) <= MEMBER_DETOUR_CLEAR_DISTANCE:
+		_clear_member_detour(member)
+		detour = []
+	while not detour.is_empty() and from.distance_to(detour[0]) <= PathfindingService.WAYPOINT_REACH_DISTANCE:
+		detour.pop_front()
+	# Aggirato fin dove si poteva verso un posto irraggiungibile: si aspetta lì.
+	if detour.is_empty() and bool(member.get("detour_parked", false)):
+		return
+	var aim: Vector2 = detour[0] if not detour.is_empty() else goal
+	var to_aim := aim - from
+	var length := to_aim.length()
+	if length <= 0.000001:
+		return
+	var blocked_test := func(microcell: Vector2i) -> bool: return PathfindingService.is_blocked(cell, microcell)
+	var moved := PathfindingService.move_with_collision(blocked_test, from, to_aim / length * minf(step, length))
+	member["pos"] = moved
+	if moved.distance_to(from) > 0.000001:
+		member["face"] = (moved - from).normalized()
+	# Progresso verso il punto mirato: troppo poco per MEMBER_STUCK_DISTANCE di cammino = bloccato.
+	if from.distance_to(aim) - moved.distance_to(aim) >= minf(step, length) * MEMBER_STUCK_PROGRESS_RATIO:
+		member["stuck"] = 0.0
+		return
+	member["stuck"] = float(member.get("stuck", 0.0)) + step
+	if float(member["stuck"]) < MEMBER_STUCK_DISTANCE:
+		return
+	member["stuck"] = 0.0
+	# Fermo anche sul percorso: salta quel punto e prova il successivo (come gli animali).
+	if not detour.is_empty():
+		detour.pop_front()
+		return
+	var plan := PathfindingService.plan_waypoints(party.macro_coords, moved, goal, cell.path_grid)
+	var new_detour: Array = plan["path"]
+	new_detour.push_front(moved.floor() + Vector2(0.5, 0.5))
+	if bool(plan["redirected"]):
+		new_detour.append(plan["target"])
+	member["detour"] = new_detour
+	member["detour_goal"] = goal
+	member["detour_parked"] = bool(plan["redirected"])
+
+
+static func _clear_member_detour(member: Dictionary) -> void:
+	member.erase("detour")
+	member.erase("detour_goal")
+	member.erase("detour_parked")
+	member["stuck"] = 0.0
 
 
 # Carovana di mercanti ferma allo Spiazzo (fase STAYING) con un mercante (ruolo MERCHANT, non gli schiavi) entro
@@ -843,16 +916,20 @@ static func _advance_head(party: VisitorParty, game_delta: float) -> bool:
 	while not party.path.is_empty() and party.position.distance_to(party.path[0]) <= PathfindingService.WAYPOINT_REACH_DISTANCE:
 		party.path.pop_front()
 	var following_waypoint := not party.path.is_empty()
-	var goal: Vector2 = party.path[0] if following_waypoint else party.target_point
+	# Meta chiusa (2026-12-05): l'ultimo tratto porta al punto d'attesa (path_stop), mai dritto oltre l'ostacolo.
+	var blocked := party.path_stop != Vector2.INF
+	var goal: Vector2 = party.path[0] if following_waypoint else (party.path_stop if blocked else party.target_point)
 	var to_goal: Vector2 = goal - party.position
-	var remaining := to_goal.length() - (0.0 if following_waypoint else stop_distance)
+	var remaining := to_goal.length() - (0.0 if following_waypoint or blocked else stop_distance)
 	if remaining <= 0.000001:
 		if following_waypoint:
 			party.path.pop_front()
 			return false
-		return _on_target_reached(party)
+		return _on_blocked_stop(party) if blocked else _on_target_reached(party)
 	var direction := to_goal / to_goal.length()
 	party.facing_direction = direction
+	party.blocked_waiting = false
+	party.blocked_since_day = -1.0
 	var step := MOVE_SPEED * game_delta
 	# Carovana (2026-11-29, richiesta utente): tutti col travois, la fila va al passo del primo come chi traina.
 	if party.party_type == VisitorTypes.PartyType.MERCHANTS:
@@ -864,16 +941,87 @@ static func _advance_head(party: VisitorParty, game_delta: float) -> bool:
 		if following_waypoint:
 			party.path.pop_front()
 			return false
-		return _on_target_reached(party)
+		return _on_blocked_stop(party) if blocked else _on_target_reached(party)
 	party.position += direction * step
+	return false
+
+
+# Mercanti e famiglie fermi davanti a un ostacolo che chiude la meta (in arrivo) o l'uscita (in partenza) — 2026-12-05,
+# richiesta utente. Avviso "apri il cancello" una volta per attesa (ripartiti, un nuovo blocco ne fa uscire un altro).
+# In arrivo aspettano al massimo BLOCKED_MAX_WAIT_DAYS (richiesta utente: 10 giorni, con un secondo avviso a
+# BLOCKED_REMINDER_DAYS), poi rinunciano e se ne vanno (avviso nello stile degli arrivi);
+# chiusi dentro in partenza aspettano finché non si apre, non avendo altra strada. La banda no: si ferma comunque a
+# distanza dal villaggio. Chiamato a ogni giro (GameSimulation), con `now` in giorni di gioco assoluti.
+const BLOCKED_MAX_WAIT_DAYS: float = 10.0
+const BLOCKED_REMINDER_DAYS: float = 5.0
+
+
+static func tick_blocked(game_data: GameData, world: World, now: float, effects: GameEffects) -> void:
+	if game_data == null:
+		return
+	for party in game_data.visitor_parties:
+		if not party.blocked_waiting:
+			party.blocked_notified = false
+			party.blocked_reminded = false
+			continue
+		if party.party_type == VisitorTypes.PartyType.BAND:
+			continue
+		var merchants := party.party_type == VisitorTypes.PartyType.MERCHANTS
+		var arriving := party.phase == VisitorTypes.Phase.ARRIVING
+		if party.blocked_since_day < 0.0:
+			party.blocked_since_day = now
+		if arriving and now - party.blocked_since_day >= BLOCKED_MAX_WAIT_DAYS and dismiss(party, world):
+			if DebugLogging.ENABLED:
+				print("[VISITORS] Gruppo #%d: aspettato %.1f giorni davanti all'ostacolo, rinuncia e riparte verso %s." % [
+					party.id, now - party.blocked_since_day, str(party.exit_point)])
+			party.blocked_since_day = -1.0
+			if effects != null:
+				effects.notify(NotificationTypes.NotificationPopupType.VISITORS_GAVE_UP,
+					GameContext.tr_text("notification_merchants_gave_up" if merchants else "notification_migrants_gave_up"), false,
+					NotificationTypes.target_party(party.id))
+			continue
+		# Secondo avviso a metà attesa: se non si apre, fra poco se ne vanno.
+		if arriving and not party.blocked_reminded and now - party.blocked_since_day >= BLOCKED_REMINDER_DAYS:
+			party.blocked_reminded = true
+			party.blocked_notified = true
+			if effects != null:
+				effects.notify(NotificationTypes.NotificationPopupType.VISITORS_BLOCKED,
+					GameContext.tr_text("notification_merchants_blocked_reminder" if merchants else "notification_migrants_blocked_reminder")
+						.format({"days": int(BLOCKED_REMINDER_DAYS), "left": int(BLOCKED_MAX_WAIT_DAYS - BLOCKED_REMINDER_DAYS)}),
+					false, NotificationTypes.target_party(party.id))
+			continue
+		if party.blocked_notified or effects == null:
+			continue
+		party.blocked_notified = true
+		var key: String
+		if arriving:
+			key = "notification_merchants_blocked" if merchants else "notification_migrants_blocked"
+		else:
+			key = "notification_merchants_blocked_exit" if merchants else "notification_migrants_blocked_exit"
+		effects.notify(NotificationTypes.NotificationPopupType.VISITORS_BLOCKED, GameContext.tr_text(key), false,
+			NotificationTypes.target_party(party.id))
+
+
+# Arrivati al punto d'attesa davanti all'ostacolo che chiude la meta (2026-12-05). La banda in arrivo si ferma lì come se
+# fosse arrivata (sosta a distanza dal villaggio); gli altri aspettano fermi che si apra un passaggio: al prossimo cambio
+# di blocco _ensure_path ricalcola e, se la meta è raggiungibile, ripartono. Avviso e attesa massima: tick_blocked.
+static func _on_blocked_stop(party: VisitorParty) -> bool:
+	if party.party_type == VisitorTypes.PartyType.BAND and party.phase == VisitorTypes.Phase.ARRIVING:
+		return _on_target_reached(party)
+	if not party.blocked_waiting and DebugLogging.ENABLED:
+		print("[VISITOR] Gruppo #%d fermo in %s: la meta %s è chiusa da un ostacolo, aspetta un passaggio." % [
+			party.id, str(Vector2i(party.position.floor())), str(Vector2i(party.target_point.floor()))])
+	party.blocked_waiting = true
 	return false
 
 
 # Calcola (o ricalcola) il percorso del punto centrale quando serve: prima volta, target_point cambiato (rifiuto, dopo
 # un caricamento) o un blocco della macrocella cambiato (LiveMacroCell.path_block_version). Il calcolo è quello dei
 # pipottini (PathfindingService.find_path: partenza e destinazione sempre attraversabili); waypoint = centri delle
-# microcelle intermedie. Destinazione irraggiungibile: nessun percorso (linea retta) e un log [VISITOR], senza fermare
-# il gruppo; si riprova solo al prossimo cambio di blocco.
+# microcelle intermedie. Destinazione irraggiungibile (2026-12-05, richiesta utente — prima si proseguiva in linea retta,
+# attraverso palizzate e cancelli chiusi): il percorso porta alla microcella raggiungibile più vicina alla meta
+# (party.path_stop) e lì il gruppo aspetta; si riprova al prossimo cambio di blocco. Senza griglia (cella non viva) si va
+# ancora dritti: non ci sono dati sugli ostacoli.
 static func _ensure_path(party: VisitorParty) -> void:
 	var cell := PathfindingService.get_live_cell(party.macro_coords)
 	var block_version: int = cell.path_block_version if cell != null else -1
@@ -883,6 +1031,7 @@ static func _ensure_path(party: VisitorParty) -> void:
 	party.path_planned = true
 	party.path_target = party.target_point
 	party.path_block_version = block_version
+	party.path_stop = Vector2.INF
 	if cell == null or cell.path_grid == null:
 		return
 	var from := Vector2i(party.position.floor())
@@ -891,11 +1040,18 @@ static func _ensure_path(party: VisitorParty) -> void:
 		return
 	var cells := PathfindingService.find_path(cell, from, to)
 	if cells.is_empty():
+		var stop := PathfindingService.nearest_reachable_microcell(cell, from, to)
+		if stop == PathfindingService.NO_POCKET_EXIT or stop == from:
+			party.path_stop = party.position
+		else:
+			party.path_stop = Vector2(stop) + Vector2(0.5, 0.5)
+			cells = PathfindingService.find_path(cell, from, stop)
 		if DebugLogging.ENABLED:
-			print("[VISITOR] Gruppo #%d: destinazione %s irraggiungibile da %s nella macrocella %s — si prosegue in linea retta." % [
-				party.id, to, from, party.macro_coords
+			print("[VISITOR] Gruppo #%d: destinazione %s irraggiungibile da %s nella macrocella %s — si ferma in %s." % [
+				party.id, to, from, party.macro_coords, str(Vector2i(party.path_stop.floor()))
 			])
-		return
+	else:
+		party.blocked_waiting = false
 	for i in range(1, cells.size() - 1):
 		party.path.append(Vector2(cells[i]) + Vector2(0.5, 0.5))
 
@@ -928,7 +1084,9 @@ static func _on_target_reached(party: VisitorParty) -> bool:
 # permanenza dei mercanti) STAYING; false se non applicabile. Senza un bordo valido (non dovrebbe accadere: il gruppo è
 # entrato da lì) riusa l'ingresso.
 static func dismiss(party: VisitorParty, world: World) -> bool:
-	if party.phase != VisitorTypes.Phase.AWAITING_DECISION and party.phase != VisitorTypes.Phase.STAYING:
+	# Anche chi è fermo in arrivo davanti a un ostacolo (2026-12-05, tick_blocked: attesa massima finita).
+	var blocked_arrival := party.phase == VisitorTypes.Phase.ARRIVING and party.blocked_waiting
+	if party.phase != VisitorTypes.Phase.AWAITING_DECISION and party.phase != VisitorTypes.Phase.STAYING and not blocked_arrival:
 		return false
 	# Uscita raggiungibile da dove il gruppo si trova (2026-09-27, pathfinding step 5).
 	var exit: Variant = find_border_point(world, party.macro_coords, party.position, Vector2i(party.position.floor()))

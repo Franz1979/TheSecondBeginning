@@ -329,8 +329,18 @@ static func find_source_for_retrieval(
 			return false
 		return not WarehouseSelectionService._get_matching_stock(building, criterion, min_quantity, workstation_products_only).is_empty()
 
+	# Nome preciso (2026-12-05, richiesta utente — picchi dell'idoneità degli ordini: un attrezzo che non c'è da nessuna
+	# parte faceva interrogare tutti i ~160 edifici, per ogni attrezzo e ogni ordine): prima un giro semplice tiene solo gli
+	# edifici che hanno quel nome in magazzino o tra i prodotti finiti, lo stesso primo controllo di _get_matching_stock.
+	var candidates: Array = world.buildings
+	if (criterion is String or criterion is StringName) and String(criterion) != "" and String(criterion) != FUEL_CRITERION:
+		var single_name := String(criterion)
+		candidates = []
+		for building in world.buildings:
+			if building.stored_resources.has(single_name) or building.production_output.has(single_name):
+				candidates.append(building)
 	var source := SpatialSelectionService.find_nearest(
-		world.buildings, origin_position, origin_macro_coords, has_stock, excluded_building_ids, reachable
+		candidates, origin_position, origin_macro_coords, has_stock, excluded_building_ids, reachable
 	) as Building
 
 	if DebugLogging.ENABLED and DebugLogging.SHOW_FOOD_SOURCE_LOGS \

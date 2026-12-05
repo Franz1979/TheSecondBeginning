@@ -8,7 +8,7 @@ extends RefCounted
 # vuoto. Lavoro di semina e mietitura per microcella × BuildingRules.cultivation_labor_multiplier.
 
 enum Phase { EMPTY, SOWN, SPROUTED, READY }
-# "Coltiva in automatico" del terreno (Building.crop_auto_mode): la scelta del terreno vince sulla regola del WM.
+# "Coltiva in automatico" del terreno (Building.crop_auto_mode): la scelta del terreno vince sulla regola di assegnazione del villaggio (nel WM fino al 2026-12-05).
 enum AutoMode { FOLLOW_RULE, ALWAYS, NEVER }
 
 # Terreni il cui disegno è cambiato (id -> Building), letti e svuotati da GameScene ogni fotogramma (take_changed): così
@@ -58,6 +58,16 @@ const REAPING_LABOR_PER_LOT := 225.0
 
 static func is_cultivated(building: Building) -> bool:
 	return building != null and building.rules != null and building.rules.cultivation_lots > 0
+
+
+# Almeno un terreno coltivato finito e non demolito in `world` (fa comparire la regola nelle Regole di assegnazione).
+static func has_any_cultivated(world: World) -> bool:
+	if world == null:
+		return false
+	for building in world.buildings:
+		if building != null and not building.is_demolished and building.is_complete and is_cultivated(building):
+			return true
+	return false
 
 
 static func sowing_labor(building: Building) -> float:
@@ -506,8 +516,8 @@ static func log_line(message: String) -> void:
 		print("[COLTIVAZIONE] %s" % message)
 
 
-# Semina e Mietitura di questo terreno vanno da sole nella lista dei lavori? Sempre sì / sempre no del terreno, altrimenti
-# la regola del WM (GameData.stock_cultivation_auto).
+# Semina e Mietitura di questo terreno vanno da sole nella lista dei lavori? Sì / No del terreno, altrimenti la regola di
+# assegnazione "Semina e mietitura automatiche nei terreni" (GameData.stock_cultivation_auto; nel WM fino al 2026-12-05).
 static func is_auto(game_data: GameData, building: Building) -> bool:
 	if building == null:
 		return false
@@ -532,6 +542,8 @@ static func take_changed() -> Array:
 
 # Dati del disegno delle piantine (MicroCellRenderer), un elemento per lotto con qualcosa da disegnare:
 # {"cell" (microcella), "phase", "ratio" (piante / once seminabili del lotto), "color"}; vuoto se nessun lotto ne ha.
+# Terra seminata (2026-12-05, richiesta utente): anche i lotti SOWN, ratio = once seminate / once seminabili, disegnati
+# come chicchi sui colmi (MicroCellRenderer, CropPlants3D); prima un lotto seminato si vedeva uguale a uno vuoto.
 static func crop_visual(building: Building) -> Array:
 	var result: Array = []
 	if not is_cultivated(building) or not building.is_complete:
@@ -543,6 +555,10 @@ static func crop_visual(building: Building) -> Array:
 	# Prato (2026-11-29): erba bassa dopo il taglio, piena da matura.
 	var perennial := is_perennial(rules)
 	for lot in lots(building):
+		if lot.phase == Phase.SOWN:
+			result.append({"cell": lot.microcell, "phase": lot.phase,
+				"ratio": clampf(float(lot.sown) / float(capacity), 0.0, 1.0), "color": rules.crop_color})
+			continue
 		if lot.phase != Phase.SPROUTED and lot.phase != Phase.READY:
 			continue
 		if perennial:

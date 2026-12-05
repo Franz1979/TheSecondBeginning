@@ -161,8 +161,16 @@ static func finish_raid(party: VisitorParty, world: World) -> Dictionary:
 		for resource_name in carried:
 			loot[resource_name] = int(loot.get(resource_name, 0)) + int(carried[resource_name])
 		center += member.get("pos", party.position)
+	# La testa riparte dal razziatore più vicino al grosso (2026-12-05): un punto dove c'è davvero qualcuno, non la media,
+	# che può cadere sopra un edificio o dall'altra parte di un ostacolo.
 	if not party.members.is_empty():
-		party.position = center / float(party.members.size())
+		center /= float(party.members.size())
+		var head: Vector2 = party.members[0].get("pos", party.position)
+		for member in party.members:
+			var pos: Vector2 = member.get("pos", party.position)
+			if pos.distance_to(center) < head.distance_to(center):
+				head = pos
+		party.position = head
 	party.band_loot = loot
 	party.band_outcome = VisitorTypes.BandOutcome.RAID_SUCCESS if not loot.is_empty() else VisitorTypes.BandOutcome.RAID_EMPTY
 	party.band_fleeing = true
@@ -262,15 +270,37 @@ static func _has_loot(building: Building) -> bool:
 	return not _loot_candidates(building, true).is_empty() or not _loot_candidates(building, false).is_empty()
 
 
-# Edifici della macrocella con del bottino, dal più vicino a `from`.
+# Edifici della macrocella con del bottino, dal più vicino a `from`. Solo quelli a cui da `from` si arriva a piedi
+# (2026-12-05, richiesta utente: nessuno attraversa gli ostacoli — un magazzino dentro la palizzata chiusa non è un
+# bersaglio).
 static func _lootable_buildings(world: World, macro_coords: Vector2i, from: Vector2) -> Array:
 	var found: Array = []
+	var cell := PathfindingService.get_live_cell(macro_coords)
 	for building in world.buildings:
 		if building.macro_x != macro_coords.x or building.macro_y != macro_coords.y or not _has_loot(building):
+			continue
+		if not _building_reachable(cell, Vector2i(from.floor()), building):
 			continue
 		found.append(building)
 	found.sort_custom(func(a: Building, b: Building) -> bool: return _distance_to_building(from, a) < _distance_to_building(from, b))
 	return found
+
+
+# true se da `from` si arriva a piedi accanto all'ingombro di `building`: una microcella libera della cornice attorno
+# all'ingombro nella stessa regione (PathfindingService.is_reachable). Senza griglia: true (nessun dato per dire di no).
+static func _building_reachable(cell: LiveMacroCell, from: Vector2i, building: Building) -> bool:
+	if cell == null or cell.path_grid == null:
+		return true
+	var low := Vector2i(building.micro_x, building.micro_y)
+	var size: Vector2i = BuildingFootprint.size_of(building)
+	for y in range(low.y - 1, low.y + size.y + 1):
+		for x in range(low.x - 1, low.x + size.x + 1):
+			if y != low.y - 1 and y != low.y + size.y and x != low.x - 1 and x != low.x + size.x:
+				continue
+			var ring := Vector2i(x, y)
+			if PathfindingService._in_bounds(ring) and not PathfindingService.is_blocked(cell, ring) and PathfindingService.is_reachable(cell, from, ring):
+				return true
+	return false
 
 
 static func _retarget(party: VisitorParty, member: Dictionary, world: World) -> Building:
@@ -299,16 +329,27 @@ static func _distance_to_building(point: Vector2, building: Building) -> float:
 	return point.distance_to(Vector2(clampf(point.x, low.x, high.x), clampf(point.y, low.y, high.y)))
 
 
-# Un passo di corsa verso l'edificio: lungo il percorso dei pipottini fino alla microcella libera accanto, poi dritto.
+# Un passo di corsa verso l'edificio: lungo il percorso dei pipottini fino alla microcella libera accanto, poi a quella.
+# Mai dritti attraverso un ostacolo (2026-12-05, richiesta utente): il percorso si rifà se cambia un blocco della
+# macrocella (cancello chiuso o aperto, palizzata finita); se l'edificio non si raggiunge più il razziatore lo lascia e
+# ne cerca un altro (step → _retarget, che sceglie solo edifici raggiungibili).
 static func _run_towards(party: VisitorParty, index: int, building: Building, step_length: float) -> void:
 	var member: Dictionary = party.members[index]
 	var from: Vector2 = member.get("pos", party.position)
-	if not member.has("raid_path"):
-		member["raid_path"] = _plan_path(party.macro_coords, from, building)
+	var block_version := PathfindingService.get_block_version(party.macro_coords)
+	if not member.has("raid_path") or int(member.get("raid_block_version", -1)) != block_version:
+		var plan := _plan_path(party.macro_coords, from, building)
+		member["raid_block_version"] = block_version
+		if plan.is_empty():
+			member.erase("raid_path")
+			member["raid_building"] = NO_BUILDING
+			return
+		member["raid_path"] = plan["path"]
+		member["raid_goal"] = plan["goal"]
 	var path: Array = member["raid_path"]
 	while not path.is_empty() and from.distance_to(path[0]) <= PathfindingService.WAYPOINT_REACH_DISTANCE:
 		path.pop_front()
-	var goal: Vector2 = path[0] if not path.is_empty() else _approach_point(from, building)
+	var goal: Vector2 = path[0] if not path.is_empty() else member.get("raid_goal", _approach_point(from, building))
 	var to_goal := goal - from
 	if to_goal.length() <= step_length:
 		member["pos"] = goal
@@ -331,16 +372,32 @@ static func _approach_point(from: Vector2, building: Building) -> Vector2:
 	return closest + away.normalized() * (RAID_REACH_DISTANCE * 0.5)
 
 
-static func _plan_path(macro_coords: Vector2i, from: Vector2, building: Building) -> Array:
+# Percorso fino a un punto accanto all'edificio: {"path": waypoint (centri di microcella), "goal": punto d'arrivo}.
+# Il punto è quello appena fuori dall'ingombro dalla parte di chi arriva (_approach_point) se lì si arriva; altrimenti
+# (2026-12-05) la microcella libera raggiungibile più vicina che stia a portata dell'edificio (RAID_REACH_DISTANCE).
+# {} se l'edificio non si raggiunge. Senza griglia: dritti al punto d'avvicinamento, come prima.
+static func _plan_path(macro_coords: Vector2i, from: Vector2, building: Building) -> Dictionary:
 	var waypoints: Array = []
+	var approach := _approach_point(from, building)
 	var cell := PathfindingService.get_live_cell(macro_coords)
 	if cell == null or cell.path_grid == null:
-		return waypoints
+		return {"path": waypoints, "goal": approach}
 	var start := Vector2i(from.floor())
-	var goal := Vector2i(_approach_point(from, building).floor())
-	if not PathfindingService._in_bounds(start) or not PathfindingService._in_bounds(goal) or start == goal:
-		return waypoints
-	var cells := PathfindingService.find_path(cell, start, goal)
+	var goal_cell := Vector2i(approach.floor())
+	var goal := approach
+	if not PathfindingService._in_bounds(start):
+		return {"path": waypoints, "goal": approach}
+	if not PathfindingService._in_bounds(goal_cell) or PathfindingService.is_blocked(cell, goal_cell) or not PathfindingService.is_reachable(cell, start, goal_cell):
+		goal_cell = PathfindingService.nearest_reachable_microcell(cell, start, goal_cell, func(microcell: Vector2i) -> bool:
+			return _distance_to_building(Vector2(microcell) + Vector2(0.5, 0.5), building) <= RAID_REACH_DISTANCE * 0.9)
+		if goal_cell == PathfindingService.NO_POCKET_EXIT:
+			return {}
+		goal = Vector2(goal_cell) + Vector2(0.5, 0.5)
+	if start == goal_cell:
+		return {"path": waypoints, "goal": goal}
+	var cells := PathfindingService.find_path(cell, start, goal_cell)
+	if cells.is_empty():
+		return {}
 	for i in range(1, cells.size() - 1):
 		waypoints.append(Vector2(cells[i]) + Vector2(0.5, 0.5))
-	return waypoints
+	return {"path": waypoints, "goal": goal}

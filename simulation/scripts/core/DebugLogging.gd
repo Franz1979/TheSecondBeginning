@@ -87,6 +87,8 @@ static func print_merchant(text: String) -> void:
 # Riacceso il 2026-10-03 (richiesta utente — diagnostica del rallentamento sulla raccolta): la riga [VEG REFRESH
 # TIMING] ora dice anche chi ha chiesto il ridisegno (motivo=...). Rispento il 2026-10-04 (richiesta utente): il codice
 # delle misure resta, basta rimettere true.
+# Riacceso il 2026-12-05 (richiesta utente — picchi del ridisegno completo della vegetazione, ~380 ms con il 3D: serve il
+# motivo: movimento/nebbia ogni ~3 microcelle). Rispento lo stesso giorno: basta rimettere true.
 const SHOW_VEGETATION_REFRESH_TIMING_LOGS := false
 
 # Progetto B fase 2a (2026-10-24, richiesta utente: spento di default): a ogni taglio aggiornato per lotto rifà anche la

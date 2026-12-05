@@ -147,7 +147,8 @@ modifiche (fatte nello script) o lo ritocca a mano (diventa "a mano"). Si esport
   argine più basso a pezzi come il vallo, file di pali per braccio/angolo in due varianti (a/b) scelte con
   PalisadeShape.lean_signature e la direzione dell'edificio, pezzo isolato girato verso la direzione; cantiere =
   argine schiacciato + mucchio (BuildingModels3D._palisade_mesh; anteprima: PlacementGhostSnapshot3D.linear_outward)
-  (2026-11-26)
+  (2026-11-26). 2026-12-05: argine = il vallo stesso (pezzi earthwork, stessi angoli senza cumuli), sopra solo i pali;
+  banco_* non più esportati; revisione insieme al vallo in defensive_wall_review.py
 - gate (cancello, lineare) - buildings - script (gate.py, argine dei capi come la palizzata) - modelli interi
   gate_cantiere / gate_aperto / gate_chiuso, asse del varco lungo X e ante aperte verso -Z; Godot lo gira con -Z
   verso GateShape.open_side e mette il chiuso se il 2D ha "gate_open" falso (BuildingModelsSnapshot3D.gate_open);
@@ -238,6 +239,8 @@ modifiche (fatte nello script) o lo ritocca a mano (diventa "a mano"). Si esport
   coniglio saltello sul posto, pernice becchettio); ognuno col suo ritmo, e ogni tanto si gira un poco nella gabbia.
 - wip_sign (cartello di cantiere) - buildings - script (wip_sign.py) - su ogni edificio piazzato e non allestito
   (fase 0), di qualsiasi tipo, come nel 2D (2026-11-19)
+- job_sign_upgrade, job_sign_demolish (cartelli dei lavori: miglioramento verde, demolizione rossa) - buildings - script
+  (job_signs.py) - sugli edifici con un lavoro in attesa, verso l'angolo come nel 2D (2026-12-05)
 - stacked_stones (pietre rituali) - buildings - script (stacked_stones.py) - 3 modelli: 1 base, 2 metà, 3 finita
   (soglie [0.0, 0.5] nel .tres); agganciate in BuildingModels3D (2026-11-19)
 - waste_pit (fossa dei rifiuti) - buildings - script (waste_pit.py) - 1 scavo (fase 1, il .tres non ha soglie),

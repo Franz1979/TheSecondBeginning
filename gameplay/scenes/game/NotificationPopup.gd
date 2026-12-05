@@ -34,6 +34,8 @@ const VISIT_TYPES: Array[NotificationTypes.NotificationPopupType] = [
 	# Esito della visita della banda (2026-12-03, richiesta utente): bottino, a mani vuote, niente da prendere.
 	NotificationTypes.NotificationPopupType.BAND_RAID_LOOT,
 	NotificationTypes.NotificationPopupType.BAND_RAID_NOTHING,
+	# Mercanti o famiglia stanchi di aspettare davanti al cancello chiuso (2026-12-05).
+	NotificationTypes.NotificationPopupType.VISITORS_GAVE_UP,
 ]
 const VISIT_TEXT_COLOR := Color(1.0, 0.93, 0.78)
 
@@ -184,6 +186,7 @@ func _show_next() -> void:
 		NotificationTypes.NotificationPopupType.PROCESSING_STATION_FULL,
 		NotificationTypes.NotificationPopupType.THIRST_ZERO,
 		NotificationTypes.NotificationPopupType.THOUGHT_BUILDING_FAR_FROM_WATER,
+		NotificationTypes.NotificationPopupType.VISITORS_BLOCKED,
 	].has(entry["type"])
 	var is_visit: bool = VISIT_TYPES.has(entry["type"])
 	var is_danger: bool = DANGER_TYPES.has(entry["type"])

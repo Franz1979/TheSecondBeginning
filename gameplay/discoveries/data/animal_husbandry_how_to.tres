@@ -1,0 +1,13 @@
+[gd_resource type="Resource" script_class="DiscoveryHintRules" format=3]
+
+[ext_resource type="Script" path="res://gameplay/discoveries/scripts/DiscoveryHintRules.gd" id="1_rules"]
+
+; Come si alleva (2026-12-05, richiesta utente — il popup di Allevamento diceva troppo poco): edifici per specie,
+; mangiatoia e letame, fieno.
+[resource]
+script = ExtResource("1_rules")
+id = "animal_husbandry_how_to"
+title_key = "discovery_animal_husbandry_how_to_title"
+paragraph_keys = Array[String](["discovery_animal_husbandry_how_to_p1", "discovery_animal_husbandry_how_to_p2", "discovery_animal_husbandry_how_to_p3"])
+trigger_type = 0
+idea_id = "animal_husbandry"

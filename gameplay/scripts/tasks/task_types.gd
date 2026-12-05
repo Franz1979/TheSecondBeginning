@@ -175,6 +175,8 @@ enum ActionType {
 	# TAKE_ANIMAL_FOR_MERCHANTS (2026-11-29, animali venduti ai mercanti — MerchantTakeAnimalAction,
 	# trade_deliver_animal.tres) — IN CODA (60).
 	TAKE_ANIMAL_FOR_MERCHANTS,
+	# GATE (2026-12-05, aprire o chiudere un cancello come lavoro — GateAction, gate.tres) — IN CODA (61).
+	GATE,
 }
 
 # Categorie di tool richiedibili da un'Action (2026-09-08, richiesta utente — SOLO struttura dati,

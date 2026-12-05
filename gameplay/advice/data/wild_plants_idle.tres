@@ -1,0 +1,14 @@
+[gd_resource type="Resource" script_class="StrategicHintRules" format=3]
+
+[ext_resource type="Script" path="res://gameplay/advice/scripts/StrategicHintRules.gd" id="1_hint"]
+
+[resource]
+script = ExtResource("1_hint")
+id = "wild_plants_idle"
+title_key = "advice_wild_plants_idle_title"
+paragraph_keys = Array[String](["advice_wild_plants_idle_p1"])
+tip_keys = Array[String](["advice_wild_plants_idle_tip_build", "advice_wild_plants_idle_tip_gather", "advice_wild_plants_idle_tip_sow"])
+trigger_days = 30
+repeat_days = 90
+min_population = 0
+visible_seconds = 25.0

@@ -12,6 +12,7 @@ secondary_resource_name = "oat_flakes"
 trade_base_value = 3.0
 calories_per_unit = 0.0
 category = 6
+panel_group = "processed_grains"
 required_idea_id = "agriculture"
 required_domesticated_species = Array[String](["oats"])
 generation_source = 2

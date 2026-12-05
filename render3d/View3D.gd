@@ -53,6 +53,10 @@ var _perf_aniso_level := -1 # TEMPORANEO misura FPS (tasto F3 di Perf3D): livell
 func _ready() -> void:
 	add_to_group(GROUP)
 	set_process(false)
+	# La sospensione del disegno 2D (MicroCellRenderer.drawing_suspended) è statica: una partita lasciata in 3D non la
+	# passa alla successiva.
+	MicroCellRenderer.drawing_suspended = false
+	tree_exiting.connect(func() -> void: MicroCellRenderer.drawing_suspended = false)
 	Perf3D.reset_keys() # TEMPORANEO misura FPS: ogni partita parte con tutto acceso
 	# Differito: il _ready della scena di gioco (genitore) viene dopo il nostro, e il 3D legge la partita già caricata.
 	if START_IN_3D:

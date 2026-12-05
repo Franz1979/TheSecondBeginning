@@ -88,6 +88,7 @@ idea_warehouse_management_description,A group member keeps the stores in order a
 unlock_kind_idea,You can now research
 unlock_kind_building,Unlocks buildings
 unlock_kind_resource,Unlocks resources
+unlock_kind_tool_item,Unlocks tools
 unlock_resource_needs_workstation,{resource} (needs: {workstation})
 unlock_kind_tool,New features
 unlock_next_ideas,Suggested idea
@@ -328,7 +329,7 @@ task_debug_panel_clear_button,Clear
 task_debug_panel_refresh_button_tooltip,Refresh list
 task_debug_panel_unnamed_task,(unnamed)
 individual_queued_tasks_label,Queued actions:
-individual_queued_task_paused_with_cargo,{task} · paused, carrying cargo
+individual_queued_task_paused_with_cargo,"{task} · paused, carrying cargo"
 building_status_label,Status: {status}
 building_status_complete,Complete
 building_status_under_construction,Under construction
@@ -749,6 +750,7 @@ discovery_first_thought_building_gift_title,The village's first idea: {idea}
 discovery_first_thought_building_gift_p1,"As its first thoughts accumulated, the village received its first idea, as a gift."
 discovery_first_thought_building_gift_p2,You can now draw a gathering area on the map and send a villager there: they will decide on their own where and how much food to gather.
 build_blocked_cut_trees_first,Cut down trees and shrubs first
+build_blocked_needs_axe,The village needs an axe to build over trees and shrubs
 build_blocked_clear_ground_pile_first,Clear the ground pile first
 task_rest_name,Rest
 task_rest_step_rest,Resting
@@ -1151,8 +1153,6 @@ task_assignment_kind_build,Construction sites
 task_assignment_kind_upgrade,Upgrades
 task_assignment_kind_demolish,Demolitions and clearing
 task_assignment_kind_transport,Transports
-task_assignment_kind_move_up,Move up
-task_assignment_kind_move_down,Move down
 task_assignment_kind_order_edit,Edit order…
 task_assignment_kind_order_title,Job order
 produce_output_full_warning,Output full: will stop after {count}
@@ -1273,6 +1273,8 @@ building_integrity_percent_label,Integrity: {percent}%
 building_integrity_fire_damaged,damaged by fire
 task_repair_name,Repair
 task_repair_step_repair,Repairing
+task_gate_name,Gate
+task_gate_step_gate,At the gate
 task_activity_repair,repair
 building_repair_button,Repair
 building_command_repair_labor,Work needed: {labor}
@@ -1614,6 +1616,9 @@ building_close_gate_button,Close the gate
 building_command_close_gate_detail,Open now: closed nobody can pass
 building_open_gate_button,Open the gate
 building_command_open_gate_detail,Closed now: open people can pass again
+building_cancel_close_gate_button,Cancel: close the gate
+building_cancel_open_gate_button,Cancel: open the gate
+building_command_cancel_gate_detail,Nobody has done it yet: remove the order
 building_info_waste_emptying,Being emptied: {debris} debris to carry away
 building_info_waste_closed,Closed to waste
 pending_empty_pit,Emptying · {building}
@@ -1625,7 +1630,7 @@ building_rubble_abandoned_label,Abandoned debris
 building_rubble_abandoned_name,abandoned debris
 warehouse_max_level_tooltip,"Maximum: above this amount, at the Inventory the stock manager has the excess carried to the waste pit. — = no maximum"
 drawer_order_waste_row,Throw away · {quantity} {resource}
-pending_stock_waste_blocked,No open waste pit with room, or no warehouse with the resource
+pending_stock_waste_blocked,"No open waste pit with room, or no warehouse with the resource"
 rubble_origin_collapse,Collapse of {building}
 rubble_origin_demolition,Demolition of {building}
 rubble_origin_stumps,Stumps from the {building} site
@@ -1640,6 +1645,9 @@ warehouse_group_traps_fishing,Traps and fishing
 warehouse_group_work,Work
 warehouse_group_transport,Transport
 warehouse_group_containers,Containers
+warehouse_group_wild_grains,Wild
+warehouse_group_domestic_grains,Domestic
+warehouse_group_processed_grains,Processed
 warehouse_column_min,Min
 warehouse_column_max,Max
 warehouse_level_wheel_hint,Mouse wheel to change (Shift: 10 at a time); empty = no limit
@@ -1659,6 +1667,8 @@ job_clear_rock,"Quarry · Clear the rock ({count} extractions)"
 job_clear_clay,"Quarry · Clear the clay ({count} digs)"
 clear_order_cancel_tooltip,"Cancel the clearing: the microcell is no longer marked. Whoever is already working there finishes their job of 5."
 job_butcher,"Butchering · {species}"
+job_gate_close,Close the gate
+job_gate_open,Open the gate
 task_assignment_kind_butcher,Butchering
 job_postponed_site_cut,"Postponed by {name}: waiting for the trees to be cut"
 site_cut_command_needs_axe,"Site waiting for the trees to be cut: needs someone with an axe"
@@ -1744,12 +1754,12 @@ animal_wild_name,Wild {species}
 domestication_wild_group_dog,Wild wolf pack
 domestication_species_unknown,"Species not yet discovered: catch an animal alive and bring it to a cage shelter to learn about it."
 domestication_species_discovered,"New species to domesticate: {species}. It will become: {domestic}.
+Every animal caught alive and brought to the cages earns points: adult females more than males, young ones little, old ones nothing.
+At first we don't know how to keep them yet: in captivity they will live very briefly, sometimes only a few days, and die without leaving any meat. Don't lose heart: every point is experience, and the more you gather the longer they will survive."
 domestication_stats_line,"Caught {captured} · died {died} · born {born} · in shelter {kept}"
 domestication_stats_life,"An animal caught today lives about {days} days"
 building_kept_open_domestication,Domestication
 building_kept_open_domestication_tooltip,"Opens the Domestication panel: points, caught, dead and born animals per species."
-Every animal caught alive and brought to the cages earns points: adult females more than males, young ones little, old ones nothing.
-At first we don't know how to keep them yet: in captivity they will live very briefly, sometimes only a few days, and die without leaving any meat. Don't lose heart: every point is experience, and the more you gather the longer they will survive."
 domestication_capture_hint,"Every animal caught alive and brought to a cage shelter earns points: adult females more than males, young ones little, old ones nothing."
 domestication_no_method_hint,There is no way to catch it alive yet.
 animal_wild_name_chicken,{species}
@@ -2061,8 +2071,12 @@ building_kept_species_eats,They eat: {foods} (calories per unit).
 building_kept_species_locked_tooltip,"With animals inside the species can't be changed: the shelter must be empty first."
 building_kept_animal_row,"{name}, {sex}, age {age}"
 idea_animal_husbandry,Animal Husbandry
-idea_animal_husbandry_summary,"Buildings to keep and raise domesticated animals, one for each species."
+idea_animal_husbandry_summary,"Domesticated animals leave the cages: each species has its own building, where it eats, breeds and makes a mess. Hay will feed them in winter."
 idea_animal_husbandry_description,"Those who have learned to catch animals alive and keep them in cages realize that, with the right shelter and steady care, they can live and multiply beside the village. Each domesticated species will have its own building, which keeps only domestic animals: it can be built once that species has been domesticated in the cage shelter (the rabbit hutch with the first domestic rabbit, the chicken coop with the first hen)."
+discovery_animal_husbandry_how_to_title,How to raise animals
+discovery_animal_husbandry_how_to_p1,"[b]One building per species.[/b] The Rabbit hutch is for rabbits, the Chicken coop for hens. They can be built only once the species is domesticated; until then the animals stay in the cage shelter. When the building is finished, the domestic young are brought there automatically: a «Moving animals» job appears in the job list."
+discovery_animal_husbandry_how_to_p2,"[b]Food and cleaning.[/b] The warehouse manager fills the feeder with the species' food and has the manure taken to the Waste pit. If the manure reaches its maximum, the animals risk falling ill and dying. Food days and the cleaning threshold are set in the Animals panel or on the single building."
+discovery_animal_husbandry_how_to_p3,"[b]Hay.[/b] In summer the grass can be mowed into hay, which feeds the animals in winter. It needs the flint sickle (Plant Domestication). Order it with «Mowing in zones»; hay is kept only in the Haystack: build one before mowing."
 building_rabbit_hutch,Rabbit hutch
 build_bar_rabbit_hutch_tooltip,Rabbit hutch
 building_spinning_hut,Spinning hut
@@ -2073,7 +2087,7 @@ building_chicken_coop,Chicken coop
 build_bar_chicken_coop_tooltip,Chicken coop
 build_bar_chicken_coop_description,"A covered little house with a fence of stakes where chickens will live. It can be built once the chicken is domesticated."
 build_bar_requires_domesticated_tooltip,Requires: {species} domesticated
-build_bar_requires_domesticated_big_tooltip,Requires: a big animal domesticated (goat, sheep, pig, donkey, horse or cattle)
+build_bar_requires_domesticated_big_tooltip,"Requires: a big animal domesticated (goat, sheep, pig, donkey, horse or cattle)"
 carried_resource_tooltip_seed_jar,Seed jar
 building_info_toolkit_seed_jars,"Holds seed jars: only the ones set up here take in seeds"
 carried_resource_tooltip_wild_seeds,Wild barley
@@ -2131,7 +2145,7 @@ building_field_seeds_tooltip,"Ounces of the field's seed to keep in the shed for
 building_field_seeds_reset,Back to the general rule
 building_field_seeds_default_tooltip,Follows the general rule.
 building_field_fertility,Fertility: {percent}%
-building_field_fertility_tooltip,"How many seedlings get to make seeds. Every harvest year lowers it by 10% (in proportion to the lots reaped); the first harvest after a change of seed raises it by 10% instead. A year without sowing (Cultivate automatically: never) raises it by 20%. Never below 30%."
+building_field_fertility_tooltip,"How many seedlings get to make seeds. Every harvest year lowers it by 10% (in proportion to the lots reaped); the first harvest after a change of seed raises it by 10% instead. A year without sowing (Automatic sowing and reaping: No) raises it by 20%. Never below 30%."
 building_field_resting,Resting this year (fallow): no sowing.
 building_field_care,Field care:
 building_field_care_rule,As the rule ({remedy})
@@ -2278,6 +2292,8 @@ task_pit_drive_job_name,Drive {animal} toward the pits ({area})
 task_pit_drive_job_tooltip,"Get behind the {animal} herd near zone {area} and scare it: the animals run toward the nearest pit and those crossing it may fall in. No tools."
 task_assignment_setting_pit_drive,Drive big game toward the pits
 task_assignment_setting_pit_drive_tooltip,"When a visible big herd passes near a zone with an empty pit, a job (Traps list) appears to get behind it and drive it toward the pit. Off: nobody does it."
+task_assignment_setting_cultivation,Automatic sowing and reaping on plots
+task_assignment_setting_cultivation_tooltip,"On: in season, Sowing and Reaping of gardens and fields enter the job list on their own. Applies to plots left on ""As the village""; those on ""Yes"" or ""No"" do as they chose."
 task_sow_name,Sowing
 task_sow_step_walk_source,Going to fetch seeds
 task_sow_step_take,Taking seeds
@@ -2298,15 +2314,16 @@ task_reap_job_name,Reap {species} ({building})
 task_reap_job_tooltip,"Reap the ripe {species} plants in {building} with the sickle. The harvest is left in a pile nearby, to be carried to a storehouse or granary. Plants not reaped by the end of the season rot."
 building_crop_reaping,"reaping in progress ({mature} plants, {percent}%)"
 sow_blocked_harvest_pile,The harvest must be carried away first
-building_crop_auto,Cultivate automatically:
-building_crop_auto_tooltip,"Yes: Sowing and Reaping for this plot appear on their own in the job list, in their seasons. No: nobody sows or reaps here (whoever is already working finishes). ""As the rule"" follows the WM rule ""Cultivate all plots automatically""; ""always yes"" and ""always no"" override the rule. Ripe plants not reaped still rot at the end of the season."
-building_crop_auto_rule,As the rule ({state})
+building_crop_auto,Automatic sowing and reaping:
+building_crop_auto_tooltip,"Yes: in season, Sowing and Reaping for this plot enter the job list on their own.
+No: nobody sows or reaps here (whoever has already started finishes). A year without sowing lets the soil rest: fertility goes up.
+As the village: follows the assignment rule ""Automatic sowing and reaping on plots"".
+Ripe plants not reaped rot at the end of the season."
+building_crop_auto_rule,As the village ({state})
 building_crop_auto_yes,yes
 building_crop_auto_no,no
-building_crop_auto_always,Always yes
-building_crop_auto_never,Always no
-warehouse_rule_cultivation,Cultivate all plots automatically
-warehouse_rule_cultivation_tooltip,"On: Sowing and Reaping of gardens and fields appear on their own in the job list, in their seasons. Applies to plots left on ""as the rule""; those set to ""always yes"" or ""always no"" do as they chose."
+building_crop_auto_always,Yes
+building_crop_auto_never,No
 carried_resource_tooltip_domestic_barley,Barley
 carried_resource_tooltip_barley_groats,Barley groats
 carried_resource_tooltip_domestic_wheat,Wheat
@@ -2360,6 +2377,7 @@ skill_husbandry_short,Husb.
 building_kept_animal_to_slaughter_no_room,"to slaughter (no room)"
 notification_domestic_no_breeding_room,"{count} {species} in the {shelter} must be slaughtered: there is no {building} with room for them. Domestic animals don't stay in the cage shelter."
 task_assignment_kind_husbandry,Husbandry
+task_assignment_kind_military,Military
 task_transfer_animals_name,Moving animals
 task_transfer_animals_step_walk_shelter,Going to the cage shelter
 task_transfer_animals_step_take,Taking the animals
@@ -2465,6 +2483,24 @@ advice_tools_all_borrowed_p2,"Whoever holds a borrowed tool takes it back to sto
 advice_tools_all_borrowed_tip_min,"Raise the minimum in Stock management: the light-blue number in brackets in the Qty column tells how many are borrowed."
 advice_tools_all_borrowed_tip_requeue,"Or put the waiting worker's job back in the queue: someone who already has the tool will take it."
 advice_tools_all_borrowed_others,{name} and {count} others
+advice_wild_plants_idle_title,Wild plants do not change by themselves
+advice_wild_plants_idle_p1,"Still wild: {plants}. Gathering them teaches the village about them, but only up to a point: to domesticate them they must be sown year after year in the domestication garden."
+advice_wild_plants_idle_no_garden,The village does not have a domestication garden yet.
+advice_wild_plants_idle_no_seeds,"The garden is there, but the seed jars hold no wild seeds to sow."
+advice_wild_plants_idle_idle_garden,"The garden is empty, but there are wild seeds ready in the jars."
+advice_wild_plants_idle_tip_build,Build a Domestication garden.
+advice_wild_plants_idle_tip_gather,Gather wild seeds from the grass and keep them in the seed jars of the Storage hut.
+advice_wild_plants_idle_tip_sow,{species}: sown in {season}.
+advice_list_and,and
+advice_homeless_domestic_animals_title,Domestic animals without a home
+advice_homeless_domestic_animals_species_domestic_rabbit,"The rabbit is domesticated, but the village has no building to keep it."
+advice_homeless_domestic_animals_species_chicken,"The hen is domesticated, but the village has no building to keep it."
+advice_homeless_domestic_animals_species_other,"{species}: the species is domesticated, but the village has no building to keep it."
+advice_homeless_domestic_animals_p_young,Domestic young cannot stay in the cage shelter: without a place ready they are slaughtered as soon as they are born.
+advice_homeless_domestic_animals_tip_study,Research Animal Husbandry: it unlocks the Rabbit hutch and the Chicken coop.
+advice_homeless_domestic_animals_tip_build_rabbit_hutch,Build a Rabbit hutch: the domestic young will be brought there automatically and the shelter will be free for new captures.
+advice_homeless_domestic_animals_tip_build_chicken_coop,Build a Chicken coop: the domestic young will be brought there automatically and the shelter will be free for new captures.
+advice_homeless_domestic_animals_tip_build_other,Build: {building}. The domestic young will be brought there automatically and the shelter will be free for new captures.
 warehouse_column_quantity_tooltip,"How many the village has. The light-blue number in brackets is the borrowed part, on the belt of whoever is using it: it goes back to storage by itself and already counts toward the stock."
 random_event_building_fire_name,Building fire
 rubble_origin_fire,Fire of {building}
@@ -2546,6 +2582,14 @@ band_hunger_desperate,Desperate
 notification_band_raid_loot,"Successful raid: {loot}."
 notification_band_raid_empty,"The band flees empty-handed."
 notification_band_raid_nothing,"The band finds nothing to take and leaves."
+notification_merchants_blocked,"The merchant caravan can't find a way to the feast ground and waits outside: open the gate to let it in."
+notification_migrants_blocked,"The arriving family can't find a way to the village center and waits outside: open the gate to let it in."
+notification_merchants_blocked_exit,"The merchant caravan wants to leave but can't find a way out: open the gate."
+notification_migrants_blocked_exit,"The family wants to leave but can't find a way out: open the gate."
+notification_merchants_gave_up,"The merchant caravan got tired of waiting at the closed gate and leaves."
+notification_migrants_gave_up,"The family got tired of waiting at the closed gate and leaves."
+notification_merchants_blocked_reminder,"The merchant caravan has been waiting at the closed gate for {days} days: if you don't open it, it leaves in {left} days."
+notification_migrants_blocked_reminder,"The family has been waiting at the closed gate for {days} days: if you don't open it, it leaves in {left} days."
 notification_band_left,"The band leaves without touching the village."
 notification_band_attack,"The band attacks the village!"
 band_nature_peaceful,Peaceful
@@ -2599,4 +2643,100 @@ skill_military_short,Mil.
 statistics_influence_military,Military
 statistics_influence_value_events,{name}: {value} (from events only)
 military_experience_value,Military experience: {value}
+military_gates_title,Gates
+military_gates_open_tooltip,Open gates
+military_gates_closed_tooltip,Closed gates
+military_gates_pending_tooltip,"Gates to change: someone has to go there (Military row of the job list)."
+military_close_all_gates,Close all
+military_close_all_gates_tooltip,"Send someone to close every open gate (Military row of the job list)."
+military_open_all_gates,Open all
+military_open_all_gates_tooltip,"Send someone to open every closed gate (Military row of the job list)."
 military_experience_tooltip,"Grows with military events in the village: for now, each raid suffered."
+mow_choice_dialog_title,Hay grass
+mow_choice_dialog_message,What do you want to do here?
+mow_choice_gather,Gather
+mow_choice_mow,Mow hay
+task_mow_name,Mowing
+task_mow_step,Mowing hay
+task_activity_mow,mowing hay
+mow_reject_reserved,This grass is already in {name}'s job.
+work_area_job_mow,Mowing
+unlock_job_mow,Mowing in zones
+work_area_mow_no_target,No grass to mow in the zone (already mowed or out of summer)
+mow_series_stopped,"{name}: mowing stopped at {done}/{total}: {reason}"
+mow_order_dialog_count,Microcells to mow
+drawer_mow_button,Mow
+drawer_mow_button_tooltip,"Mowing hay in work zones: a free person with a sickle takes it from the queue; the hay goes to the haystack"
+drawer_mow_no_zone,No mowing zone
+drawer_mow_title,Mow
+drawer_order_mow_row,Mow {count} microcells
+drawer_order_mow_row_one,Mow 1 microcell
+drawer_mow_nobody_has_sickle,Nobody has a sickle
+task_assignment_kind_mow,Mowing
+drawer_order_mow_started_row,Mow hay
+drawer_mow_locked,Needs the Animal Husbandry idea
+drawer_mow_no_haystack,No finished haystack to take the hay to
+help_dialog_title,Help
+close_menu,Close menu
+exit_to_desktop,Quit game
+close_and_save,Save and close
+options,Options
+options_show_notification_popups,Show notification popups
+options_language,Language
+language_none,Default (system)
+language_italian,Italian
+language_english,English
+language_german,German
+language_french,French
+language_spanish,Spanish
+back,Back
+help_fog_of_war_menu_link,Fog of war
+help_fog_of_war_title,Fog of war
+help_fog_of_war_intro,"The areas of the world you have never explored stay hidden on the map. When you move and explore a macrocell, it becomes visible and you learn what it holds (terrain, resources, who is there)."
+help_fog_of_war_memory_intro,"If you then move away and do not come back for a while, the memory of that area does not vanish all at once, but fades gradually over three levels, each with its own memory length (longer for things that change more slowly):"
+help_fog_of_war_tier_detail,"Detail (exact position of animals and people): the first to fade, because it is the most fleeting information."
+help_fog_of_war_tier_resources,"Resources (plants, stones, available quantities): lasts longer than detail."
+help_fog_of_war_tier_terrain,"Terrain (soil type, biomes, rivers, mountains): the slowest to be forgotten, because it rarely changes."
+help_fog_of_war_full_forget,"If you stay away long enough to pass even the last threshold, the cell becomes completely unknown again, as if you had never seen it."
+help_fog_of_war_persistence,"This behavior is persistent: it is saved and loaded correctly with saved games, so your memory of the world is not reset when you reopen the game."
+help_fog_of_war_per_macrocell,It works per macrocell (not per single microcell inside it): the smallest unit of what you remember is always the whole macrocell you visited.
+help_era_advancement_menu_link,Era advancement
+help_era_advancement_title,Era advancement
+help_era_advancement_intro,"Your people go through successive Eras (geological and technological periods, such as the Paleolithic) as the game goes on. Each Era has its own living conditions, which affect how long the people of your village live on average."
+help_era_advancement_longevity,"Changing Era lengthens or shortens the adult and elderly age bands: an Era with better living conditions brings longer adult lives, a harsher one shortens them."
+help_era_advancement_bands_unaffected,"Childhood, adolescence and fertile age stay the same from one Era to the next: it is the older stages of life that the current Era changes, not the young ones."
+help_era_advancement_not_yet_active,This mechanic is still in development: for now there is no way to move your people on to a later Era.
+statistics_tooltip,Statistics
+statistics_tab_mortality,Mortality
+task_assignment_out_of_season,Out of season: available in {seasons}
+center_on_selection_tooltip,Center the camera on the current selection
+building_hut,Hut
+building_deposit_site,Deposit site
+building_stick_tent,Stick tent
+notification_death,"{name} died of {cause} (age {age}, day {day})"
+death_cause_old_age,old age
+death_cause_murder,murder
+notification_resource_decayed_individual,{name} lost {quantity} {resource} (spoiled)
+notification_resource_decayed_building,{quantity} {resource} spoiled in {building} (#{id})
+stick_lot_available_here_label,Sticks here: {quantity}
+stick_lot_selection_title,Woodland
+transport_dialog_title,Carry resource
+transport_dialog_message,Choose what to take from {building}:
+microcell_inspection_title,Microcell ({x}; {y})
+microcell_inspection_only_grass,Only grass here.
+microcell_inspection_empty,Cell with no resources.
+microcell_inspection_resources_header,Gatherable resources:
+microcell_inspection_resource_line,- {resource}: {quantity}
+microcell_inspection_vegetation_header,Vegetation present:
+building_settings_caption,Settings
+building_settings_accepted_categories_caption,Accepted categories
+building_awaiting_material_build_caption,To finish construction it needs:
+pending_reason_no_house,Homeless
+statistics_pregnant_women,Pregnant women now: {count}
+statistics_pregnant_woman_row,{name} — gives birth in about {months} months
+statistics_pregnant_woman_row_one,{name} — gives birth in about a month
+statistics_pregnant_woman_row_soon,{name} — gives birth within the month
+carried_live_animals_tooltip,Carried alive: {count} × {species}
+carried_live_animals_destination,For: {buildings}
+domestic_plant_meadow,Hay meadow
+series_stop_no_hay,no grass to mow in the zone

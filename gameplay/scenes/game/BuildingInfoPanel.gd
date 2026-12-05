@@ -1357,13 +1357,21 @@ func _build_durability_rows() -> void:
 
 
 # Apri/Chiudi del cancello (2026-10-23): solo a cancello completo. L'icona mostra il comando (ante aperte = "Apri"), il
-# tooltip anche lo stato attuale.
+# tooltip anche lo stato attuale. Dal 2026-12-05 il pulsante dà l'ordine (qualcuno va al cancello, GateService): con
+# l'ordine in attesa il pulsante lo annulla (stesso cancello con la croce rossa).
 func _refresh_gate_button(building: Building) -> void:
 	gate_button.visible = building.rules != null and building.rules.is_gate and building.is_complete and not building.is_demolished
 	if not gate_button.visible:
 		return
-	(_command_icons[gate_button] as BuildingCommandIcon).kind = \
-		BuildingCommandIcon.KIND_CLOSE_GATE if building.gate_open else BuildingCommandIcon.KIND_OPEN_GATE
+	var icon := _command_icons[gate_button] as BuildingCommandIcon
+	if building.gate_toggle_requested:
+		icon.kind = BuildingCommandIcon.KIND_CANCEL_CLOSE_GATE if building.gate_open else BuildingCommandIcon.KIND_CANCEL_OPEN_GATE
+		gate_button.tooltip_text = TooltipText.wrap("%s\n%s" % [
+			tr("building_cancel_close_gate_button" if building.gate_open else "building_cancel_open_gate_button"),
+			tr("building_command_cancel_gate_detail"),
+		])
+		return
+	icon.kind = BuildingCommandIcon.KIND_CLOSE_GATE if building.gate_open else BuildingCommandIcon.KIND_OPEN_GATE
 	gate_button.tooltip_text = TooltipText.wrap("%s\n%s" % [
 		tr("building_close_gate_button" if building.gate_open else "building_open_gate_button"),
 		tr("building_command_close_gate_detail" if building.gate_open else "building_command_open_gate_detail"),
@@ -1839,7 +1847,7 @@ func _refresh_crop(building: Building) -> void:
 			_kept_box.add_child(_build_buried_label(tr("building_field_retill").format({
 				"left": FieldFertilityService.retill_pending(building), "total": CultivationService.lots(building).size()}), BURIED_ROW_INDENT))
 		_add_field_care_rows(game_data, building)
-	# "Coltiva in automatico" (2026-11-15): come la regola del WM (con il suo stato di oggi), sempre sì, sempre no.
+	# "Semina e mietitura automatiche" (2026-11-15, nomi rivisti il 2026-12-05): come il villaggio (regola di assegnazione, con il suo stato di oggi), sì, no.
 	var auto_row := HBoxContainer.new()
 	auto_row.add_theme_constant_override("separation", 6)
 	var auto_title := Label.new()

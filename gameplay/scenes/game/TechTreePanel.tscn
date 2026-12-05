@@ -131,9 +131,9 @@ layout_mode = 2
 layout_mode = 2
 autowrap_mode = 3
 
-[node name="UnlocksLabel" type="Label" parent="Root/MarginContainer/VBoxContainer/ContentRow/DetailPanel/DetailMargin/DetailBox/DetailContent"]
+[node name="UnlocksBox" type="VBoxContainer" parent="Root/MarginContainer/VBoxContainer/ContentRow/DetailPanel/DetailMargin/DetailBox/DetailContent"]
 layout_mode = 2
-autowrap_mode = 3
+theme_override_constants/separation = 6
 
 [node name="Spacer" type="Control" parent="Root/MarginContainer/VBoxContainer/ContentRow/DetailPanel/DetailMargin/DetailBox"]
 layout_mode = 2

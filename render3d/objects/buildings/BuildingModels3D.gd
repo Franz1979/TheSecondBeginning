@@ -172,21 +172,19 @@ const PATH_CORNER := "pebble_path_angolo"
 const PATH_CANTIERE := "pebble_path_cantiere"
 static var _path_meshes: Dictionary = {}
 
-# Palizzata (2026-11-26, SOURCES_PER_GIOCO/blender/scripts/palisade.py): lineare come il vallo, argine più basso coi
-# pezzi centro/braccio/angolo (nord a -Z) composti dalla maschera dei vicini; sopra, per ogni braccio, la fila di pali
+# Palizzata (2026-11-26, SOURCES_PER_GIOCO/blender/scripts/palisade.py): lineare come il vallo. Argine: dal 2026-12-05
+# (idea dell'utente) è il vallo stesso, composto da _earthwork_mesh (dritto, angoli con o senza cumuli), così dove la
+# palizzata incontra il vallo l'argine continua uguale (prima era più basso e stretto: gradino e sezione aperta); i
+# pezzi palisade_banco_* non si usano più. Sopra, per ogni braccio, la fila di pali
 # inclinata dalla parte che dà il 2D (PalisadeShape.lean_signature con la direzione dell'edificio): variante "a" se i
 # pali sporgono verso il "di lato" del pezzo girato (quello del 2D per il braccio, PALISADE_CORNER_ACROSS girato per
 # l'angolo), "b" altrimenti. Pezzo isolato: tre pali girati verso la direzione. Cantiere: argine schiacciato
-# (PALISADE_CANTIERE_HEIGHT) e mucchio di pali, rami e corda.
+# (EARTHWORK_CANTIERE_HEIGHT) e mucchio di pali, rami e corda.
 const PALISADE_TYPE := "palisade"
-const PALISADE_BANK_CENTER := "palisade_banco_centro"
-const PALISADE_BANK_ARM := "palisade_banco_braccio"
-const PALISADE_BANK_CORNER := "palisade_banco_angolo"
 const PALISADE_STAKES_ARM := "palisade_pali_braccio_"
 const PALISADE_STAKES_CORNER := "palisade_pali_angolo_"
 const PALISADE_STAKES_ISOLATED := "palisade_pali_isolato"
 const PALISADE_CANTIERE := "palisade_cantiere"
-const PALISADE_CANTIERE_HEIGHT := 0.45    # CANTIERE_HEIGHT della ricetta
 const PALISADE_CORNER_ACROSS := Vector2(-0.70710678, 0.70710678)   # 2D (y verso sud): verso il centro della microcella
 static var _palisade_meshes: Dictionary = {}
 
@@ -373,6 +371,14 @@ const PIT_FILL_WIDEN := 3.1 / 2.6 - 1.0
 # Cartello dei cantieri non allestiti, per tutti i tipi (SOURCES_PER_GIOCO/blender/scripts/wip_sign.py).
 const WIP_SIGN := "wip_sign"
 
+# Cartelli dei lavori in attesa sugli edifici (2026-12-05, SOURCES_PER_GIOCO/blender/scripts/job_signs.py): verde con la
+# freccia = in miglioramento, rosso con la X = da demolire (BuildingModelsSnapshot3D.job_signs). Come nel 2D
+# (MicroCellRenderer._draw_job_markers) spostati verso l'angolo dell'edificio (JOB_MARKER_OFFSET, da pixel a microcelle).
+const JOB_SIGN_NONE := 0
+const JOB_SIGN_UPGRADE := 1
+const JOB_SIGN_DEMOLISH := 2
+const JOB_SIGN_MODELS := {JOB_SIGN_UPGRADE: "job_sign_upgrade", JOB_SIGN_DEMOLISH: "job_sign_demolish"}
+
 # Niente LOD per gli edifici (2026-11-20, richiesta utente): con la soglia LOD della vista 3D (UserOptions.quality_3d_lod_threshold,
 # 16 px) la semplificazione automatica dell'import cancellava da lontano i pezzi piccoli e staccati (sassi e bastoncini
 # delle pietre rituali). Gli edifici sono pochi: si tiene sempre il modello pieno, con una lod_bias altissima su ogni
@@ -404,17 +410,34 @@ static func build(snapshot: BuildingModelsSnapshot3D, base_global: Vector2, stre
 				sign_instance.mesh = sign_mesh
 				sign_instance.transform = Transform3D(Basis.IDENTITY.scaled(Vector3.ONE * MODEL_SCALE), position)
 				root.add_child(sign_instance)
+		var job_sign := snapshot.job_signs[i] if i < snapshot.job_signs.size() else JOB_SIGN_NONE
+		if JOB_SIGN_MODELS.has(job_sign):
+			var job_mesh := _load_mesh(String(JOB_SIGN_MODELS[job_sign]))
+			if job_mesh != null:
+				var offset := MicroCellRenderer.JOB_MARKER_OFFSET / float(MicroCellRenderer.CELL_SIZE)
+				var sign_x := center.x + offset.x
+				var sign_z := center.y + offset.y
+				var job_instance := MeshInstance3D.new()
+				job_instance.mesh = job_mesh
+				job_instance.transform = Transform3D(Basis.IDENTITY.scaled(Vector3.ONE * MODEL_SCALE),
+						Vector3(sign_x, GroundHeight3D.land_height(base_global.x + sign_x, base_global.y + sign_z), sign_z))
+				root.add_child(job_instance)
 		if i < snapshot.site_debris.size() and snapshot.site_debris[i]:
 			_add_site_debris(root, position, snapshot.ids[i])
 		var linear_mask := snapshot.linear_masks[i] if i < snapshot.linear_masks.size() else 0
 		var mesh := _mesh_for(snapshot.type_names[i], snapshot.stages[i], linear_mask, snapshot.doors[i])
 		if mesh == null:
 			continue
-		if snapshot.type_names[i] == EARTHWORK_TYPE and EARTHWORK_CORNER_TURNS.has(linear_mask):
-			var earthwork_stage := snapshot.stages[i]
-			var earthwork_finished := earthwork_stage == BuildingConstructionStage.COMPLETE 				or earthwork_stage == (MODELS[EARTHWORK_TYPE] as Array).size() - 1
+		# Angoli di vallo e palizzata (stesso argine): cumuli solo dove la diagonale non continua.
+		var wall_type := snapshot.type_names[i]
+		if (wall_type == EARTHWORK_TYPE or wall_type == PALISADE_TYPE) and EARTHWORK_CORNER_TURNS.has(linear_mask):
+			var wall_stage := snapshot.stages[i]
+			var wall_finished := wall_stage == BuildingConstructionStage.COMPLETE 				or wall_stage == (MODELS[wall_type] as Array).size() - 1
 			var domes := _earthwork_corner_domes(Vector2i(center.floor()), linear_mask, earthwork_masks)
-			mesh = _earthwork_mesh(linear_mask, earthwork_finished, domes)
+			if wall_type == EARTHWORK_TYPE:
+				mesh = _earthwork_mesh(linear_mask, wall_finished, domes)
+			else:
+				mesh = _palisade_mesh(linear_mask, wall_finished, snapshot.doors[i], domes)
 		# Campo (2026-11-28): la forma vera, appezzamenti compresi.
 		if snapshot.type_names[i] == FIELD_TYPE and i < snapshot.field_cells.size():
 			var field_stage := snapshot.stages[i]
@@ -454,7 +477,11 @@ static func build(snapshot: BuildingModelsSnapshot3D, base_global: Vector2, stre
 		var basis := Basis.looking_at(Vector3(door.x, 0.0, door.y), Vector3.UP).scaled(Vector3.ONE * MODEL_SCALE)
 		instance.transform = Transform3D(basis, position)
 		instance.set_meta("building_id", snapshot.ids[i])
-		if snapshot.type_names[i] == PATH_TYPE:
+		# Vallo e palizzata piegati sul terreno come il sentiero (2026-12-05): appoggiati rigidi alla quota del centro, due
+		# pezzi vicini restavano a quote un filo diverse e sul bordo si apriva una fessura (la righetta chiara a ogni
+		# giunzione). Annerito dall'incendio: il materiale piegato prende il posto di quello scurito, come sul sentiero.
+		if snapshot.type_names[i] == PATH_TYPE or snapshot.type_names[i] == EARTHWORK_TYPE \
+				or snapshot.type_names[i] == PALISADE_TYPE:
 			_drape_path(instance, base_global, center, position.y)
 		root.add_child(instance)
 		if i < snapshot.scorch.size() and snapshot.scorch[i] > 0.0:
@@ -881,17 +908,19 @@ static func _earthwork_mesh(mask: int, finished: bool, corner_domes: int = 3) ->
 	return result
 
 
-# Maschere dei vicini dei pezzi di vallo della macrocella, per microcella (per le varianti dell'angolo).
+# Maschere dei vicini dei pezzi di vallo e palizzata (stesso argine) della macrocella, per microcella (per le varianti
+# dell'angolo).
 static func _earthwork_masks(snapshot: BuildingModelsSnapshot3D) -> Dictionary:
 	var masks := {}
 	for i in range(snapshot.size()):
-		if snapshot.type_names[i] == EARTHWORK_TYPE and i < snapshot.linear_masks.size():
+		var type_name := snapshot.type_names[i]
+		if (type_name == EARTHWORK_TYPE or type_name == PALISADE_TYPE) and i < snapshot.linear_masks.size():
 			masks[Vector2i(snapshot.centers[i].floor())] = snapshot.linear_masks[i]
 	return masks
 
 
 # Cumuli di un angolo di vallo (bit di EARTHWORK_CORNER_VARIANTS). Girato di t quarti di giro, il capo nord del pezzo
-# sta sul lato t e quello est sul lato t + 1; su un capo niente cumulo se lì c'è un angolo di vallo con i lati opposti ai
+# sta sul lato t e quello est sul lato t + 1; su un capo niente cumulo se lì c'è un angolo di vallo o palizzata con i lati opposti ai
 # due capi (continua la stessa diagonale). Un vicino fuori dalla macrocella non si vede: il cumulo resta.
 static func _earthwork_corner_domes(cell: Vector2i, mask: int, earthwork_masks: Dictionary) -> int:
 	var turns := int(EARTHWORK_CORNER_TURNS[mask])
@@ -914,29 +943,26 @@ static func is_composed_linear(type_name: String) -> bool:
 
 # Forma di un pezzo di palizzata per maschera, fase e direzione (vedi PALISADE_TYPE). Una forma per combinazione, fatta
 # una volta.
-static func _palisade_mesh(mask: int, finished: bool, outward: Vector2) -> Mesh:
+static func _palisade_mesh(mask: int, finished: bool, outward: Vector2, corner_domes: int = 3) -> Mesh:
 	var leans: Array[Vector2] = []
 	if finished:
 		leans = PalisadeShape.lean_signature(mask, outward)
-	var key := [mask, finished, leans]
+	var key := [mask, finished, leans, corner_domes]
 	if _palisade_meshes.has(key):
 		return _palisade_meshes[key]
-	var squash := Vector3(1.0, 1.0 if finished else PALISADE_CANTIERE_HEIGHT, 1.0)
-	var placed: Array = []
+	# L'argine è il vallo (già schiacciato nel cantiere).
+	var placed: Array = [[_earthwork_mesh(mask, finished, corner_domes), Transform3D.IDENTITY]]
 	if EARTHWORK_CORNER_TURNS.has(mask):
 		var turns := int(EARTHWORK_CORNER_TURNS[mask])
-		placed.append([_load_mesh(PALISADE_BANK_CORNER), _quarter_turns(turns, squash)])
 		if finished:
 			var across := PALISADE_CORNER_ACROSS.rotated(float(turns) * PI / 2.0)
 			var variant := "a" if leans[0].dot(across) > 0.0 else "b"
 			placed.append([_load_mesh(PALISADE_STAKES_CORNER + variant), _quarter_turns(turns)])
 	else:
-		placed.append([_load_mesh(PALISADE_BANK_CENTER), _quarter_turns(0, squash)])
 		var arm := 0
 		for side in range(4):
 			if mask & (1 << side) == 0:
 				continue
-			placed.append([_load_mesh(PALISADE_BANK_ARM), _quarter_turns(side, squash)])
 			if finished:
 				var direction: Vector2 = LinearShape.SIDE_DIRECTIONS[side]
 				var variant := "a" if leans[arm].dot(Vector2(-direction.y, direction.x)) > 0.0 else "b"
