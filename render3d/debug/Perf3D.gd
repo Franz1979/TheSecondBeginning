@@ -28,6 +28,7 @@ static var _cpu_render_total := 0.0
 static var _draw_calls := 0
 static var _objects := 0
 static var _primitives := 0
+static var _split: Dictionary = {} # TEMPORANEO: draw call e oggetti divisi tra 3D visibile, ombre e 2D/interfaccia (apertura del cassetto)
 static var _measure_on := false
 static var _keys_down: Dictionary = {}
 static var shadows_off := false
@@ -125,6 +126,11 @@ static func tick(viewport: Viewport, view_3d_active: bool) -> void:
 	_draw_calls += int(Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME))
 	_objects += int(Performance.get_monitor(Performance.RENDER_TOTAL_OBJECTS_IN_FRAME))
 	_primitives += int(Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME))
+	for split_type in [[RenderingServer.VIEWPORT_RENDER_INFO_TYPE_VISIBLE, "3d"], [RenderingServer.VIEWPORT_RENDER_INFO_TYPE_SHADOW, "ombre"], [RenderingServer.VIEWPORT_RENDER_INFO_TYPE_CANVAS, "2d"]]: # TEMPORANEO: draw call e oggetti divisi tra 3D visibile, ombre e 2D/interfaccia (apertura del cassetto)
+		var draw_key := "draw %s" % split_type[1]
+		var obj_key := "oggetti %s" % split_type[1]
+		_split[draw_key] = int(_split.get(draw_key, 0)) + RenderingServer.viewport_get_render_info(rid, split_type[0], RenderingServer.VIEWPORT_RENDER_INFO_DRAW_CALLS_IN_FRAME)
+		_split[obj_key] = int(_split.get(obj_key, 0)) + RenderingServer.viewport_get_render_info(rid, split_type[0], RenderingServer.VIEWPORT_RENDER_INFO_OBJECTS_IN_FRAME)
 	for name in _frame:
 		var value := int(_frame[name])
 		_total[name] = int(_total.get(name, 0)) + value
@@ -145,6 +151,11 @@ static func tick(viewport: Viewport, view_3d_active: bool) -> void:
 	lines[0] += " vegetazione %s terreno %s piccole da lontano %s anisotropo %s" % ["no" if vegetation_off else "sì", "piatto" if terrain_flat else "texture",
 		"disegnate" if far_hide_off else "spente", "no" if aniso_off else "sì"]
 	lines[0] += " rumore %s strati %s risoluzione3d %d%% cose a terra %s" % ["una lettura" if one_noise else "sette letture", "a tinta" if layers_flat else "texture", roundi(viewport.scaling_3d_scale * 100.0), "no" if ground_off else "sì"]
+	var split_parts := PackedStringArray() # TEMPORANEO: draw call e oggetti divisi tra 3D visibile, ombre e 2D/interfaccia (apertura del cassetto)
+	for split_key in ["draw 3d", "draw ombre", "draw 2d", "oggetti 3d", "oggetti ombre", "oggetti 2d"]:
+		split_parts.append("%s %d" % [split_key, int(int(_split.get(split_key, 0)) / f)])
+	lines.append("[PERF3D]   divisi: " + ", ".join(split_parts))
+	_split.clear()
 	var names := _total.keys()
 	names.sort_custom(func(a, b): return int(_total[a]) > int(_total[b]))
 	var parts := PackedStringArray()

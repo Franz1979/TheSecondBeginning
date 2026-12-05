@@ -1297,6 +1297,7 @@ func _debug_describe_task(watched: HumanIndividual, task: Task, detailed: bool) 
 func _process(delta: float) -> void:
 	Perf3D.begin() # TEMPORANEO misura FPS
 	_debug_watch_task(delta)
+	Perf3D.mark(&"gi_debug_watch") # TEMPORANEO misura gs_inizio
 	# Fotogrammi già girati (2026-10-09): il coordinatore decide solo a scena pronta (_is_coordinator_scene_ready).
 	if _coordinator_frames < 2:
 		_coordinator_frames += 1
@@ -1314,12 +1315,15 @@ func _process(delta: float) -> void:
 	# tutti (nessun individuo selezionato) l'intero blocco sotto — quindi la Task di OGNI individuo,
 	# non solo del selezionato — smetteva di avanzare. game_delta serve ora al ciclo su
 	# active_individuals sotto, che deve girare indipendentemente da chi (se qualcuno) è selezionato.
+	Perf3D.mark(&"gi_trasporto") # TEMPORANEO misura gs_inizio
 	var game_delta := clock.get_game_day_delta(delta)
 	# Piantine (2026-11-15): ridisegno dei soli terreni coltivati cambiati (nate, mature, mietute).
 	for crop_building in CultivationService.take_changed():
 		_refresh_building_marker(crop_building)
+	Perf3D.mark(&"gi_piantine") # TEMPORANEO misura gs_inizio
 	# Lacci (2026-11-09): passaggi delle mandrie nelle celle accese, una volta per ora di gioco.
 	SnareService.sample_hour(game_data, live_cells, clock.get_day_progress(), human_individuals)
+	Perf3D.mark(&"gi_lacci") # TEMPORANEO misura gs_inizio
 
 	# TEMPORANEO (debug — vedi _debug_panel_refresh_timer sopra per il perché): refresh forzato del
 	# pannello individuo selezionato ogni DEBUG_PANEL_REFRESH_INTERVAL_SEC secondi REALI, con `delta`
@@ -1332,24 +1336,30 @@ func _process(delta: float) -> void:
 	if _residual_cell_cleanup_timer >= RESIDUAL_CELL_CLEANUP_INTERVAL_SEC:
 		_residual_cell_cleanup_timer = 0.0
 		_cleanup_residual_live_cells()
+	Perf3D.mark(&"gi_celle_residue") # TEMPORANEO misura gs_inizio
 
 	# Scheda "In sospeso" (2026-10-04): orologio di gioco per l'attesa e ricalcolo una volta al secondo, anche a scheda
 	# chiusa (numero e lampeggio della linguetta).
 	_pending_clock += clock.get_game_day_delta(delta) if clock != null else 0.0
 	# Attesa per l'assegnazione a mano della lista dei lavori (2026-10-07): secondi reali, solo a gioco in corso.
 	_pending_refresh_timer += delta
+	Perf3D.mark(&"gi_orologio_sospeso") # TEMPORANEO misura gs_inizio
 	# Giro della lista a tappe (2026-10-25, JobBoardRound): un fornitore per fotogramma; a giro finito, il refresh di
 	# sempre con la lista raccolta.
 	if _job_board_round.is_running() and _job_board_round.step():
 		_refresh_pending_entries(_job_board_round.take_result())
+	Perf3D.mark(&"gi_bacheca_tappa") # TEMPORANEO misura gs_inizio
 	if _pending_refresh_timer >= PENDING_REFRESH_INTERVAL_SEC:
 		_pending_refresh_timer = 0.0
 		_start_job_board_round()
+		Perf3D.mark(&"gi_bacheca_avvio") # TEMPORANEO misura gs_inizio
 		_expire_panel_messages()
+		Perf3D.mark(&"gi_messaggi") # TEMPORANEO misura gs_inizio
 		# Attività della lista della popolazione (2026-10-09): le scritte seguono la task attiva, non solo una volta al
 		# giorno.
 		if game_info_tabs.current_tab == GameInfoTabs.TAB_POPULATION:
 			human_population_info_panel.refresh_task_texts()
+	Perf3D.mark(&"gi_popolazione") # TEMPORANEO misura gs_inizio
 
 	_debug_panel_refresh_timer += delta
 	if _debug_panel_refresh_timer >= DEBUG_PANEL_REFRESH_INTERVAL_SEC:
@@ -1359,6 +1369,7 @@ func _process(delta: float) -> void:
 		# Pannello del corpo (2026-10-04): giorni rimanenti e stato del pulsante "Seppellisci" aggiornati.
 		if selected_dead_body_individual_id != -1:
 			_refresh_dead_body_panel()
+	Perf3D.mark(&"gi_pannello_individuo") # TEMPORANEO misura gs_inizio
 	if debug_bar.is_expanded():
 		_debug_summary_refresh_timer += delta
 		if _debug_summary_refresh_timer >= DEBUG_SUMMARY_REFRESH_INTERVAL_SEC:
@@ -8795,7 +8806,9 @@ func _refresh_pending_entries(round_result: Dictionary = {}) -> void:
 	var from_round := not round_result.is_empty()
 	if not from_round:
 		_job_board_round.cancel()
+	Perf3D.mark(&"gr_inizio") # TEMPORANEO misura bacheca
 	var assigned := JobWorkScanService.collect_assignments(human_individuals)
+	Perf3D.mark(&"gr_assegnazioni") # TEMPORANEO misura bacheca
 	var entries: Array[Dictionary] = []
 	var body_entries: Array[Dictionary] = []
 	for record in game_data.expired_objects:
@@ -8818,6 +8831,7 @@ func _refresh_pending_entries(round_result: Dictionary = {}) -> void:
 	# Nessuna idea in sviluppo (2026-10-16): in cima, i pensieri depositati si stanno perdendo.
 	entries.append_array(PendingEntryService.collect_idea_entries(human_folk, _is_tech_tree_available()))
 	entries.append_array(body_entries)
+	Perf3D.mark(&"gr_corpi_idee") # TEMPORANEO misura bacheca
 
 	var job_entries: Array[Dictionary] = []
 	var listed_entries: Array[Dictionary] = []
@@ -8826,11 +8840,13 @@ func _refresh_pending_entries(round_result: Dictionary = {}) -> void:
 	var drawer_open := _task_assignment_panel != null and is_instance_valid(_task_assignment_panel)
 	# Cassetto "Gestione scorte" aperto (2026-10-10): numeri aggiornati allo stesso ritmo.
 	_refresh_warehouse_panel()
+	Perf3D.mark(&"gr_pannello_magazzino") # TEMPORANEO misura bacheca
 	var seen_job_keys: Dictionary = {}
 	# Lavori gestiti dalla lista ancora da fare, assegnati o no (JobBoardService.forget_missing).
 	var board_job_keys: Dictionary = {}
 	var board_enabled := JobBoardService.is_enabled(human_folk)
 	_tick_simulation_second()
+	Perf3D.mark(&"gr_simulazione_secondo") # TEMPORANEO misura bacheca
 	# Coda attivata o spenta (2026-10-10: comparsa o sparizione dell'ultimo punto di assegnazione): bottone del cassetto.
 	if _last_job_board_enabled != board_enabled:
 		_last_job_board_enabled = board_enabled
@@ -8848,15 +8864,19 @@ func _refresh_pending_entries(round_result: Dictionary = {}) -> void:
 	if from_round:
 		board_jobs = round_result["jobs"]
 		_store_job_board_candidates(board_jobs, round_result["assigned"], int(round_result["signature"]))
+		Perf3D.mark(&"gr_memorizza_lista") # TEMPORANEO misura bacheca
 	else:
 		board_jobs = _collect_job_board_jobs(assigned)
 		_store_job_board_candidates(board_jobs, assigned)
 	_update_job_board_waits(board_jobs)
+	Perf3D.mark(&"gr_attese") # TEMPORANEO misura bacheca
 	# Richiamo del coordinatore (2026-10-09): un lavoro diventato prendibile (nuovo in coda o finita la sua attesa) è
 	# un evento per i coordinatori che aspettano senza fila.
 	JobBoardService.notify_new_open_jobs(game_data, human_folk, board_jobs)
+	Perf3D.mark(&"gr_avvisi_lavori") # TEMPORANEO misura bacheca
 	# Assegnatore fase 1 (2026-10-24): chi cerca lavoro, per la partenza verso il punto (JobBoardService.can_depart_to_seek).
 	JobBoardService.recount_seekers(game_data, human_individuals)
+	Perf3D.mark(&"gr_cercatori") # TEMPORANEO misura bacheca
 	if board_timing:
 		JobBoardTimingService.end_call()
 		JobBoardTimingService.caller = previous_caller
@@ -8938,6 +8958,7 @@ func _refresh_pending_entries(round_result: Dictionary = {}) -> void:
 					"name": String(job["text"]), "detail": String(job["detail"]),
 				}))
 	# Lavori presi da qualcuno o spariti: il conto riparte da zero.
+	Perf3D.mark(&"gr_edifici") # TEMPORANEO misura bacheca
 	for key in _pending_unassigned_since.keys():
 		if not seen_job_keys.has(key):
 			_pending_unassigned_since.erase(key)
@@ -8949,36 +8970,55 @@ func _refresh_pending_entries(round_result: Dictionary = {}) -> void:
 	entries.append_array(job_entries)
 	# Pipottini fermi in attesa di materiale che nessun magazzino ha (2026-10-08), con o senza l'idea dell'assegnazione.
 	entries.append_array(_collect_material_wait_entries())
+	Perf3D.mark(&"gr_material_wait_entries") # TEMPORANEO misura bacheca
 	# Pipottini fermi perché manca l'attrezzo richiesto dalla task (2026-10-09), con o senza l'idea dell'assegnazione.
 	entries.append_array(_collect_tool_wait_entries())
+	Perf3D.mark(&"gr_tool_wait_entries") # TEMPORANEO misura bacheca
 	# Pipottini senza vestito (2026-10-11, vestiario), esclusi i neonati.
 	entries.append_array(_collect_naked_entries())
+	Perf3D.mark(&"gr_naked_entries") # TEMPORANEO misura bacheca
 	entries.append_array(_collect_homeless_entries())
+	Perf3D.mark(&"gr_homeless_entries") # TEMPORANEO misura bacheca
 	# Ordini del magazzino bloccati (2026-10-11): nessuno ha l'attrezzo o nessuna zona valida.
 	entries.append_array(WarehouseManagerService.collect_blocked_entries(_game_context(), board_jobs))
+	Perf3D.mark(&"gr_blocked_entries") # TEMPORANEO misura bacheca
 	# Essiccatoio del magazzino (2026-10-11): manca l'ingrediente, essiccatoio pieno o assente.
 	entries.append_array(WarehouseManagerService.collect_dry_entries(game_data))
+	Perf3D.mark(&"gr_dry_entries") # TEMPORANEO misura bacheca
 	entries.append_array(WarehouseManagerService.collect_toolkit_entries(game_data))
+	Perf3D.mark(&"gr_toolkit_entries") # TEMPORANEO misura bacheca
 	# Giare che mancano per le tettoie dell'acqua (2026-11-07).
 	entries.append_array(WarehouseManagerService.collect_water_entries(game_data))
+	Perf3D.mark(&"gr_water_entries") # TEMPORANEO misura bacheca
 	# Mangiatoie senza cibo da ricevere (2026-11-14).
 	entries.append_array(WarehouseManagerService.collect_feeder_entries(_game_context()))
+	Perf3D.mark(&"gr_feeder_entries") # TEMPORANEO misura bacheca
 	entries.append_array(WarehouseManagerService.collect_bedding_entries(_game_context()))
+	Perf3D.mark(&"gr_bedding_entries") # TEMPORANEO misura bacheca
 	entries.append_array(WarehouseManagerService.collect_manure_entries(_game_context()))
+	Perf3D.mark(&"gr_manure_entries") # TEMPORANEO misura bacheca
 	entries.append_array(WarehouseManagerService.collect_live_product_entries(_game_context()))
+	Perf3D.mark(&"gr_live_product_entries") # TEMPORANEO misura bacheca
 	# Inventario del magazzino scaduto da più di un'ora e nessuno che lo fa (2026-10-11).
 	entries.append_array(WarehouseManagerService.collect_inventory_entries(_game_context(), _job_board_now()))
+	Perf3D.mark(&"gr_inventory_entries") # TEMPORANEO misura bacheca
 	# Ordini di caccia del cassetto senza prede (2026-10-09).
 	entries.append_array(HuntOrderService.collect_no_prey_entries(_game_context(), _job_board_now()))
+	Perf3D.mark(&"gr_no_prey_entries") # TEMPORANEO misura bacheca
 	# Edifici danneggiati (2026-10-10, Building.is_damaged).
 	entries.append_array(_collect_damaged_building_entries())
+	Perf3D.mark(&"gr_damaged_building_entries") # TEMPORANEO misura bacheca
 	entries.append_array(_collect_field_care_entries())
+	Perf3D.mark(&"gr_field_care_entries") # TEMPORANEO misura bacheca
 	# Materiali che nessuno riesce a portare (2026-10-16, MaterialSupplyService.get_materials_nobody_can_carry).
 	entries.append_array(_collect_too_heavy_material_entries())
+	Perf3D.mark(&"gr_too_heavy_material_entries") # TEMPORANEO misura bacheca
 	# Trappole che nessuno riesce a portare alla zona (2026-11-07).
 	entries.append_array(TrapJobProvider.collect_nobody_can_carry_entries(_game_context()))
+	Perf3D.mark(&"gr_nobody_can_carry_entries") # TEMPORANEO misura bacheca
 	# Trappole volute in una zona senza più posti adatti (2026-11-09).
 	entries.append_array(TrapJobProvider.collect_no_site_entries(_game_context()))
+	Perf3D.mark(&"gr_no_site_entries") # TEMPORANEO misura bacheca
 	# Idea dell'assegnazione senza punto di assegnazione (2026-10-10): la coda non è attiva.
 	if JobBoardService.is_idea_completed(human_folk) and not board_enabled:
 		var no_point_text := tr("pending_no_assignment_point")
@@ -8990,8 +9030,10 @@ func _refresh_pending_entries(round_result: Dictionary = {}) -> void:
 		entries.append(no_point_entry)
 	# Macerie da sgomberare (2026-10-10, crollo).
 	entries.append_array(_collect_rubble_entries())
+	Perf3D.mark(&"gr_rubble_entries") # TEMPORANEO misura bacheca
 	# Villaggi rimasti senza centro (2026-10-12, passo 2 Folk/Village; voci in PendingEntryService dal 2026-10-16).
 	entries.append_array(PendingEntryService.collect_village_without_center_entries(human_folk))
+	Perf3D.mark(&"gr_village_without_center_entries") # TEMPORANEO misura bacheca
 	# Righe del cassetto (2026-10-07), solo con l'idea: "In coda" i lavori senza nessuno (subito, attivi o bloccati, non
 	# nascosti), "In corso" quelli con almeno un lavoratore (solo a cassetto aperto, i nomi costano un giro).
 	var listed_jobs: Array[Dictionary] = []
@@ -9013,16 +9055,21 @@ func _refresh_pending_entries(round_result: Dictionary = {}) -> void:
 	JobBoardService.forget_missing(game_data, board_job_keys)
 	# Righe "In coda" nell'ordine del modo di priorità attivo (2026-10-08).
 	JobBoardService.sort_for_display(game_data, listed_jobs)
+	Perf3D.mark(&"gr_lista_ordinata") # TEMPORANEO misura bacheca
 	for job in listed_jobs:
 		listed_entries.append(_job_board_drawer_entry(job, false))
+	Perf3D.mark(&"grc_righe_coda") # TEMPORANEO misura bacheca
 	# Comandi diretti in corso (2026-10-09, richiesta utente): "In corso" mostra tutto il lavoro del villaggio.
 	if board_enabled and drawer_open:
 		in_progress_entries.append_array(_collect_direct_command_entries(board_jobs))
+	Perf3D.mark(&"grc_comandi_diretti") # TEMPORANEO misura bacheca
 	if _task_assignment_panel != null and is_instance_valid(_task_assignment_panel):
 		_task_assignment_panel.set_produce_available(_has_drawer_produce_building())
 		_task_assignment_panel.set_take_waterskin_available(_is_waterskin_idea_known())
 		_sync_drawer_cut_available()
+		Perf3D.mark(&"grc_disponibili") # TEMPORANEO misura bacheca
 		_task_assignment_panel.set_listed_entries(listed_entries)
+		Perf3D.mark(&"grc_ui_coda") # TEMPORANEO misura bacheca
 		# Righe "Automatico" ("Cerca lavoro", 2026-10-09) sempre in fondo; le altre nell'ordine di sempre.
 		in_progress_entries.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
 			var automatic_a := bool(a.get("automatic", false))
@@ -9032,11 +9079,14 @@ func _refresh_pending_entries(round_result: Dictionary = {}) -> void:
 			return float(a["sort"]) < float(b["sort"])
 		)
 		_task_assignment_panel.set_in_progress_entries(in_progress_entries)
+		Perf3D.mark(&"grc_ui_in_corso") # TEMPORANEO misura bacheca
 		# Carico di lavoro sul titolo "In corso" (2026-10-09), solo con l'idea (come le righe).
 		if board_enabled:
 			_sync_drawer_workload(board_jobs, in_progress_entries)
 
+	Perf3D.mark(&"gr_cassetto") # TEMPORANEO misura bacheca
 	pending_panel.set_entries(entries)
+	Perf3D.mark(&"gr_scheda_sospeso") # TEMPORANEO misura bacheca
 	game_info_tabs.set_pending_count(entries.size())
 	var keys: Dictionary = {}
 	var has_new := false
@@ -9979,13 +10029,22 @@ func _take_listed_job_for(worker: HumanIndividual, job_filter: Callable = Callab
 	if (found.get("jobs", []) as Array).is_empty():
 		return false
 	var started := JobBoardTimingService.now() if JobBoardTimingService.is_enabled() else 0
-	var result := JobBoardService.take_job(worker, game_data, found)
+	var still_free := Callable(self, "_job_board_job_still_free") if _job_board_candidates_stale else Callable()
+	var result := JobBoardService.take_job(worker, game_data, found, still_free)
 	if bool(result["taken"]):
 		_patch_job_board_candidates_after_take(String(result["key"]))
 	if JobBoardTimingService.is_enabled():
 		JobBoardTimingService.add("presa (assign)", started)
 	_log_job_board(worker, String(result["log"]))
 	return bool(result["taken"])
+
+
+# Con la lista vecchia (2026-12-05): un lavoro libero quando è stata fatta la lista ma preso nel frattempo (comando a
+# mano) non si dà a un secondo. I lavori con più posti ("assigned" già vero, open_slots) li controlla già il loro "assign".
+func _job_board_job_still_free(job: Dictionary) -> bool:
+	if bool(job.get("assigned", false)):
+		return true
+	return (job["provider"]["workers"].call(job) as Array).is_empty()
 
 
 # C'è almeno un lavoro della lista che `worker` può prendere adesso (2026-10-09, "Cerca lavoro"): stessi filtri della
@@ -10146,6 +10205,8 @@ func _job_board_has_open_jobs() -> bool:
 var _job_board_candidates_cache: Dictionary = {}
 var _job_board_candidates_signature: int = 0
 var _job_board_candidates_valid: bool = false
+# La lista in memoria è vecchia (firma cambiata, in attesa del giro): la presa ricontrolla che il lavoro sia libero.
+var _job_board_candidates_stale: bool = false
 
 
 # Firma delle condizioni che invalidano la lista (vedi sopra).
@@ -10163,8 +10224,17 @@ func _current_job_board_candidates() -> Dictionary:
 		JobBoardTimingService.add("assegnazioni", started)
 	var signature := _job_board_candidates_signature_of(assigned)
 	if _job_board_candidates_valid and signature == _job_board_candidates_signature:
+		_job_board_candidates_stale = false
 		if timing:
 			JobBoardTimingService.count("lista in memoria")
+		return _job_board_candidates_cache
+	# Lista vecchia (2026-12-05, picchi da 65-124 ms all'arrivo): non si rifà in questo fotogramma, la rifà il giro al
+	# secondo (JobBoardRound, a tappe). Intanto un lavoro preso da qualcuno fuori dalla lista (comando a mano) lo scarta
+	# la presa (_job_board_job_still_free). Si rifà qui solo la prima volta, senza nessuna lista.
+	if _job_board_candidates_valid:
+		_job_board_candidates_stale = true
+		if timing:
+			JobBoardTimingService.count("lista vecchia")
 		return _job_board_candidates_cache
 	if timing:
 		JobBoardTimingService.count("lista rifatta")
@@ -10178,6 +10248,7 @@ func _store_job_board_candidates(jobs: Array[Dictionary], assigned: Dictionary, 
 	_job_board_candidates_cache = JobBoardService.collect_candidates(jobs)
 	_job_board_candidates_signature = signature if signature != -1 else _job_board_candidates_signature_of(assigned)
 	_job_board_candidates_valid = true
+	_job_board_candidates_stale = false
 
 
 # Giro della lista a tappe (2026-10-25, richiesta utente — picco del giro al secondo, JobBoardRound).
@@ -10212,6 +10283,9 @@ func _patch_job_board_candidates_after_take(job_key: String) -> void:
 			_job_board_candidates_cache[job_key] = patched
 		else:
 			_job_board_candidates_cache.erase(job_key)
+	# Lista vecchia (2026-12-05): resta vecchia, la firma la aggiorna solo il giro.
+	if _job_board_candidates_stale:
+		return
 	_job_board_candidates_signature = _job_board_candidates_signature_of(JobWorkScanService.collect_assignments(human_individuals))
 
 
@@ -10872,13 +10946,26 @@ func _assign_produce_job(worker: HumanIndividual, job: Dictionary) -> void:
 	var building: Building = job["target"]
 	var order_key := String(job["order_key"])
 	# Posto di un ordine in attesa di materiali (2026-11-08): quello torna in coda, se aspetta ancora.
+	var timing := JobBoardTimingService.is_enabled() # TEMPORANEO misura bacheca
+	var started := JobBoardTimingService.now() if timing else 0 # TEMPORANEO misura bacheca
 	var evict_key := String(job.get("evict_order_key", ""))
 	if evict_key != "" and ProductionEvictionService.is_order_waiting(human_individuals, building, evict_key):
 		ProductionEvictionService.evict(_game_context(), building, evict_key)
+	if timing: # TEMPORANEO misura bacheca
+		JobBoardTimingService.add("assegna produce: scalzare", started)
+		started = JobBoardTimingService.now()
 	var fetch_plan := ToolFetchService.plan_fetch(macro_world, worker, BuildingToolkitService.filter_uncovered(building, ToolFetchService.recipe_tool_categories(String(job["recipe"]))))
+	if timing: # TEMPORANEO misura bacheca
+		JobBoardTimingService.add("assegna produce: piano attrezzi", started)
+		started = JobBoardTimingService.now()
 	_assign_produce_task(worker, building, String(job["recipe"]), maxi(ProductionService.get_order_units(building, order_key), 1), true, order_key, false, true)
+	if timing: # TEMPORANEO misura bacheca
+		JobBoardTimingService.add("assegna produce: task", started)
+		started = JobBoardTimingService.now()
 	if JobWorkScanService.production_order_workers(human_individuals, building).get(order_key) == worker:
 		_start_zone_order_tool_fetch(worker, fetch_plan, "produrre %s" % String(job["recipe"]))
+	if timing: # TEMPORANEO misura bacheca
+		JobBoardTimingService.add("assegna produce: controllo e attrezzi", started)
 
 
 # Rimetti in coda / Blocca: toglie l'ordine a chi lo fa senza annullarlo, con l'effetto di H (regola del carico come la X
@@ -11058,10 +11145,15 @@ func _assign_drawer_order_job(worker: HumanIndividual, job: Dictionary) -> void:
 	if quantity > ProductionService.get_max_order_quantity(building):
 		return
 	# Posto di un ordine in attesa di materiali (2026-10-23): quello torna in coda, questo ne prende il posto.
+	var timing := JobBoardTimingService.is_enabled() # TEMPORANEO misura bacheca
+	var started := JobBoardTimingService.now() if timing else 0 # TEMPORANEO misura bacheca
 	var evict: Dictionary = job.get("evict", {})
 	if not evict.is_empty() and evict["building"] == building:
 		ProductionEvictionService.evict(_game_context(), building, String(evict["order_key"]))
 	var order_key := ProductionService.create_order(building, recipe, quantity, -1, false, deliver, true)
+	if timing: # TEMPORANEO misura bacheca
+		JobBoardTimingService.add("assegna cassetto: scalzare e ordine", started)
+		started = JobBoardTimingService.now()
 	if order_key == "":
 		return
 	# Ordine del magazzino (2026-10-23): la sua chiave resta sull'ordine della postazione, per tornare in coda come tale.
@@ -11071,7 +11163,13 @@ func _assign_drawer_order_job(worker: HumanIndividual, job: Dictionary) -> void:
 		ProductionService.mark_order_auto_cook(building, order_key)
 	# Attrezzi da prendere in deposito prima di produrre (2026-10-11): decisi ora, partono dopo l'assegnazione.
 	var fetch_plan := ToolFetchService.plan_fetch(macro_world, worker, BuildingToolkitService.filter_uncovered(building, ToolFetchService.recipe_tool_categories(recipe)))
+	if timing: # TEMPORANEO misura bacheca
+		JobBoardTimingService.add("assegna cassetto: piano attrezzi", started)
+		started = JobBoardTimingService.now()
 	_assign_produce_task(worker, building, recipe, quantity, deliver, order_key, false, true)
+	if timing: # TEMPORANEO misura bacheca
+		JobBoardTimingService.add("assegna cassetto: task", started)
+		started = JobBoardTimingService.now()
 	if JobWorkScanService.production_order_workers(human_individuals, building).get(order_key) == worker:
 		_start_zone_order_tool_fetch(worker, fetch_plan, "produrre %s" % recipe)
 		DrawerOrderService.remove(game_data, order_id)
@@ -11080,7 +11178,12 @@ func _assign_drawer_order_job(worker: HumanIndividual, job: Dictionary) -> void:
 	else:
 		ProductionService.cancel_order(building, order_key)
 		_reconcile_production_units(building)
+	if timing: # TEMPORANEO misura bacheca
+		JobBoardTimingService.add("assegna cassetto: controllo e attrezzi", started)
+		started = JobBoardTimingService.now()
 	_refresh_selected_building_panel()
+	if timing: # TEMPORANEO misura bacheca
+		JobBoardTimingService.add("assegna cassetto: pannello edificio", started)
 
 
 # ============================================================================================
@@ -14051,6 +14154,21 @@ func _build_lot_availability_map(macro_state: MacroCellState, resource_name: Str
 	return availability
 
 
+# Posizioni dei pesci di mare, lago e fiume: solo per il disegno 2D (il 3D non le legge).
+func refresh_fish_positions(cell: LiveMacroCell) -> void:
+	cell.renderer.fish_positions_stale = false
+	var fish_positions: Array = []
+	var fish_service := FishPositionService.new()
+	if cell.macro_cell.water_type == GameTypes.WaterType.SEA or cell.macro_cell.water_type == GameTypes.WaterType.LAKE:
+		fish_positions = fish_service.generate_positions(cell.macro_state)
+	elif cell.macro_cell.water_type == GameTypes.WaterType.RIVER:
+		var occupied_for_fish: Dictionary = cell.river_exterior_occupied.duplicate()
+		for pos in cell.macro_state.stone_positions:
+			occupied_for_fish[pos] = true
+		fish_positions = fish_service.generate_positions(cell.macro_state, occupied_for_fish)
+	cell.renderer.set_fish_positions(fish_positions)
+
+
 # `reason` (2026-10-03, richiesta utente — diagnostica): chi ha chiesto il ridisegno, solo per la riga [VEG REFRESH TIMING].
 # `cut` (2026-10-24, progetto B fase 2a/2b): {"object_type", "key"} di una pianta già tolta dall'elenco
 # (VegetationCutPatchService), {} = nessuna. Si salta ciò che un taglio non cambia: capacità dei lotti, insieme visibile
@@ -14365,16 +14483,12 @@ func _refresh_resource_visuals(cell: LiveMacroCell, reason: String = "", cut: Di
 		_veg_timings_ms["2d_cut_dead_markers"] = (Time.get_ticks_usec() - _step_start_usec) / 1000.0
 
 	_step_start_usec = Time.get_ticks_usec()
-	var fish_positions: Array = []
-	var fish_service := FishPositionService.new()
-	if cell.macro_cell.water_type == GameTypes.WaterType.SEA or cell.macro_cell.water_type == GameTypes.WaterType.LAKE:
-		fish_positions = fish_service.generate_positions(cell.macro_state)
-	elif cell.macro_cell.water_type == GameTypes.WaterType.RIVER:
-		var occupied_for_fish: Dictionary = cell.river_exterior_occupied.duplicate()
-		for pos in cell.macro_state.stone_positions:
-			occupied_for_fish[pos] = true
-		fish_positions = fish_service.generate_positions(cell.macro_state, occupied_for_fish)
-	cell.renderer.set_fish_positions(fish_positions)
+	# Col 3D acceso (2026-12-05, passo 1) le posizioni dei pesci servono solo al disegno 2D: rifatte al ritorno al 2D
+	# (GameStateReader.set_2d_visible → refresh_fish_positions).
+	if MicroCellRenderer.drawing_suspended:
+		cell.renderer.fish_positions_stale = true
+	else:
+		refresh_fish_positions(cell)
 	# Pesci del ruscello (2026-10-31): il renderer ricostruisce solo se i conteggi sono cambiati.
 	cell.renderer.set_stream_fish_counts(StreamFishService.get_fish_counts(
 		cell.macro_state, cell.stream_positions, cell.macro_x, cell.macro_y, game_data.get_absolute_day()))

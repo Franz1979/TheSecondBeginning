@@ -24,9 +24,13 @@ extends RefCounted
 const TARGET_KEYS: Array[String] = [
 	"target_area_id", "target_macro_x", "target_macro_y", "target_x", "target_y", "target_z", "target_object_type",
 ]
-# Senza bersaglio trovato, si riprova al più ogni RETRY_MSEC (ms reali).
+# Senza bersaglio trovato, si riprova dopo RETRY_MSEC (ms reali), poi un'attesa doppia a ogni fallimento fino a
+# RETRY_MAX_MSEC (2026-12-05, "bersaglio gather: nuova scelta" da 12-31 ms ogni 2 s per un ordine che non trova niente).
+# Si torna a RETRY_MSEC quando un bersaglio si trova o cambia la zona dell'ordine.
 const RETRY_MSEC := 2000
-static var _retry_after: Dictionary = {}  # id ordine -> Time.get_ticks_msec() oltre il quale riprovare
+const RETRY_MAX_MSEC := 30000
+# id ordine -> {"until": Time.get_ticks_msec() oltre il quale riprovare, "delay": attesa usata, "zone": zone_id di allora}
+static var _retry_after: Dictionary = {}
 
 
 static func uses_order_target(order_type: String) -> bool:
@@ -61,18 +65,26 @@ static func ensure_target(ctx: GameContext, order: Dictionary) -> bool:
 			return true
 		clear_target(order)
 	var order_id := int(order.get("id", -1))
-	if Time.get_ticks_msec() < int(_retry_after.get(order_id, 0)):
+	var zone_id := int(order.get("zone_id", -1))
+	var retry: Dictionary = _retry_after.get(order_id, {})
+	if not retry.is_empty() and int(retry["zone"]) != zone_id:
+		retry = {}
+		_retry_after.erase(order_id)
+	if not retry.is_empty() and Time.get_ticks_msec() < int(retry["until"]):
 		return false
 	started = JobBoardTimingService.now() if timing else 0
 	var chosen := _choose_target(ctx, order, order_type, reserved)
 	if timing:
 		JobBoardTimingService.add("bersaglio %s: nuova scelta" % order_type, started)
+	if timing: # TEMPORANEO misura bacheca: la scelta riesce o no
+		JobBoardTimingService.count("bersaglio %s: %s" % [order_type, "trovato" if chosen else "non trovato"])
 	if chosen:
 		_retry_after.erase(order_id)
 		return true
 	if _retry_after.size() > 256:
 		_retry_after.clear()
-	_retry_after[order_id] = Time.get_ticks_msec() + RETRY_MSEC
+	var delay := RETRY_MSEC if retry.is_empty() else mini(int(retry["delay"]) * 2, RETRY_MAX_MSEC)
+	_retry_after[order_id] = {"until": Time.get_ticks_msec() + delay, "delay": delay, "zone": zone_id}
 	return false
 
 
@@ -214,6 +226,8 @@ static func _choose_target(ctx: GameContext, order: Dictionary, order_type: Stri
 	var zone_id := int(order.get("zone_id", -1))
 	var area: WorkArea = null
 	var origin: Dictionary
+	var timing := JobBoardTimingService.is_enabled() # TEMPORANEO misura bacheca: zona e bersaglio
+	var started := JobBoardTimingService.now() if timing else 0
 	if zone_id >= 0:
 		area = WorkAreaService.find_by_id(ctx.game_data, zone_id)
 		if area == null or not DrawerOrderService.zone_areas(ctx.game_data, order_type).has(area):
@@ -241,6 +255,9 @@ static func _choose_target(ctx: GameContext, order: Dictionary, order_type: Stri
 			area = CutZoneService.choose_work_area_from(
 				ctx.game_data, ctx.live_cells, origin["macro"], origin["position"], null, reserved, DrawerOrderService.order_cut_yield(order)
 			)
+	if timing: # TEMPORANEO misura bacheca
+		JobBoardTimingService.add("scelta %s: zona" % order_type, started)
+		started = JobBoardTimingService.now()
 	if area == null or not ctx.live_cells.has(area.macro_coords):
 		return false
 	if order_type == DrawerOrderService.TYPE_HUNT:
@@ -252,6 +269,8 @@ static func _choose_target(ctx: GameContext, order: Dictionary, order_type: Stri
 			area, ctx.world.get_cell_state_at(area.macro_coords.x, area.macro_coords.y), _gather_names(order, area),
 			ctx.live_cells.get(area.macro_coords)
 		)
+		if timing: # TEMPORANEO misura bacheca
+			JobBoardTimingService.add("scelta gather: cella", started)
 		if gather_cell == null:
 			return false
 		_store(order, area, area.macro_coords, gather_cell, 0, 0)
@@ -265,6 +284,8 @@ static func _choose_target(ctx: GameContext, order: Dictionary, order_type: Stri
 	if DrawerOrderService.is_extraction_type(order_type):
 		var macro_state: MacroCellState = ctx.world.get_cell_state_at(area.macro_coords.x, area.macro_coords.y)
 		var rock: Variant = QuarryZoneService.choose_rock_from(area, macro_state, origin["macro"], origin["position"], null, reserved, DrawerOrderService.order_source(order))
+		if timing: # TEMPORANEO misura bacheca
+			JobBoardTimingService.add("scelta %s: roccia" % order_type, started)
 		if rock == null:
 			return false
 		_store(order, area, area.macro_coords, rock, 0, 0)
@@ -272,6 +293,8 @@ static func _choose_target(ctx: GameContext, order: Dictionary, order_type: Stri
 	var plant := CutZoneService.choose_plant_from(
 		area, ctx.live_cells, origin["macro"], origin["position"], null, reserved, DrawerOrderService.order_cut_yield(order)
 	)
+	if timing: # TEMPORANEO misura bacheca
+		JobBoardTimingService.add("scelta cut: pianta", started)
 	if plant.is_empty():
 		return false
 	var individual_key: Vector3i = plant["individual_key"]

@@ -2278,7 +2278,21 @@ building_crop_species_none,None
 building_crop_species_tooltip,"Species sown here, only one. Choose among plants gathered at least once, even with no seeds in jars: sowing will wait for seeds."
 building_crop_species_locked_tooltip,"The species can only be changed when the land is empty, after reaping."
 building_crop_state,Land: {state}
-building_crop_counts,"{phase} (sown {sown}, sprouts {sprouts}, mature {mature})"
+building_crop_lots_total,{total} lots
+building_crop_lots_empty,empty: {count}
+building_crop_lots_sowing,being sown: {count}
+building_crop_lots_sown,sown: {count}
+building_crop_lots_sprouted,sprouted: {count}
+building_crop_lots_ready,ripe: {count}
+building_crop_next_sow,Sow in {season}
+building_crop_next_sow_now,"Sow now, until the end of {season}"
+building_crop_sown_line,Sown {sown} oz · they sprout in {season}
+building_crop_sprouted_line,Sown {sown} oz → sprouts: {sprouts}
+building_crop_sprouted_tooltip,"While the species is wild, each ounce sown sprouts, and each sprout ripens, with a chance equal to its domestication progress: at first little comes up. The yield per plant also grows with progress. Every ounce sown, sprout and plant reaped earns domestication points."
+building_crop_next_mature,"They ripen in {season}, then Reaping"
+building_crop_ready_line,"Ripe plants: {mature} → reap by the end of {season}, or they rot"
+building_integrity_hint,"Wear of the building: it drops over time and can be repaired."
+building_integrity_not_fertility,It is not the soil fertility.
 crop_phase_empty,empty
 crop_phase_sown,sown
 crop_phase_sprouted,sprouted
@@ -2340,7 +2354,6 @@ carried_resource_tooltip_straw,Straw
 building_field,Field with shed
 build_bar_field_tooltip,Field with shed
 build_bar_field_description,"A 3×3 microcell field: tilled soil inside a fence of posts and branches, with a small gate and a little shed in one corner for digging sticks and sickles. Rotate to choose the shed's corner. A pick is needed to till. Eight lots, one per microcell of soil: each is sown and reaped on its own, even by several people at once. Domestic seeds only, 20 ounces per lot."
-building_crop_lots_summary,"{total} lots: empty {empty}, being sown {sowing}, sown {sown}, sprouted {sprouted}, ripe {ready}"
 discovery_first_domesticated_domestic_rabbit_title,"Rabbits born among the huts"
 discovery_first_domesticated_domestic_rabbit_p1,"Generation after generation, in the cage shelter the rabbits have stopped running away when someone comes near. The village now knows how to breed them: the domestic rabbit is born."
 discovery_first_domesticated_domestic_rabbit_p2,"Rabbits caught with the drop basket stay [b]wild[/b] forever: in a cage they have only 1 or 2 young a year and give 3 meat when butchered. Young born in captivity instead are [b]domestic[/b]: full litters, up to 6, and 4 meat."
@@ -2483,6 +2496,11 @@ advice_tools_all_borrowed_p2,"Whoever holds a borrowed tool takes it back to sto
 advice_tools_all_borrowed_tip_min,"Raise the minimum in Stock management: the light-blue number in brackets in the Qty column tells how many are borrowed."
 advice_tools_all_borrowed_tip_requeue,"Or put the waiting worker's job back in the queue: someone who already has the tool will take it."
 advice_tools_all_borrowed_others,{name} and {count} others
+advice_tools_no_storage_title,Tools with nowhere to go
+advice_tools_no_storage_p1,"{tool_names} ({count} borrowed) have no storage to go back to: no storage accepts Tools with a free slot."
+advice_tools_no_storage_p2,"They stay in the belts of whoever took them and are missing for those who should use them."
+advice_tools_no_storage_tip_category,"Enable the Tools category in another storage: each kind of tool takes one slot."
+advice_tools_no_storage_tip_build,"Or build a new storage."
 advice_wild_plants_idle_title,Wild plants do not change by themselves
 advice_wild_plants_idle_p1,"Still wild: {plants}. Gathering them teaches the village about them, but only up to a point: to domesticate them they must be sown year after year in the domestication garden."
 advice_wild_plants_idle_no_garden,The village does not have a domestication garden yet.

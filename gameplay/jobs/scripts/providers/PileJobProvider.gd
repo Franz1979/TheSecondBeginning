@@ -135,17 +135,29 @@ static func rejection(ctx: GameContext, worker: HumanIndividual, job: Dictionary
 	var macro_state: MacroCellState = null
 	if ctx.live_cells.has(pile.macro_coords):
 		macro_state = ctx.world.get_cell_state_at(pile.macro_coords.x, pile.macro_coords.y)
+	var timing := JobBoardTimingService.is_enabled() # TEMPORANEO misura bacheca
+	var started := JobBoardTimingService.now() if timing else 0 # TEMPORANEO misura bacheca
 	var task := TaskBuilderService.build_pile_job_task(worker, pile, macro_state)
+	if timing: # TEMPORANEO misura bacheca
+		JobBoardTimingService.add("pile: consegna di prova", started)
+		started = JobBoardTimingService.now()
 	if task == null:
 		return "mucchio non raggiungibile"
 	var assign_rejection := worker.get_assign_rejection_reason(task, ctx.age_band_of(worker))
+	if timing: # TEMPORANEO misura bacheca
+		JobBoardTimingService.add("pile: età/energia", started)
+		started = JobBoardTimingService.now()
 	if assign_rejection != HumanIndividual.ASSIGN_OK:
 		return assign_rejection
 	var reachable := PathfindingService.reachability_for(worker)
 	for resource_name in pile.get_resource_names():
 		if pile.get_quantity(resource_name) > 0 and worker.can_carry_one_unit_when_empty(resource_name) \
 				and WarehouseSelectionService.find_best(ctx.world, worker.position, worker.home_macro_coords, resource_name, 1, [], reachable) != null:
+			if timing: # TEMPORANEO misura bacheca
+				JobBoardTimingService.add("pile: magazzino", started)
 			return HumanIndividual.ASSIGN_OK
+	if timing: # TEMPORANEO misura bacheca
+		JobBoardTimingService.add("pile: magazzino", started)
 	return "nessun magazzino raggiungibile"
 
 

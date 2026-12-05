@@ -872,7 +872,9 @@ static func find_takeable_jobs(worker: HumanIndividual, game_data: GameData, can
 # del giocatore (pick_job, 2026-10-08: la distanza non conta) e la stessa funzione dell'assegnazione a mano ("assign"
 # del fornitore). {"taken": bool, "log": riga per il log}. Un rifiuto non viene ritentato: resolve_idle_individual passa
 # alle attività di ripiego.
-static func take_job(worker: HumanIndividual, game_data: GameData, found: Dictionary) -> Dictionary:
+# `still_free` (2026-12-05, lista vecchia): se valida, still_free(job) false = lavoro preso nel frattempo, si scarta e si
+# sceglie il prossimo.
+static func take_job(worker: HumanIndividual, game_data: GameData, found: Dictionary, still_free: Callable = Callable()) -> Dictionary:
 	var takeable_jobs: Array[Dictionary] = []
 	takeable_jobs.assign(found.get("jobs", []))
 	var found_text := String(found.get("found_text", ""))
@@ -880,6 +882,11 @@ static func take_job(worker: HumanIndividual, game_data: GameData, found: Dictio
 	var timing := JobBoardTimingService.is_enabled()
 	var started := JobBoardTimingService.now() if timing else 0
 	var pick := pick_job(game_data, worker, takeable_jobs)
+	while still_free.is_valid() and not bool(still_free.call(pick["job"])):
+		takeable_jobs.erase(pick["job"])
+		if takeable_jobs.is_empty():
+			return {"taken": false, "log": "%s — nessuno preso: lavori già presi nel frattempo." % found_text}
+		pick = pick_job(game_data, worker, takeable_jobs)
 	var best: Dictionary = pick["job"]
 	if timing:
 		JobBoardTimingService.add("presa: scelta", started)

@@ -828,41 +828,62 @@ static func try_return_borrowed_tools(individual: HumanIndividual, age_band: Hum
 		return false
 	var returning: Dictionary = {}
 	var queue_needs: Array[TaskTypes.ToolCategory] = []
+	# Log [RIPONI] (2026-12-05): categoria -> lavoro aperto che la usa, per dire perché un attrezzo resta.
+	var need_sources: Dictionary = {}
 	for open_task in JobWorkScanService.open_tasks(individual):
 		if open_task.context.has(BORROWED_TOOL_RETURN_KEY):
 			returning[String(open_task.context.get("tool_resource_name", ""))] = true
 		elif skip_queue_needs:
+			var task_text := open_task.get_activity_description()
 			# Caccia in coda: armi e munizioni servono anche se gli step (pattuglia) non le dichiarano ancora.
 			if open_task.context.has(ZONE_ORDER_TOOL_FETCH_KEY) or HuntService.is_hunt_task(open_task):
+				DebugLogging.print_borrowed_tools("[RIPONI] #%d %s: appena libero (con lavori in coda) tiene tutto (in coda \"%s\": caccia o prelievo di attrezzi)." % [
+					individual.id, individual.name, task_text])
 				return false
-			# Seguiti di una serie non ancora finita (2026-11-07, richiesta utente — piccone riposto dopo ogni estrazione,
-			# arma prima di macellare): contano come se usassero gli attrezzi della serie, che torna a usarli subito dopo.
 			# Macellazione di una serie di caccia: come una caccia in coda, si tiene tutto (armi e munizioni).
 			var meat_series := HuntZoneService.get_meat_series(open_task.context)
 			if not meat_series.is_empty() and not HuntZoneService.is_meat_series_complete(meat_series):
+				DebugLogging.print_borrowed_tools("[RIPONI] #%d %s: appena libero (con lavori in coda) tiene tutto (macellazione di una caccia in corso)." % [
+					individual.id, individual.name])
 				return false
+			# Seguiti di una serie non ancora finita (2026-11-07, richiesta utente — piccone riposto dopo ogni estrazione,
+			# arma prima di macellare): contano come se usassero gli attrezzi della serie, che torna a usarli subito dopo.
 			for category in _series_tool_categories(open_task):
-				if not queue_needs.has(category):
-					queue_needs.append(category)
+				_add_need(queue_needs, need_sources, category, task_text)
 			for category in ToolGateService.get_required_categories(open_task):
-				if not queue_needs.has(category):
-					queue_needs.append(category)
+				_add_need(queue_needs, need_sources, category, task_text)
 	var trip_destination: Building = null
 	var assigned_any := false
+	var logged_tools: Array[String] = []
+	var kept_tools: Array[String] = []
 	for entry in individual.borrowed_tools:
 		var tool_name := String(entry.get("tool_name", ""))
-		if returning.has(tool_name) or _tool_covers_any(tool_name, queue_needs):
+		var shown_name := IconRegistry.get_resource_display_name(tool_name)
+		if returning.has(tool_name):
+			kept_tools.append("%s (riponi già in corso)" % shown_name)
+			continue
+		if _tool_covers_any(tool_name, queue_needs):
+			kept_tools.append("%s (usato da \"%s\")" % [shown_name, _need_source_of(tool_name, need_sources)])
 			continue
 		var slot := find_belt_slot_by_name(individual, tool_name)
-		var destination := _borrowed_tool_destination(world, individual, tool_name, int(entry.get("building_id", -1)))
-		if slot == -1 or destination == null or (trip_destination != null and destination != trip_destination):
+		var destination := borrowed_tool_destination(world, individual, tool_name, int(entry.get("building_id", -1)))
+		if slot == -1:
+			kept_tools.append("%s (non in cintura)" % shown_name)
+			continue
+		if destination == null:
+			kept_tools.append("%s (nessun deposito lo accetta)" % shown_name)
+			continue
+		if trip_destination != null and destination != trip_destination:
+			kept_tools.append("%s (altro deposito: al prossimo viaggio)" % shown_name)
 			continue
 		var task := TaskBuilderService.build_tool_task(individual, TaskBuilderService.STORE_TOOL_TASK_DEFINITION_PATH, tool_name, destination, slot)
 		if task == null:
+			kept_tools.append("%s (riponi non costruito)" % shown_name)
 			continue
 		task.context[BORROWED_TOOL_RETURN_KEY] = true
 		if not assigned_any:
 			if not individual.assign_task(task, age_band):
+				kept_tools.append("%s (riponi rifiutato all'assegnazione)" % shown_name)
 				continue
 			assigned_any = true
 			trip_destination = destination
@@ -871,11 +892,37 @@ static func try_return_borrowed_tools(individual: HumanIndividual, age_band: Hum
 		returning[tool_name] = true
 		if storage_signal_connector.is_valid():
 			storage_signal_connector.call(task, individual)
+		logged_tools.append(shown_name)
 		if DebugLogging.ENABLED and DebugLogging.SHOW_JOB_BOARD_LOGS:
 			print("[JOB BOARD] #%d %s: ripone %s in %s #%d (preso per un lavoro)." % [
 				individual.id, individual.name, tool_name, destination.building_type_name, destination.id
 			])
+	var origin := "appena libero (con lavori in coda)" if skip_queue_needs else "appena libero"
+	if assigned_any:
+		DebugLogging.print_borrowed_tools("[RIPONI] #%d %s: %s ripone %s in %s #%d." % [
+			individual.id, individual.name, origin, ", ".join(logged_tools),
+			trip_destination.building_type_name, trip_destination.id])
+	if not kept_tools.is_empty():
+		DebugLogging.print_borrowed_tools("[RIPONI] #%d %s: %s tiene %s." % [
+			individual.id, individual.name, origin, ", ".join(kept_tools)])
 	return assigned_any
+
+
+# Log [RIPONI]: segna `category` tra quelle usate dai lavori aperti, col primo lavoro che la usa.
+static func _add_need(queue_needs: Array[TaskTypes.ToolCategory], need_sources: Dictionary, category: TaskTypes.ToolCategory,
+		task_text: String) -> void:
+	if not queue_needs.has(category):
+		queue_needs.append(category)
+	if not need_sources.has(category):
+		need_sources[category] = task_text
+
+
+# Log [RIPONI]: il lavoro aperto che usa una delle categorie di `tool_name` ("?" se nessuno).
+static func _need_source_of(tool_name: String, need_sources: Dictionary) -> String:
+	for category in ToolGateService._tool_categories(tool_name):
+		if need_sources.has(category):
+			return String(need_sources[category])
+	return "?"
 
 
 # Attrezzi della serie a cui appartiene una consegna fino a mucchio vuoto ancora da finire: piccone per la cava, ascia per
@@ -917,7 +964,7 @@ static func try_store_orphan_ammo(individual: HumanIndividual, age_band: HumanTy
 		var tool_name := individual.get_equipped_tool(slot)
 		if tool_name == "" or not _is_orphan_ammo(tool_name, used_ammo):
 			continue
-		var destination := _borrowed_tool_destination(world, individual, tool_name, -1)
+		var destination := borrowed_tool_destination(world, individual, tool_name, -1)
 		if destination == null or (trip_destination != null and destination != trip_destination):
 			continue
 		var task := TaskBuilderService.build_tool_task(individual, TaskBuilderService.STORE_TOOL_TASK_DEFINITION_PATH, tool_name, destination, slot)
@@ -1546,8 +1593,9 @@ static func find_belt_slot_by_name(member: HumanIndividual, tool_name: String) -
 
 
 # Dove riporre un attrezzo in prestito: l'edificio da cui è stato preso, se esiste ancora e lo accetta; altrimenti il
-# deposito migliore (WarehouseSelectionService.find_best). null se nessuno.
-static func _borrowed_tool_destination(world: World, member: HumanIndividual, tool_name: String, building_id: int) -> Building:
+# deposito migliore (WarehouseSelectionService.find_best). null se nessuno. Pubblica dal 2026-12-05: la usa anche il
+# consiglio "Attrezzi senza posto" (StrategicHintService), così consiglio e riponi rispondono allo stesso modo.
+static func borrowed_tool_destination(world: World, member: HumanIndividual, tool_name: String, building_id: int) -> Building:
 	var origin: Building = null
 	if building_id >= 0:
 		for building in world.buildings:

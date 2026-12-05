@@ -730,35 +730,67 @@ func ground_fruit_signature(coords: Vector2i) -> Array:
 	return signature
 
 
-# Alberi vivi, tagliati (ceppi) e morti della cella, con la stessa posizione e taglia del 2D (riusa le sue formule, mai
-# una copia; tagliati e morti con la taglia salvata al momento del taglio o della morte).
-func tree_snapshot(coords: Vector2i) -> TreeSnapshot3D:
+# Alberi a zone (2026-12-05, misura FPS: a ogni passo che cambia la nebbia si rifacevano tutti gli alberi della cella,
+# 40-45 ms, per pochi cambiati): come i cespugli (shrub_zones), la cella è divisa nelle zone del 2D e Cell3D.refresh_tree_zones
+# rilegge e rifà solo le zone il cui elenco è cambiato, tutte se cambia tree_zone_globals.
+# Zona -> {"keys": vivi (Vector3i), "cut": tagliati, "dead": morti (voci del 2D), "hidden": chiavi di tagliati e morti da
+# non disegnare (sotto il nero della nebbia; per i ceppi anche sotto un edificio col suo ceppo, _stump_covering_cells)}.
+func tree_zones(coords: Vector2i) -> Dictionary:
+	var zones := {}
+	var cell: LiveMacroCell = (_game.get("live_cells") as Dictionary).get(coords)
+	if cell == null or cell.renderer == null:
+		return zones
+	var renderer := cell.renderer
+	for key: Vector3i in renderer.vegetation_positions.get(GameTypes.WorldObjectType.TREE, []):
+		(_shrub_zone_entry(zones, Vector2i(key.x, key.y))["keys"] as Array).append(key)
+	var covered := _stump_covering_cells(renderer)
+	for list_name in ["cut", "dead"]:
+		var list: Array = renderer.cut_positions.get(GameTypes.WorldObjectType.TREE, []) if list_name == "cut" \
+			else renderer.dead_positions.get(GameTypes.WorldObjectType.TREE, [])
+		for entry in list:
+			var key: Vector3i = entry["key"]
+			var lot := Vector2i(key.x, key.y)
+			var zone := _shrub_zone_entry(zones, lot)
+			(zone[list_name] as Array).append(entry)
+			if _is_under_black_fog(cell, lot) or (list_name == "cut" and covered.has(lot)):
+				(zone["hidden"] as Array).append(key)
+	return zones
+
+
+# Ciò che vale per tutti gli alberi della cella: cambiato questo, si rifanno tutte le zone (età, stagione e frutti).
+func tree_zone_globals(coords: Vector2i) -> Array:
+	var cell: LiveMacroCell = (_game.get("live_cells") as Dictionary).get(coords)
+	if cell == null or cell.renderer == null:
+		return []
+	var renderer := cell.renderer
+	return [renderer.tree_current_year, renderer.tree_age_params.hash(), renderer.current_season]
+
+
+# Alberi vivi, tagliati (ceppi) e morti di una zona (voce di tree_zones), con la stessa posizione e taglia del 2D (riusa
+# le sue formule, mai una copia; tagliati e morti con la taglia salvata al momento del taglio o della morte). La memoria
+# della lettura (forma di ogni individuo) è della cella, comune a tutte le zone.
+func tree_zone_snapshot(coords: Vector2i, zone: Dictionary) -> TreeSnapshot3D:
 	var cell: LiveMacroCell = (_game.get("live_cells") as Dictionary).get(coords)
 	var snapshot := TreeSnapshot3D.new()
 	if cell == null or cell.renderer == null:
 		return snapshot
 	var renderer := cell.renderer
-	var positions: Array = renderer.vegetation_positions.get(GameTypes.WorldObjectType.TREE, [])
-	var cut: Array = renderer.cut_positions.get(GameTypes.WorldObjectType.TREE, [])
-	var dead: Array = renderer.dead_positions.get(GameTypes.WorldObjectType.TREE, [])
-	if positions.is_empty() and cut.is_empty() and dead.is_empty():
-		return snapshot
 	snapshot.season = renderer.current_season
 	var lot_counts: Dictionary = renderer._lot_extent_counts(GameTypes.WorldObjectType.TREE)
 	var cell_size := float(MicroCellRenderer.CELL_SIZE)
-	var covered := _stump_covering_cells(renderer)
-	for entry in cut:
+	var hidden: Array = zone["hidden"]
+	for entry in zone["cut"]:
 		var key: Vector3i = entry["key"]
-		if _is_under_black_fog(cell, Vector2i(key.x, key.y)) or covered.has(Vector2i(key.x, key.y)):
+		if hidden.has(key):
 			continue
 		var t: Transform2D = renderer._build_tree_stump_transform(key, float(entry["size_multiplier"]), lot_counts)
 		var width := t.x.length()
 		snapshot.stump_grounds.append((t.origin + Vector2(width * 0.5, t.y.length())) / cell_size)
 		snapshot.stump_widths.append(width / cell_size)
 		snapshot.stump_seeds.append(hash(key))
-	for entry in dead:
+	for entry in zone["dead"]:
 		var key: Vector3i = entry["key"]
-		if _is_under_black_fog(cell, Vector2i(key.x, key.y)):
+		if hidden.has(key):
 			continue
 		var t: Transform2D = renderer._build_dead_tree_transform(key, float(entry["size_multiplier"]), lot_counts)
 		# Il piede è il punto (0,5; 1) del quadrato unitario della sagoma (vedi _build_dead_tree_transform).
@@ -767,14 +799,13 @@ func tree_snapshot(coords: Vector2i) -> TreeSnapshot3D:
 		snapshot.dead_seeds.append(hash(key))
 	var memory := _read_memory(_tree_read_memory, coords, renderer, [renderer.tree_current_year, renderer.tree_age_params.hash()])
 	var items: Dictionary = memory["items"]
-	var kept := {}
-	for key in positions:
+	for key in zone["keys"]:
 		var signature: Array = renderer._tree_geometry_signature(key, lot_counts)
 		var visual: Dictionary = items.get(key, NO_LOT_RATIOS)
 		if visual.is_empty() or visual["read_signature"] != signature:
 			visual = renderer._compute_tree_visual(key, lot_counts)
 			visual["read_signature"] = signature
-		kept[key] = visual
+			items[key] = visual
 		snapshot.grounds.append(visual["ground"] / cell_size)
 		snapshot.trunk_heights.append(float(visual["trunk_height"]) / cell_size)
 		snapshot.trunk_widths.append(float(visual["trunk_width"]) / cell_size)
@@ -784,7 +815,12 @@ func tree_snapshot(coords: Vector2i) -> TreeSnapshot3D:
 		snapshot.fruit_bearing.append(1 if visual["is_fruit_bearing"] else 0)
 		snapshot.domesticable.append(1 if visual["is_domesticable"] else 0)
 		snapshot.fruit_shown.append(1 if _tree_fruit_shown(renderer, key, visual) else 0)
-	memory["items"] = kept
+		var candidate := _tree_fruit_candidate(renderer, visual)
+		snapshot.fruit_candidate.append(1 if candidate else 0)
+		if candidate:
+			snapshot.fruit_keys.append(key)
+			snapshot.fruit_jitters.append(visual["jitter_pos"])
+			snapshot.fruit_resources.append(_tree_fruit_resource(visual))
 	return snapshot
 
 
@@ -814,15 +850,50 @@ func _read_memory(store: Dictionary, coords: Vector2i, renderer: MicroCellRender
 # solo in FRUITING_SEASONS e solo sugli alberi del lotto ancora da raccogliere (_fruit_stock_shows, sempre gli stessi
 # individui). Ghiande (acorn) sui wild_fruit, frutti (fruit) sui domesticable_fruit.
 static func _tree_fruit_shown(renderer: MicroCellRenderer, key: Vector3i, visual: Dictionary) -> bool:
+	if not _tree_fruit_candidate(renderer, visual):
+		return false
+	return renderer._fruit_stock_shows(_tree_fruit_resource(visual), key, visual["jitter_pos"])
+
+
+# Albero i cui frutti dipendono solo dalla raccolta (la stagione e l'età sono già nell'impronta degli alberi).
+static func _tree_fruit_candidate(renderer: MicroCellRenderer, visual: Dictionary) -> bool:
 	if visual["is_conifer"] or not visual["is_fruit_bearing"] or visual["age_band"] == GameTypes.AgeBand.YOUNG:
 		return false
-	if not renderer.current_season in MicroCellRenderer.FRUITING_SEASONS:
-		return false
-	return renderer._fruit_stock_shows("fruit" if visual["is_domesticable"] else "acorn", key, visual["jitter_pos"])
+	return renderer.current_season in MicroCellRenderer.FRUITING_SEASONS
 
 
-# "Impronta" degli alberi: cambia quando il 2D riceve un elenco nuovo (nascite, tagli, nebbia), cambia l'anno (età), la
-# stagione o la raccolta dei frutti.
+static func _tree_fruit_resource(visual: Dictionary) -> String:
+	return "fruit" if visual["is_domesticable"] else "acorn"
+
+
+# Frutti in vista dei candidati (Cell3D.tree_fruit_candidates), con la regola del 2D: alla raccolta si scambiano solo
+# quelli cambiati (Trees3D.apply_fruits), come le bacche dei cespugli.
+func tree_fruits_shown(coords: Vector2i, candidates: Array) -> PackedByteArray:
+	var keys: Array = candidates[0]
+	var shown := PackedByteArray()
+	shown.resize(keys.size())
+	var cell: LiveMacroCell = (_game.get("live_cells") as Dictionary).get(coords)
+	if cell == null or cell.renderer == null:
+		return shown
+	var jitters: Array = candidates[1]
+	var resources: Array = candidates[2]
+	for i in range(keys.size()):
+		shown[i] = 1 if cell.renderer._fruit_stock_shows(resources[i], keys[i], jitters[i]) else 0
+	return shown
+
+
+# Impronta della raccolta dei frutti degli alberi (2026-12-05: prima era nell'impronta degli alberi e ogni ghianda
+# raccolta rifaceva tutti gli alberi della cella, 30-80 ms): gli elenchi per lotto del 2D, sostituiti solo quando cambiano.
+func tree_fruit_signature(coords: Vector2i) -> Array:
+	var cell: LiveMacroCell = (_game.get("live_cells") as Dictionary).get(coords)
+	if cell == null or cell.renderer == null:
+		return []
+	return [cell.renderer.fruit_stock_available_ratio_by_lot.get("acorn", NO_LOT_RATIOS),
+		cell.renderer.fruit_stock_available_ratio_by_lot.get("fruit", NO_LOT_RATIOS)]
+
+
+# "Impronta" degli alberi: cambia quando il 2D riceve un elenco nuovo (nascite, tagli, nebbia), cambia l'anno (età) o la
+# stagione. La raccolta dei frutti no (dal 2026-12-05): ha la sua impronta, tree_fruit_signature.
 func tree_signature(coords: Vector2i) -> Array:
 	var cell: LiveMacroCell = (_game.get("live_cells") as Dictionary).get(coords)
 	if cell == null or cell.renderer == null:
@@ -833,8 +904,6 @@ func tree_signature(coords: Vector2i) -> Array:
 	var dead: Array = renderer.dead_positions.get(GameTypes.WorldObjectType.TREE, NO_POSITIONS)
 	return [renderer.vegetation_positions, positions, positions.size(), renderer.tree_current_year,
 		renderer.cut_positions, cut, cut.size(), renderer.dead_positions, dead, dead.size(), renderer.current_season,
-		renderer.fruit_stock_available_ratio_by_lot.get("acorn", NO_LOT_RATIOS),
-		renderer.fruit_stock_available_ratio_by_lot.get("fruit", NO_LOT_RATIOS),
 		_hidden_remains_hash(cell, cut, dead), _stump_covering_cells(renderer).keys().hash()]
 
 
@@ -858,9 +927,60 @@ static func _stump_covering_cells(renderer: MicroCellRenderer) -> Dictionary:
 	return cells
 
 
-# Cespugli vivi, tagliati e morti della cella, con le stesse bolle (posizione, taglia, colore) del 2D: riusa le sue formule,
-# mai una copia. Dagli stessi elenchi del 2D (i vivi filtrati dalla nebbia; tagliati e morti saltati qui sotto il nero).
-func shrub_snapshot(coords: Vector2i) -> ShrubSnapshot3D:
+# Cespugli a zone (2026-12-05, richiesta utente — a ogni passo che cambia la nebbia si rileggevano e rifacevano tutti i
+# ~5000 cespugli della cella, ~115 ms, per 1-40 cambiati): la cella è divisa nelle zone del 2D
+# (MicroCellRenderer.VEGETATION_ZONE_SIZE, uguali ai blocchi di MultiMeshGroup3D), Cell3D.refresh_shrub_zones rilegge e
+# rifà solo le zone il cui elenco è cambiato, tutte se cambia shrub_zone_globals.
+const SHRUB_ZONE_SIZE := MicroCellRenderer.VEGETATION_ZONE_SIZE
+
+
+# Zona di una microcella della cella.
+static func shrub_zone_of(lot: Vector2i) -> Vector2i:
+	return Vector2i(floori(float(lot.x) / SHRUB_ZONE_SIZE), floori(float(lot.y) / SHRUB_ZONE_SIZE))
+
+
+# Cespugli della cella divisi per zona: zona -> {"keys": vivi (Vector3i), "cut": tagliati, "dead": morti (voci del 2D),
+# "hidden": chiavi di tagliati e morti sotto il nero della nebbia}. Stesso ordine degli elenchi del 2D.
+func shrub_zones(coords: Vector2i) -> Dictionary:
+	var zones := {}
+	var cell: LiveMacroCell = (_game.get("live_cells") as Dictionary).get(coords)
+	if cell == null or cell.renderer == null:
+		return zones
+	var renderer := cell.renderer
+	for key: Vector3i in renderer.vegetation_positions.get(GameTypes.WorldObjectType.SHRUB, []):
+		(_shrub_zone_entry(zones, Vector2i(key.x, key.y))["keys"] as Array).append(key)
+	for list_name in ["cut", "dead"]:
+		var list: Array = renderer.cut_positions.get(GameTypes.WorldObjectType.SHRUB, []) if list_name == "cut" \
+			else renderer.dead_positions.get(GameTypes.WorldObjectType.SHRUB, [])
+		for entry in list:
+			var key: Vector3i = entry["key"]
+			var zone := _shrub_zone_entry(zones, Vector2i(key.x, key.y))
+			(zone[list_name] as Array).append(entry)
+			if _is_under_black_fog(cell, Vector2i(key.x, key.y)):
+				(zone["hidden"] as Array).append(key)
+	return zones
+
+
+static func _shrub_zone_entry(zones: Dictionary, lot: Vector2i) -> Dictionary:
+	var zone := shrub_zone_of(lot)
+	if not zones.has(zone):
+		zones[zone] = {"keys": [], "cut": [], "dead": [], "hidden": []}
+	return zones[zone]
+
+
+# Ciò che vale per tutti i cespugli della cella: cambiato questo, si rifanno tutte le zone (età, stagione dei frutti).
+func shrub_zone_globals(coords: Vector2i) -> Array:
+	var cell: LiveMacroCell = (_game.get("live_cells") as Dictionary).get(coords)
+	if cell == null or cell.renderer == null:
+		return []
+	var renderer := cell.renderer
+	return [renderer.shrub_current_year, renderer.shrub_age_params.hash(), renderer.current_season]
+
+
+# Cespugli vivi, tagliati e morti di una zona (voce di shrub_zones), con le stesse bolle (posizione, taglia, colore) del
+# 2D: riusa le sue formule, mai una copia. Dagli stessi elenchi del 2D (i vivi filtrati dalla nebbia; tagliati e morti
+# saltati qui sotto il nero). La memoria della lettura (forma di ogni individuo) è della cella, comune a tutte le zone.
+func shrub_zone_snapshot(coords: Vector2i, zone: Dictionary) -> ShrubSnapshot3D:
 	var cell: LiveMacroCell = (_game.get("live_cells") as Dictionary).get(coords)
 	var snapshot := ShrubSnapshot3D.new()
 	if cell == null or cell.renderer == null:
@@ -870,8 +990,7 @@ func shrub_snapshot(coords: Vector2i) -> ShrubSnapshot3D:
 	var lot_counts: Dictionary = renderer._lot_extent_counts(GameTypes.WorldObjectType.SHRUB)
 	var memory := _read_memory(_shrub_read_memory, coords, renderer, [renderer.shrub_current_year, renderer.shrub_age_params.hash()])
 	var items: Dictionary = memory["items"]
-	var kept := {}
-	for key in renderer.vegetation_positions.get(GameTypes.WorldObjectType.SHRUB, []):
+	for key in zone["keys"]:
 		var signature: Array = renderer._shrub_geometry_signature(key, lot_counts)
 		var visual: Dictionary = items.get(key, NO_LOT_RATIOS)
 		if visual.is_empty() or visual["read_signature"] != signature:
@@ -887,7 +1006,7 @@ func shrub_snapshot(coords: Vector2i) -> ShrubSnapshot3D:
 			visual["blob_centers"] = blob_centers
 			visual["blob_radii"] = blob_radii
 			visual["blob_colors"] = PackedColorArray(geometry["blob_colors"])
-		kept[key] = visual
+			items[key] = visual
 		snapshot.centers.append(visual["center"] / cell_size)
 		snapshot.seeds.append(hash(visual["jitter_pos"]))
 		snapshot.fruit_bearing.append(1 if visual["is_fruit_bearing"] else 0)
@@ -901,18 +1020,18 @@ func shrub_snapshot(coords: Vector2i) -> ShrubSnapshot3D:
 		snapshot.blob_radii.append_array(visual["blob_radii"])
 		snapshot.blob_colors.append_array(visual["blob_colors"])
 	snapshot.blob_starts.append(snapshot.blob_centers.size())
-	memory["items"] = kept
-	for entry in renderer.cut_positions.get(GameTypes.WorldObjectType.SHRUB, []):
+	var hidden: Array = zone["hidden"]
+	for entry in zone["cut"]:
 		var key: Vector3i = entry["key"]
-		if _is_under_black_fog(cell, Vector2i(key.x, key.y)):
+		if hidden.has(key):
 			continue
 		var t: Transform2D = renderer._build_shrub_stump_transform(key, float(entry["size_multiplier"]), lot_counts)
 		snapshot.cut_centers.append(t.origin / cell_size)
 		snapshot.cut_radii.append(t.x.length() / cell_size)
 		snapshot.cut_seeds.append(hash(key))
-	for entry in renderer.dead_positions.get(GameTypes.WorldObjectType.SHRUB, []):
+	for entry in zone["dead"]:
 		var key: Vector3i = entry["key"]
-		if _is_under_black_fog(cell, Vector2i(key.x, key.y)):
+		if hidden.has(key):
 			continue
 		var t: Transform2D = renderer._build_dead_marker_transform(GameTypes.WorldObjectType.SHRUB, key,
 			float(entry["size_multiplier"]), lot_counts)
@@ -1055,7 +1174,7 @@ func hearth_signature(coords: Vector2i) -> Array:
 	if cell == null or cell.renderer == null:
 		return []
 	var renderer := cell.renderer
-	var signature: Array = [renderer.buildings, renderer.buildings.size()]
+	var signature: Array = [renderer.buildings_layout_signature()]
 	for entry in _hearth_entries(renderer):
 		signature.append(_hearth_state(int(entry.get("id", -1))))
 	return signature
@@ -1104,13 +1223,14 @@ func building_models_signature(coords: Vector2i) -> Array:
 	var cell: LiveMacroCell = (_game.get("live_cells") as Dictionary).get(coords)
 	if cell == null or cell.renderer == null:
 		return []
-	var signature: Array = [cell.renderer.buildings, cell.renderer.buildings.size()]
+	var signature: Array = [cell.renderer.buildings_layout_signature()]
 	var entries := _model_entries(cell.renderer)
 	if entries.is_empty():
 		return signature
 	var by_id := _buildings_by_id()
 	var kept := _kept_animals_by_building()
 	for entry in entries:
+		signature.append(_entry_values_hash(coords, cell.renderer.buildings, entry))
 		signature.append(_stage_of_entry(entry, by_id))
 		signature.append(_pit_fill(entry, by_id))
 		signature.append(",".join(_rack_loads(entry, by_id)))
@@ -1126,6 +1246,34 @@ func building_models_signature(coords: Vector2i) -> Array:
 		signature.append(_meadow_stage_code(entry, by_id))
 		signature.append(_job_sign(entry))
 	return signature
+
+
+# Impronta per valori di una voce del 2D (2026-12-05, passo A — un deposito o un prelievo rifà l'elenco degli edifici
+# della cella, oggetto nuovo, e le firme che lo contenevano rifacevano suolo, cottura del terreno, terra battuta, focolari
+# e modelli): tutti i campi tranne il contenuto dei posti (ENTRY_HASH_SKIPPED_KEYS, letto dai mucchietti con la loro
+# firma). Ricalcolata solo quando l'elenco del 2D è un oggetto nuovo; in mezzo, una lettura per id.
+const ENTRY_HASH_SKIPPED_KEYS: Array[String] = ["slot_breakdown"]
+var _entry_hash_cache: Dictionary = {} # coords -> {"list": elenco del 2D, "hashes": id -> int}
+
+
+func _entry_values_hash(coords: Vector2i, buildings: Array, entry: Dictionary) -> int:
+	var cached: Dictionary = _entry_hash_cache.get(coords, {})
+	if cached.is_empty() or not is_same(cached["list"], buildings):
+		cached = {"list": buildings, "hashes": {}}
+		_entry_hash_cache[coords] = cached
+	var id := int(entry.get("id", -1))
+	var hashes: Dictionary = cached["hashes"]
+	if hashes.has(id):
+		return hashes[id]
+	var values: Array = []
+	for key in entry:
+		if String(key) in ENTRY_HASH_SKIPPED_KEYS:
+			continue
+		values.append(key)
+		values.append(entry[key])
+	var value_hash := hash(values)
+	hashes[id] = value_hash
+	return value_hash
 
 
 # Animali tenuti negli edifici (2026-11-27): id dell'edificio -> specie di ognuno (la domestica se ha un modello accucciato in
@@ -1587,7 +1735,7 @@ func dirt_ground_signature(coords: Vector2i) -> Array:
 	var cell: LiveMacroCell = (_game.get("live_cells") as Dictionary).get(coords)
 	if cell == null or cell.renderer == null:
 		return []
-	var signature: Array = [cell.renderer.buildings, cell.renderer.buildings.size()]
+	var signature: Array = [cell.renderer.buildings_layout_signature()]
 	var by_id := {}
 	for entry in cell.renderer.buildings:
 		if entry.get("is_complete", true):
@@ -1668,7 +1816,7 @@ func buildings_signature(coords: Vector2i) -> Array:
 	var cell: LiveMacroCell = (_game.get("live_cells") as Dictionary).get(coords)
 	if cell == null or cell.renderer == null:
 		return []
-	return [cell.renderer.buildings, cell.renderer.buildings.size()]
+	return [cell.renderer.buildings_layout_signature()]
 
 
 # Trappole montate della cella (2026-11-27), le stesse del 2D (PlacedTrapLayer): armate e rotte (posti a riposo), sul
@@ -1931,7 +2079,7 @@ func ground_cover_signature(coords: Vector2i) -> Array:
 		return []
 	var renderer := cell.renderer
 	# Gli edifici per l'erba sotto il sentiero (_grass_with_paths).
-	var signature: Array = [renderer.vegetation_positions, renderer.buildings, renderer.buildings.size()]
+	var signature: Array = [renderer.vegetation_positions, renderer.buildings_layout_signature()]
 	for object_type in [GameTypes.WorldObjectType.GRASS, GameTypes.WorldObjectType.TREE, GameTypes.WorldObjectType.SHRUB]:
 		var positions: Array = renderer.vegetation_positions.get(object_type, NO_POSITIONS)
 		signature.append(positions)
@@ -2144,8 +2292,12 @@ func set_2d_visible(value: bool) -> void:
 	MicroCellRenderer.drawing_suspended = not value
 	if value:
 		for cell in (_game.get("live_cells") as Dictionary).values():
-			if (cell as LiveMacroCell).renderer != null:
-				(cell as LiveMacroCell).renderer.resume_drawing()
+			var live := cell as LiveMacroCell
+			if live.renderer == null:
+				continue
+			if live.renderer.fish_positions_stale and live.macro_state != null:
+				_game.call(&"refresh_fish_positions", live)
+			live.renderer.resume_drawing()
 		for labels in _hidden_screen_labels:
 			if is_instance_valid(labels):
 				(labels as CanvasLayer).visible = true

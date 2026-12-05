@@ -452,6 +452,12 @@ func _process(delta: float) -> void:
 	# dall'ultimo _draw() reale — muovere/ruotare/scalare non richiede mai queue_redraw(), solo
 	# cambiare COSA viene disegnato lo richiede (vedi campi _last_drawn_*/_has_drawn_once sopra per
 	# il perché di questo confronto e il costo ~50ms/sec permanente che risolve).
+	# Col 3D acceso (2026-12-05, passo 1) il disegno 2D non si vede: niente confronto. I _last_drawn_* restano quelli
+	# dell'ultimo disegno, quindi al ritorno al 2D il primo fotogramma ridisegna ciò che è cambiato. Età, scala, passo e
+	# icone sopra la testa (sopra) restano: li legge il 3D.
+	if MicroCellRenderer.drawing_suspended:
+		_process_usec_accum += Time.get_ticks_usec() - _process_start_usec
+		return
 	var needs_redraw := not _has_drawn_once \
 		or walk_phase != _last_drawn_walk_phase \
 		or individual.is_selected != _last_drawn_is_selected \

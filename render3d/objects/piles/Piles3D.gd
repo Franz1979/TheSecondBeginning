@@ -103,6 +103,22 @@ const MODELS := {
 	"drop_basket": {"models": ["storage_drop_basket.glb"], "scale": 0.1},
 	"halter": {"models": ["storage_halter.glb"], "scale": 0.1},
 	"fishing_line": {"models": ["storage_fishing_line.glb"], "scale": 0.1},
+	# Granaglie e letame (SOURCES_PER_GIOCO/blender/scripts/grain_piles.py, 2026-12-05): erano pallini; 50-360 triangoli.
+	"wild_wheat": {"models": ["storage_wild_wheat.glb"], "scale": 0.1},
+	"wild_rye": {"models": ["storage_wild_rye.glb"], "scale": 0.1},
+	"wild_oats": {"models": ["storage_wild_oats.glb"], "scale": 0.1},
+	"wild_seeds": {"models": ["storage_wild_seeds.glb"], "scale": 0.1},
+	"wild_flax": {"models": ["storage_wild_flax.glb"], "scale": 0.1},
+	"domestic_wheat": {"models": ["storage_domestic_wheat.glb"], "scale": 0.1},
+	"domestic_rye": {"models": ["storage_domestic_rye.glb"], "scale": 0.1},
+	"domestic_oats": {"models": ["storage_domestic_oats.glb"], "scale": 0.1},
+	"domestic_barley": {"models": ["storage_domestic_barley.glb"], "scale": 0.1},
+	"flax_seeds": {"models": ["storage_flax_seeds.glb"], "scale": 0.1},
+	"barley_groats": {"models": ["storage_barley_groats.glb"], "scale": 0.1},
+	"oat_flakes": {"models": ["storage_oat_flakes.glb"], "scale": 0.1},
+	"wheat_flour": {"models": ["storage_wheat_flour.glb"], "scale": 0.1},
+	"rye_flour": {"models": ["storage_rye_flour.glb"], "scale": 0.1},
+	"manure": {"models": ["storage_manure.glb"], "scale": 0.1},
 }
 # Distesi in diagonale nella casella, tutti nello stesso verso: il magazzino resta ordinato.
 const MODEL_YAW := PI * 0.25

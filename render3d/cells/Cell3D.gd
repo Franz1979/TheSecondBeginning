@@ -96,8 +96,20 @@ func refresh_sticks(snapshot: SticksSnapshot3D, signature: Array, materials: Mat
 	_set_layer(&"sticks", Sticks3D.build(snapshot, _base_global(), materials.vertex_color_linear), signature)
 
 
-func refresh_ground_fruit(snapshot: GroundFruitSnapshot3D, signature: Array, materials: Materials3D) -> void:
+# Frutti a terra (2026-12-05, misura FPS: ogni ghianda raccolta rifaceva lo strato, ~10 ms): il disegno dipende solo da
+# quanti mucchietti ha ogni lotto (GroundFruit3D.tier_counts), che cambia di rado; se è uguale si tiene lo strato e si
+# aggiorna solo l'impronta. true se lo strato è stato rifatto.
+var _ground_fruit_tiers: Dictionary = {}
+
+
+func refresh_ground_fruit(snapshot: GroundFruitSnapshot3D, signature: Array, materials: Materials3D) -> bool:
+	var tiers := GroundFruit3D.tier_counts(snapshot)
+	if _layer_signatures.has(&"ground_fruit") and tiers == _ground_fruit_tiers:
+		_layer_signatures[&"ground_fruit"] = signature
+		return false
+	_ground_fruit_tiers = tiers
 	_set_layer(&"ground_fruit", GroundFruit3D.build(snapshot, _base_global(), materials.vertex_color_linear), signature)
+	return true
 
 
 func refresh_ground_plants(snapshot: GroundPatchSnapshot3D, signature: Array) -> void:
@@ -169,26 +181,147 @@ func refresh_clay(hidden: Array, signature: Array, materials: Materials3D) -> vo
 	_set_layer(&"clay", ClayPatch3D.build(_source, _clay_weights, materials.vertex_color, hidden_set), signature)
 
 
-func refresh_trees(snapshot: TreeSnapshot3D, signature: Array, materials: Materials3D) -> void:
-	_set_layer(&"trees", Trees3D.build(snapshot, _base_global(), materials.vertex_color), signature)
+# Alberi a zone (2026-12-05, GameStateReader.tree_zones), come i cespugli (refresh_shrub_zones): un figlio per zona
+# (Trees3D.build della zona); si rileggono e rifanno solo le zone il cui elenco (vivi, tagliati, morti, nascosti) è
+# cambiato, tutte se cambiano anno, parametri d'età o stagione. Le zone sparite si tolgono.
+func refresh_tree_zones(reader: GameStateReader, signature: Array, materials: Materials3D) -> void:
+	_layer_signatures[&"trees"] = signature
+	var container: Node3D = _layers.get(&"trees")
+	if container == null:
+		container = Node3D.new()
+		container.name = "Trees"
+		add_child(container)
+		_layers[&"trees"] = container
+	var globals := reader.tree_zone_globals(coords)
+	var all_dirty: bool = container.get_meta(&"globals", []) != globals
+	container.set_meta(&"globals", globals)
+	var existing := {}
+	for child in container.get_children():
+		existing[child.get_meta(&"zone")] = child
+	var zones := reader.tree_zones(coords)
+	var base_global := _base_global()
+	for zone: Vector2i in zones:
+		var data: Dictionary = zones[zone]
+		var zone_signature: Array = [data["keys"], data["cut"], data["dead"], data["hidden"]]
+		var old: Node3D = existing.get(zone)
+		existing.erase(zone)
+		if old != null and not all_dirty and old.get_meta(&"zone_signature") == zone_signature:
+			continue
+		var node := Trees3D.build(reader.tree_zone_snapshot(coords, data), base_global, materials.vertex_color)
+		if old != null:
+			container.remove_child(old)
+			old.queue_free()
+		if node == null:
+			continue
+		node.name = "Zone_%d_%d" % [zone.x, zone.y]
+		node.set_meta(&"zone", zone)
+		node.set_meta(&"zone_signature", zone_signature)
+		container.add_child(node)
+	for zone in existing:
+		container.remove_child(existing[zone])
+		(existing[zone] as Node).queue_free()
 
 
-func refresh_shrubs(snapshot: ShrubSnapshot3D, signature: Array, materials: Materials3D) -> void:
-	_set_layer(&"shrubs", Shrubs3D.build(snapshot, _base_global(), materials.vertex_color, _layers.get(&"shrubs")), signature)
+# Alberi i cui frutti cambiano con la raccolta, come costruiti dall'ultimo refresh_tree_zones: [individui, jitter, risorse]
+# di tutte le zone in fila, nell'ordine dei figli (vuoti se nessuno). refresh_tree_fruits divide `shown` nello stesso ordine.
+func tree_fruit_candidates() -> Array:
+	var keys: Array = []
+	var jitters: Array = []
+	var resources: Array = []
+	var container: Node3D = _layers.get(&"trees")
+	if container != null:
+		for zone_node in container.get_children():
+			if zone_node.has_meta(&"fruit_keys"):
+				keys.append_array(zone_node.get_meta(&"fruit_keys"))
+				jitters.append_array(zone_node.get_meta(&"fruit_jitters"))
+				resources.append_array(zone_node.get_meta(&"fruit_resources"))
+	return [keys, jitters, resources]
 
 
-# Cespugli che possono avere le bacche, come costruiti dall'ultimo refresh_shrubs: [individui, jitter] (vuoti se nessuno).
+# Frutti degli alberi raccolti o ricresciuti: cambiano solo quegli alberi (Trees3D.apply_fruits, zona per zona), senza
+# rifare il livello.
+func refresh_tree_fruits(shown: PackedByteArray, signature: Array) -> void:
+	_layer_signatures[&"tree_fruits"] = signature
+	var container: Node3D = _layers.get(&"trees")
+	if container == null:
+		return
+	var offset := 0
+	for zone_node in container.get_children():
+		if not zone_node.has_meta(&"fruit_keys"):
+			continue
+		var count: int = (zone_node.get_meta(&"fruit_keys") as Array).size()
+		Trees3D.apply_fruits(zone_node, shown.slice(offset, offset + count))
+		offset += count
+
+
+# Cespugli a zone (2026-12-05, GameStateReader.shrub_zones): il livello è un nodo con un figlio per zona (Shrubs3D.build
+# della zona); si rileggono e rifanno solo le zone il cui elenco (vivi, tagliati, morti, nascosti dalla nebbia) è cambiato,
+# tutte se cambiano anno, parametri d'età o stagione. Le zone sparite si tolgono.
+func refresh_shrub_zones(reader: GameStateReader, signature: Array, materials: Materials3D) -> void:
+	_layer_signatures[&"shrubs"] = signature
+	var container: Node3D = _layers.get(&"shrubs")
+	if container == null:
+		container = Node3D.new()
+		container.name = "Shrubs"
+		add_child(container)
+		_layers[&"shrubs"] = container
+	var globals := reader.shrub_zone_globals(coords)
+	var all_dirty: bool = container.get_meta(&"globals", []) != globals
+	container.set_meta(&"globals", globals)
+	var existing := {}
+	for child in container.get_children():
+		existing[child.get_meta(&"zone")] = child
+	var zones := reader.shrub_zones(coords)
+	var base_global := _base_global()
+	for zone: Vector2i in zones:
+		var data: Dictionary = zones[zone]
+		var zone_signature: Array = [data["keys"], data["cut"], data["dead"], data["hidden"]]
+		var old: Node3D = existing.get(zone)
+		existing.erase(zone)
+		if old != null and not all_dirty and old.get_meta(&"zone_signature") == zone_signature:
+			continue
+		var node := Shrubs3D.build(reader.shrub_zone_snapshot(coords, data), base_global, materials.vertex_color, old)
+		if old != null:
+			container.remove_child(old)
+			old.queue_free()
+		if node == null:
+			continue
+		node.name = "Zone_%d_%d" % [zone.x, zone.y]
+		node.set_meta(&"zone", zone)
+		node.set_meta(&"zone_signature", zone_signature)
+		container.add_child(node)
+	for zone in existing:
+		container.remove_child(existing[zone])
+		(existing[zone] as Node).queue_free()
+
+
+# Cespugli che possono avere le bacche, come costruiti dall'ultimo refresh_shrub_zones: [individui, jitter] di tutte le
+# zone in fila, nell'ordine dei figli (vuoti se nessuno). refresh_shrub_berries divide `shown` nello stesso ordine.
 func shrub_berry_candidates() -> Array:
-	var node: Node3D = _layers.get(&"shrubs")
-	if node == null or not node.has_meta(&"berry_keys"):
-		return [[], []]
-	return [node.get_meta(&"berry_keys"), node.get_meta(&"berry_jitters")]
+	var keys: Array = []
+	var jitters: Array = []
+	var container: Node3D = _layers.get(&"shrubs")
+	if container != null:
+		for zone_node in container.get_children():
+			if zone_node.has_meta(&"berry_keys"):
+				keys.append_array(zone_node.get_meta(&"berry_keys"))
+				jitters.append_array(zone_node.get_meta(&"berry_jitters"))
+	return [keys, jitters]
 
 
-# Bacche raccolte o ricresciute: cambia solo quei cespugli (Shrubs3D.apply_berries), senza rifare il livello.
+# Bacche raccolte o ricresciute: cambia solo quei cespugli (Shrubs3D.apply_berries, zona per zona), senza rifare il livello.
 func refresh_shrub_berries(shown: PackedByteArray, signature: Array) -> void:
 	_layer_signatures[&"shrub_berries"] = signature
-	Shrubs3D.apply_berries(_layers.get(&"shrubs"), shown)
+	var container: Node3D = _layers.get(&"shrubs")
+	if container == null:
+		return
+	var offset := 0
+	for zone_node in container.get_children():
+		if not zone_node.has_meta(&"berry_keys"):
+			continue
+		var count: int = (zone_node.get_meta(&"berry_keys") as Array).size()
+		Shrubs3D.apply_berries(zone_node, shown.slice(offset, offset + count))
+		offset += count
 
 
 func refresh_hearths(snapshot: HearthSnapshot3D, signature: Array, materials: Materials3D) -> void:

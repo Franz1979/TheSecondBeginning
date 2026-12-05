@@ -65,6 +65,22 @@ static func build(snapshot: GroundFruitSnapshot3D, base_global: Vector2, materia
 	return root
 
 
+# Quanti mucchietti per lotto e risorsa (solo i lotti che ne hanno): tutto ciò che build disegna, oltre alle posizioni
+# fisse dei lotti. Uguale = stesso strato (Cell3D.refresh_ground_fruit).
+static func tier_counts(snapshot: GroundFruitSnapshot3D) -> Dictionary:
+	var counts := {}
+	for resource_name: String in snapshot.fractions_by_resource:
+		var fractions: Dictionary = snapshot.fractions_by_resource[resource_name]
+		var lots := {}
+		for lot: Vector2i in fractions:
+			var count := tier_count(float(fractions[lot]))
+			if count > 0:
+				lots[lot] = count
+		if not lots.is_empty():
+			counts[resource_name] = lots
+	return counts
+
+
 static func tier_count(fraction: float) -> int:
 	if fraction <= 0.0:
 		return 0

@@ -373,7 +373,49 @@ func resume_drawing() -> void:
 		_rebuild_shrub_fruit_multimesh()
 	if dirty.get("grass", false):
 		_rebuild_grass_buffers()
+	if dirty.get("stone", false):
+		_rebuild_stone_multimeshes()
+	if dirty.get("pebble", false):
+		_rebuild_pebble_multimeshes()
+	if dirty.get("stick", false):
+		_rebuild_stick_multimesh()
+	if dirty.get("egg", false):
+		_rebuild_egg_multimesh()
+	for key in dirty.keys():
+		if String(key).begins_with(GRASS_PATCH_DIRTY_PREFIX):
+			_rebuild_grass_patch_multimesh(String(key).substr(GRASS_PATCH_DIRTY_PREFIX.length()))
+	if dirty.get("cut_dead", false):
+		_rebuild_cut_dead_multimeshes()
+	if dirty.get("fish", false):
+		_rebuild_fish_multimeshes()
+	if dirty.get("stream_fish", false):
+		_rebuild_stream_fish_multimesh()
+	if dirty.get("streams", false):
+		_rebuild_stream_mesh(_suspended_stream_layout)
+		_suspended_stream_layout = {}
+	if dirty.get("clay", false):
+		_rebuild_clay_mesh(_suspended_clay_positions)
+		_suspended_clay_positions = {}
+	if dirty.get("layout", false):
+		_rebuild_dirt_ground_mesh()
+		_rebuild_path_pebble_multimeshes()
+	if dirty.get("crops", false):
+		_rebuild_crop_multimeshes()
 	queue_redraw()
+	redraw_buildings()
+
+
+# Sassi, bastoni, uova, lotti d'erba, ceppi e morti, pesci, ruscelli, argilla, terra battuta e piantine (2026-12-05,
+# richiesta utente — passo 1: niente lavoro grafico 2D col 3D acceso): col disegno sospeso il setter salva solo il dato
+# (letto dal 3D) e segna la ricostruzione per resume_drawing. true = sospesa, il chiamante non ricostruisce.
+const GRASS_PATCH_DIRTY_PREFIX := "grass_patch:"
+
+
+func _suspend_rebuild(key: String) -> bool:
+	if not drawing_suspended:
+		return false
+	_suspended_dirty[key] = true
+	return true
 
 
 # Usati dai setter sotto al posto della chiamata diretta a _rebuild_*_multimeshes/_rebuild_grass_
@@ -433,6 +475,8 @@ func _defer_or_rebuild_grass() -> void:
 
 var fish_positions: Array = [] # Array[Vector2i] — STEP 1: valorizzato solo per macrocelle SEA/LAKE
 var stream_fish_counts: Dictionary = {} # Vector2i -> int, pesci del ruscello (set_stream_fish_counts)
+# Posizioni dei pesci non rigenerate col 3D acceso (GameScene.refresh_fish_positions al ritorno al 2D).
+var fish_positions_stale: bool = false
 # Posizioni (Vector3i, per TREE/SHRUB) con un blocco di taglio/morte attualmente attivo — vedi
 # IndividualVegetationService.get_cut_positions/get_dead_positions. Disegnate con un marker
 # statico distinto (tronco mozzato / pianta secca, vedi _rebuild_cut_dead_multimeshes) al posto
@@ -624,14 +668,28 @@ func set_streams(layout: Dictionary) -> void:
 	# I guadi di pietre (livello degli edifici) leggono l'angolo dal ruscello.
 	if _building_layer != null:
 		_building_layer.queue_redraw()
+	# Punti d'acqua per lotto: li legge anche il 3D (get_stream_water_point), si fanno sempre.
+	_build_stream_fish_anchors(layout)
+	if not stream_fish_counts.is_empty() and not _suspend_rebuild("stream_fish"):
+		_rebuild_stream_fish_multimesh()
+	if drawing_suspended:
+		_suspended_stream_layout = layout
+		_suspended_dirty["streams"] = true
+		return
+	_rebuild_stream_mesh(layout)
+
+
+var _suspended_stream_layout: Dictionary = {}
+var _suspended_clay_positions: Dictionary = {}
+
+
+# Mesh 2D del ruscello (fango e acqua): solo disegno.
+func _rebuild_stream_mesh(layout: Dictionary) -> void:
 	var mud_vertices := PackedVector2Array()
 	var mud_colors := PackedColorArray()
 	var water_vertices := PackedVector2Array()
 	var water_colors := PackedColorArray()
 	var paths: Array = layout.get("paths", [])
-	_build_stream_fish_anchors(layout)
-	if not stream_fish_counts.is_empty():
-		_rebuild_stream_fish_multimesh()
 	for path_index in range(paths.size()):
 		var points: PackedVector2Array = paths[path_index]
 		var left_widths := PackedFloat32Array()
@@ -693,6 +751,14 @@ func set_streams(layout: Dictionary) -> void:
 # Giacimenti di argilla (2026-11-03, ClayDepositService): un unico ArrayMesh (1 draw call). Spigoli e colore dipendono dallo
 # spigolo della griglia, non dalla microcella: le microcelle vicine li condividono, così la chiazza non mostra le mattonelle.
 func set_clay_positions(positions: Dictionary) -> void:
+	if drawing_suspended:
+		_suspended_clay_positions = positions
+		_suspended_dirty["clay"] = true
+		return
+	_rebuild_clay_mesh(positions)
+
+
+func _rebuild_clay_mesh(positions: Dictionary) -> void:
 	if positions.is_empty():
 		_clay_mesh = null
 		queue_redraw()
@@ -788,17 +854,20 @@ static func _append_stream_pond(vertices: PackedVector2Array, colors: PackedColo
 # evidenziano; restano in stone_positions perché i loro pebble si disegnano ancora lì.
 func set_depleted_stone_positions(positions: Dictionary) -> void:
 	depleted_stone_positions = positions
-	_rebuild_stone_multimeshes()
+	if not _suspend_rebuild("stone"):
+		_rebuild_stone_multimeshes()
 	queue_redraw()
 
 
 func set_stone_positions(positions: Array) -> void:
 	stone_positions = positions
-	_rebuild_stone_multimeshes()
+	if not _suspend_rebuild("stone"):
+		_rebuild_stone_multimeshes()
 	# I pebble sono ancorati alle STESSE posizioni (2026-09-08) — ricalcolati anche qui, non solo
 	# da set_pebble_availability sotto: copre l'ordine di chiamata "prima le posizioni, poi le
 	# quantità" E il caso in cui stone_positions cambi da sola (pebble_availability già valorizzato).
-	_rebuild_pebble_multimeshes()
+	if not _suspend_rebuild("pebble"):
+		_rebuild_pebble_multimeshes()
 	queue_redraw()
 
 
@@ -808,7 +877,8 @@ func set_stone_positions(positions: Array) -> void:
 # quantità cambino da sole a parità di posizioni (es. un consumo).
 func set_pebble_availability(availability: Dictionary) -> void:
 	pebble_availability = availability
-	_rebuild_pebble_multimeshes()
+	if not _suspend_rebuild("pebble"):
+		_rebuild_pebble_multimeshes()
 	queue_redraw()
 
 
@@ -819,7 +889,8 @@ func set_pebble_availability(availability: Dictionary) -> void:
 # tree_claimed_lots concettualmente, qui letto indirettamente dalle chiavi di stick_availability).
 func set_stick_availability(availability: Dictionary) -> void:
 	stick_availability = availability
-	_rebuild_stick_multimesh()
+	if not _suspend_rebuild("stick"):
+		_rebuild_stick_multimesh()
 	queue_redraw()
 
 
@@ -830,7 +901,8 @@ func set_stick_availability(availability: Dictionary) -> void:
 # chiavi del Dictionary stesso (i lotti "eggs" di lot_capacity_cache) — stesso schema di set_stick_availability.
 func set_egg_nest_availability(availability: Dictionary) -> void:
 	egg_nest_availability = availability
-	_rebuild_egg_multimesh()
+	if not _suspend_rebuild("egg"):
+		_rebuild_egg_multimesh()
 	queue_redraw()
 
 
@@ -858,8 +930,9 @@ func set_grass_patch_availability(resource_name: String, availability: Dictionar
 				if int(lots[lot]) > 0:
 					union[lot] = int(union.get(lot, 0)) + int(lots[lot])
 		grass_patch_availability[GRAIN_MARKER_KEY] = union
-		_rebuild_grass_patch_multimesh(GRAIN_MARKER_KEY)
-	else:
+		if not _suspend_rebuild(GRASS_PATCH_DIRTY_PREFIX + GRAIN_MARKER_KEY):
+			_rebuild_grass_patch_multimesh(GRAIN_MARKER_KEY)
+	elif not _suspend_rebuild(GRASS_PATCH_DIRTY_PREFIX + resource_name):
 		_rebuild_grass_patch_multimesh(resource_name)
 	queue_redraw()
 
@@ -895,13 +968,15 @@ func set_buildings(buildings_data: Array) -> void:
 	var layout_signature := _buildings_layout_signature(buildings_data)
 	if layout_signature != _buildings_layout_signature_last:
 		_buildings_layout_signature_last = layout_signature
-		_rebuild_dirt_ground_mesh()
-		_rebuild_path_pebble_multimeshes()
+		if not _suspend_rebuild("layout"):
+			_rebuild_dirt_ground_mesh()
+			_rebuild_path_pebble_multimeshes()
 	# Piantine (2026-11-15): rifatte solo se cambia lo stato di un terreno coltivato.
 	var crop_signature := _crop_signature(buildings_data)
 	if crop_signature != _crop_signature_last:
 		_crop_signature_last = crop_signature
-		_rebuild_crop_multimeshes()
+		if not _suspend_rebuild("crops"):
+			_rebuild_crop_multimeshes()
 	redraw_buildings()
 
 
@@ -919,6 +994,13 @@ class BuildingLayer extends Node2D:
 
 var _building_layer: BuildingLayer = null
 var _buildings_layout_signature_last: Variant = null
+
+
+# Disposizione degli edifici per valori (_LAYOUT_SIGNATURE_KEYS): resta lo STESSO oggetto finché nessuno di quei campi
+# cambia (set_buildings la sostituisce solo allora), quindi il 3D la può mettere nelle firme al posto dell'elenco, che è
+# nuovo a ogni deposito o prelievo (2026-12-05).
+func buildings_layout_signature() -> Variant:
+	return _buildings_layout_signature_last
 
 
 func _ensure_building_layer() -> void:
@@ -1451,7 +1533,8 @@ func _draw_selected_microcell_highlight() -> void:
 
 func set_fish_positions(positions: Array) -> void:
 	fish_positions = positions
-	_rebuild_fish_multimeshes()
+	if not _suspend_rebuild("fish"):
+		_rebuild_fish_multimeshes()
 
 
 # Pesci del ruscello (2026-10-31, pesca — StreamFishService): Vector2i (microcella) -> pesci presenti. Un pesciolino per
@@ -1460,7 +1543,8 @@ func set_stream_fish_counts(counts: Dictionary) -> void:
 	if counts == stream_fish_counts:
 		return
 	stream_fish_counts = counts
-	_rebuild_stream_fish_multimesh()
+	if not _suspend_rebuild("stream_fish"):
+		_rebuild_stream_fish_multimesh()
 	queue_redraw()
 	queue_redraw()
 
@@ -1530,14 +1614,16 @@ func set_tree_age_params(current_year: int, age_params: Dictionary, birth_year_s
 func set_cut_positions(positions: Dictionary) -> void:
 	cut_positions = positions
 	_selection_lot_index_dirty[SELECTION_SOURCE_CUT] = true
-	_rebuild_cut_dead_multimeshes()
+	if not _suspend_rebuild("cut_dead"):
+		_rebuild_cut_dead_multimeshes()
 	queue_redraw()
 
 
 func set_dead_positions(positions: Dictionary) -> void:
 	dead_positions = positions
 	_selection_lot_index_dirty[SELECTION_SOURCE_DEAD] = true
-	_rebuild_cut_dead_multimeshes()
+	if not _suspend_rebuild("cut_dead"):
+		_rebuild_cut_dead_multimeshes()
 	queue_redraw()
 
 
@@ -1554,7 +1640,7 @@ func set_cut_dead_positions(cut: Dictionary, dead: Dictionary) -> bool:
 	dead_positions = dead
 	_selection_lot_index_dirty[SELECTION_SOURCE_CUT] = true
 	_selection_lot_index_dirty[SELECTION_SOURCE_DEAD] = true
-	var rebuilt := _rebuild_cut_dead_multimeshes()
+	var rebuilt := false if _suspend_rebuild("cut_dead") else _rebuild_cut_dead_multimeshes()
 	queue_redraw()
 	return rebuilt
 

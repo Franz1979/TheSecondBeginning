@@ -147,6 +147,14 @@ static func build(snapshot: TreeSnapshot3D, base_global: Vector2, material: Mate
 		pine_transforms.append([])
 		pine_colors.append([])
 
+	# Alberi i cui frutti cambiano con la raccolta (TreeSnapshot3D.fruit_candidate): ognuno va sia tra quelli coi frutti
+	# sia tra quelli senza, quello che non si vede ha scala zero (apply_fruits li scambia). In fila come snapshot.fruit_keys.
+	var candidate_transforms: Array = []
+	var candidate_oak := PackedByteArray() # 1 = quercia (Oaks), 0 = albero da frutto (FruitTrees)
+	var candidate_with_variant := PackedInt32Array() # variante coi frutti; quella senza è la precedente
+	var candidate_with_index := PackedInt32Array() # posizione nella lista della variante coi frutti
+	var candidate_without_index := PackedInt32Array() # posizione nella lista della variante senza
+	var candidate_shown := PackedByteArray()
 	var blob_factor := BlobShadows3D.length_factor(snapshot.season)
 	var blob_transforms: Array[Transform3D] = []
 	var bare_blob_transforms: Array[Transform3D] = []
@@ -194,6 +202,22 @@ static func build(snapshot: TreeSnapshot3D, base_global: Vector2, material: Mate
 			var tints: Array = OAK_AUTUMN_TINTS if is_oak else FRUIT_TREE_AUTUMN_TINTS
 			fruit_color = tints[posmod(tree_seed / 17, tints.size())]
 		var fruit_transform := Transform3D(Basis(Vector3.UP, yaw).scaled(Vector3.ONE * fruit_size), foot)
+		if snapshot.fruit_candidate[i] == 1 and snapshot.season != GameTypes.Season.WINTER:
+			var shown := snapshot.fruit_shown[i] == 1
+			var with_variant := (fruit_variant if shown else fruit_variant + 1)
+			var group_transforms: Array = oak_transforms if is_oak else fruit_transforms
+			var group_colors: Array = oak_colors if is_oak else fruit_colors
+			candidate_transforms.append(fruit_transform)
+			candidate_oak.append(1 if is_oak else 0)
+			candidate_with_variant.append(with_variant)
+			candidate_with_index.append(group_transforms[with_variant].size())
+			candidate_without_index.append(group_transforms[with_variant - 1].size())
+			candidate_shown.append(1 if shown else 0)
+			group_transforms[with_variant].append(fruit_transform if shown else _hidden(fruit_transform))
+			group_colors[with_variant].append(fruit_color)
+			group_transforms[with_variant - 1].append(_hidden(fruit_transform) if shown else fruit_transform)
+			group_colors[with_variant - 1].append(fruit_color)
+			continue
 		if is_oak:
 			oak_transforms[fruit_variant].append(fruit_transform)
 			oak_colors[fruit_variant].append(fruit_color)
@@ -206,8 +230,19 @@ static func build(snapshot: TreeSnapshot3D, base_global: Vector2, material: Mate
 	# Nessun materiale sostitutivo: i pini usano i loro (corteccia e aghi con texture).
 	_add_tree_group(node, "Pines", pine_meshes, pine_transforms, pine_colors)
 	_add_tree_group(node, "CommonTrees", common_meshes, common_transforms, common_colors)
-	_add_tree_group(node, "Oaks", oak_meshes, oak_transforms, oak_colors)
-	_add_tree_group(node, "FruitTrees", fruit_meshes, fruit_transforms, fruit_colors)
+	var oak_slots: Array = _add_tree_group(node, "Oaks", oak_meshes, oak_transforms, oak_colors)
+	var fruit_slots: Array = _add_tree_group(node, "FruitTrees", fruit_meshes, fruit_transforms, fruit_colors)
+	node.set_meta(&"fruit_keys", snapshot.fruit_keys)
+	node.set_meta(&"fruit_jitters", snapshot.fruit_jitters)
+	node.set_meta(&"fruit_resources", snapshot.fruit_resources)
+	node.set_meta(&"fruit_transforms", candidate_transforms)
+	node.set_meta(&"fruit_oak", candidate_oak)
+	node.set_meta(&"fruit_with_variant", candidate_with_variant)
+	node.set_meta(&"fruit_with_index", candidate_with_index)
+	node.set_meta(&"fruit_without_index", candidate_without_index)
+	node.set_meta(&"fruit_shown", candidate_shown)
+	node.set_meta(&"oak_slots", oak_slots)
+	node.set_meta(&"fruit_tree_slots", fruit_slots)
 	_add_stumps_and_dead(node, snapshot, base_global)
 	_add_blobs(node, "TreeBlobs", blob_transforms, BLOB_DARKNESS)
 	_add_blobs(node, "BareTreeBlobs", bare_blob_transforms, BARE_BLOB_DARKNESS)
@@ -227,11 +262,16 @@ static func _add_blobs(node: Node3D, node_name: String, transforms: Array[Transf
 
 
 # Un gruppo di alberi da modello; con SHADOW_PROXY i modelli che hanno una sagoma si disegnano senza ombra e la sagoma,
-# nelle stesse posizioni, fa solo l'ombra.
-static func _add_tree_group(node: Node3D, group_name: String, meshes: Array, transforms: Array, colors: Array) -> void:
+# nelle stesse posizioni, fa solo l'ombra. Restituisce dove è finita ogni copia (MultiMeshGroup3D.build, out_slots), per
+# ognuno dei gruppi costruiti: [gruppo][forma][copia] (per scambiare i frutti, apply_fruits).
+static func _add_tree_group(node: Node3D, group_name: String, meshes: Array, transforms: Array, colors: Array) -> Array:
 	if not SHADOW_PROXY:
-		node.add_child(_shadow_caster(MultiMeshGroup3D.build(group_name, meshes, transforms, null, colors)))
-		return
+		var slots := _empty_slots(meshes.size())
+		node.add_child(_shadow_caster(MultiMeshGroup3D.build(group_name, meshes, transforms, null, colors, true, slots)))
+		return [slots]
+	var main_slots := _empty_slots(meshes.size())
+	var shadow_slots := _empty_slots(meshes.size())
+	var own_slots := _empty_slots(meshes.size())
 	var proxies: Array = []
 	var proxied_transforms: Array = []
 	var own_shadow_transforms: Array = []
@@ -240,9 +280,62 @@ static func _add_tree_group(node: Node3D, group_name: String, meshes: Array, tra
 		proxies.append(proxy)
 		proxied_transforms.append(transforms[i] if proxy != null else [])
 		own_shadow_transforms.append([] if proxy != null else transforms[i])
-	node.add_child(MultiMeshGroup3D.build(group_name, meshes, proxied_transforms, null, colors, false))
-	node.add_child(_shadow_caster(MultiMeshGroup3D.build(group_name + "Shadows", proxies, proxied_transforms, null, [], true, [], true)))
-	node.add_child(_shadow_caster(MultiMeshGroup3D.build(group_name + "OwnShadow", meshes, own_shadow_transforms, null, colors)))
+	node.add_child(MultiMeshGroup3D.build(group_name, meshes, proxied_transforms, null, colors, false, main_slots))
+	node.add_child(_shadow_caster(MultiMeshGroup3D.build(group_name + "Shadows", proxies, proxied_transforms, null, [], true,
+		shadow_slots, true)))
+	node.add_child(_shadow_caster(MultiMeshGroup3D.build(group_name + "OwnShadow", meshes, own_shadow_transforms, null, colors,
+		true, own_slots)))
+	return [main_slots, shadow_slots, own_slots]
+
+
+static func _empty_slots(count: int) -> Array:
+	var slots: Array = []
+	for i in range(count):
+		slots.append([])
+	return slots
+
+
+# Frutti raccolti o ricresciuti (2026-12-05, misura FPS: prima si rifacevano tutti gli alberi della cella, 30-80 ms):
+# come le bacche dei cespugli (Shrubs3D.apply_berries), si scambiano solo i candidati che hanno cambiato stato, da "coi
+# frutti" a "senza" o il contrario, in tutti i gruppi dell'albero (modello, sagoma d'ombra, ombra propria).
+# `shown` = GameStateReader.tree_fruits_shown sui candidati del nodo (fruit_keys).
+static func apply_fruits(node: Node3D, shown: PackedByteArray) -> void:
+	if node == null or not node.has_meta(&"fruit_shown"):
+		return
+	var current: PackedByteArray = node.get_meta(&"fruit_shown")
+	var transforms: Array = node.get_meta(&"fruit_transforms")
+	var oak: PackedByteArray = node.get_meta(&"fruit_oak")
+	var with_variant: PackedInt32Array = node.get_meta(&"fruit_with_variant")
+	var with_index: PackedInt32Array = node.get_meta(&"fruit_with_index")
+	var without_index: PackedInt32Array = node.get_meta(&"fruit_without_index")
+	var oak_slots: Array = node.get_meta(&"oak_slots")
+	var fruit_tree_slots: Array = node.get_meta(&"fruit_tree_slots")
+	for j in range(mini(shown.size(), current.size())):
+		if shown[j] == current[j]:
+			continue
+		current[j] = shown[j]
+		var tree_transform: Transform3D = transforms[j]
+		var visible_with := shown[j] == 1
+		var groups: Array = oak_slots if oak[j] == 1 else fruit_tree_slots
+		for group_slots: Array in groups:
+			_set_fruit_slot(group_slots, with_variant[j], with_index[j],
+				tree_transform if visible_with else _hidden(tree_transform))
+			_set_fruit_slot(group_slots, with_variant[j] - 1, without_index[j],
+				_hidden(tree_transform) if visible_with else tree_transform)
+	node.set_meta(&"fruit_shown", current)
+
+
+static func _set_fruit_slot(group_slots: Array, variant: int, index: int, value: Transform3D) -> void:
+	if variant >= group_slots.size():
+		return
+	var slots: Array = group_slots[variant]
+	if index < slots.size():
+		Shrubs3D._set_slot(slots[index], value)
+
+
+# Copia nascosta: stessa posizione (resta nello stesso blocco), scala zero.
+static func _hidden(value: Transform3D) -> Transform3D:
+	return Transform3D(Basis().scaled(Vector3.ZERO), value.origin)
 
 
 # Accende o spegne le ombre di tutti gli alberi già costruiti (livello di qualità cambiato, View3D).

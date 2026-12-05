@@ -2346,7 +2346,21 @@ building_crop_species_none,Nessuna
 building_crop_species_tooltip,"Specie da seminare qui, una sola. Si sceglie tra le piante già raccolte almeno una volta, anche senza semi nei vasi: la semina aspetterà i semi."
 building_crop_species_locked_tooltip,"La specie si cambia solo a terreno vuoto, dopo la mietitura."
 building_crop_state,Terreno: {state}
-building_crop_counts,"{phase} (seminate {sown}, piantine {sprouts}, mature {mature})"
+building_crop_lots_total,{total} lotti
+building_crop_lots_empty,vuoti: {count}
+building_crop_lots_sowing,in semina: {count}
+building_crop_lots_sown,seminati: {count}
+building_crop_lots_sprouted,germogliati: {count}
+building_crop_lots_ready,maturi: {count}
+building_crop_next_sow,Semina in {season}
+building_crop_next_sow_now,"Semina adesso, fino a fine {season}"
+building_crop_sown_line,Seminate {sown} once · germogliano in {season}
+building_crop_sprouted_line,Seminate {sown} once → piantine nate: {sprouts}
+building_crop_sprouted_tooltip,"Finché la specie è selvatica, ogni oncia seminata nasce, e ogni piantina matura, con una probabilità pari all'avanzamento della sua addomesticazione: all'inizio nasce poco. Anche la resa per pianta sale con l'avanzamento. Ogni oncia seminata, piantina nata e pianta mietuta porta punti di addomesticazione."
+building_crop_next_mature,"Maturano in {season}, poi la Mietitura"
+building_crop_ready_line,"Piante mature: {mature} → da mietere entro fine {season}, se no marciscono"
+building_integrity_hint,"Usura dell'edificio: scende col tempo e si ripara."
+building_integrity_not_fertility,Non è la fertilità del terreno.
 crop_phase_empty,vuoto
 crop_phase_sown,seminato
 crop_phase_sprouted,germogliato
@@ -2408,7 +2422,6 @@ carried_resource_tooltip_straw,Paglia
 building_field,Campo con capanno
 build_bar_field_tooltip,Campo con capanno
 build_bar_field_description,"Un campo di 3×3 microcelle: terra dissodata dentro un recinto di pali e rami, con un cancellino e un piccolo capanno in un angolo per i bastoni da scavo e i falcetti. Ruota per scegliere l'angolo del capanno. Serve il piccone per dissodare. Otto lotti, uno per microcella di terra: ognuno si semina e si miete per conto suo, anche in più persone insieme. Solo semi domestici, 20 once per lotto."
-building_crop_lots_summary,"{total} lotti: vuoti {empty}, in semina {sowing}, seminati {sown}, germogliati {sprouted}, maturi {ready}"
 discovery_first_domesticated_domestic_rabbit_title,"Conigli nati tra le capanne"
 discovery_first_domesticated_domestic_rabbit_p1,"Generazione dopo generazione, nella tettoia delle gabbie i conigli hanno smesso di scappare quando qualcuno si avvicina. Il villaggio ora sa allevarli: è nato il coniglio domestico."
 discovery_first_domesticated_domestic_rabbit_p2,"I conigli presi con il cesto a caduta restano [b]selvatici[/b] per sempre: in gabbia fanno solo 1 o 2 piccoli all'anno e macellati danno 3 di carne. I piccoli nati in cattività invece sono [b]domestici[/b]: cucciolate intere, fino a 6, e 4 di carne."
@@ -2549,6 +2562,11 @@ advice_tools_all_borrowed_p2,"Chi tiene un attrezzo in prestito lo riporta in de
 advice_tools_all_borrowed_tip_min,"Alza il minimo in Gestione scorte: il numero azzurro tra parentesi nella colonna Qtà dice quanti sono in prestito."
 advice_tools_all_borrowed_tip_requeue,"Oppure rimetti in coda il lavoro di chi aspetta: lo prenderà chi ha già l'attrezzo."
 advice_tools_all_borrowed_others,{name} e altri {count}
+advice_tools_no_storage_title,Attrezzi senza posto
+advice_tools_no_storage_p1,"{tool_names} ({count} in prestito) non hanno un deposito dove tornare: nessun deposito accetta gli Attrezzi con un riquadro libero."
+advice_tools_no_storage_p2,"Restano nelle cinture di chi li ha presi e mancano a chi dovrebbe usarli."
+advice_tools_no_storage_tip_category,"Abilita la categoria Attrezzi in un altro deposito: ogni tipo di attrezzo occupa un riquadro."
+advice_tools_no_storage_tip_build,"Oppure costruisci un nuovo deposito."
 advice_wild_plants_idle_title,Le piante selvatiche non cambiano da sole
 advice_wild_plants_idle_p1,"Ancora selvatiche: {plants}. Raccogliendole il villaggio impara a conoscerle, ma solo fino a un certo punto: per renderle domestiche bisogna seminarle anno dopo anno nell'orto dell'addomesticazione."
 advice_wild_plants_idle_no_garden,Il villaggio non ha ancora un orto dell'addomesticazione.

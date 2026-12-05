@@ -41,6 +41,7 @@ func step() -> bool:
 		var timing := JobBoardTimingService.is_enabled()
 		var started := JobBoardTimingService.now() if timing else 0
 		_jobs.append_array(provider["collect"].call(provider, _assigned))
+		Perf3D.mark(StringName("gb_" + String(provider.get("name", "?")))) # TEMPORANEO misura gs_inizio: un fornitore
 		if timing:
 			JobBoardTimingService.add("fornitore:%s" % String(provider.get("name", "?")), started)
 		_index += 1

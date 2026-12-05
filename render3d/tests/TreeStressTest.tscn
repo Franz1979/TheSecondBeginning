@@ -1,6 +1,6 @@
-[gd_scene load_steps=2 format=3]
+[gd_scene format=3 uid="uid://bu0lysy0jm3g6"]
 
-[ext_resource type="Script" path="res://render3d/tests/TreeStressTest.gd" id="1"]
+[ext_resource type="Script" uid="uid://cp2cxbheg6bq6" path="res://render3d/tests/TreeStressTest.gd" id="1"]
 
-[node name="TreeStressTest" type="Node3D"]
+[node name="TreeStressTest" type="Node3D" unique_id=806494419]
 script = ExtResource("1")

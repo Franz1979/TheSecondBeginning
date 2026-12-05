@@ -58,6 +58,13 @@ static func collect(ctx: GameContext, provider: Dictionary, assigned: Dictionary
 					blocked_reason = ToolFetchService.blocked_reason(
 						ctx, BuildingToolkitService.filter_uncovered(building, ToolFetchService.recipe_tool_categories(recipe)), DrawerOrderService.TYPE_PRODUCE
 					)
+					# Niente posto senza ingredienti (2026-12-05, ProductionEvictionService.input_gate_reason): senza gli
+					# ingredienti di un ciclo l'ordine resta in coda, visibile ma non prendibile.
+					if blocked_reason == "" and ProductionEvictionService.is_input_gated_order(building, order_key):
+						blocked_reason = ProductionEvictionService.input_gate_reason(
+							ctx.world, building, recipe, "produce:%d:%s" % [building.id, order_key],
+							"%s ×%d" % [recipe, units]
+						)
 			jobs.append({
 				"key": "produce:%d:%s" % [building.id, order_key], "kind": "produce",
 				"name": GameContext.tr_text("task_assignment_produce_row").format({"recipe": recipe_name, "quantity": units, "building": building_name}),

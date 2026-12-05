@@ -280,7 +280,12 @@ modifiche (fatte nello script) o lo ritocca a mano (diventa "a mano"). Si esport
 - apparel_medicinal_piles (mucchi di medicinali e vestiario) - props - script (apparel_medicinal_piles.py) -
   storage_<risorsa> per herbal_infusion, herbal_ointment, splint, fur_dress, fur_cap, worked_hide_dress,
   worked_hide_cap, hide_footwear: in metri (scala 0,1), 100-450 triangoli; in Piles3D.MODELS (2026-11-23).
-  Granaglie: nessun mucchio (nei depositi non entrano: solo vasi della capanna magazzino e Casa delle granaglie).
+  Granaglie: nei depositi non entrano (solo vasi della capanna magazzino e Casa delle granaglie), ma finiscono nei
+  mucchi a terra: vedi grain_piles.
+- grain_piles (mucchi delle granaglie e del letame) - props - script (grain_piles.py, riusa raw_material_piles.py) -
+  storage_<risorsa> per wild_wheat/rye/oats/seeds/flax, domestic_wheat/rye/oats/barley (covoni), flax_seeds,
+  barley_groats, oat_flakes (chicchi), wheat_flour, rye_flour (sacchetto), manure: in metri (scala 0,1), 50-360
+  triangoli; in Piles3D.MODELS (2026-12-05). Prima erano pallini (PileStickers3D).
 - tool_piles (mucchi degli attrezzi a mano, gruppo 1) - props - script (tool_piles.py) - storage_<risorsa> per bow,
   arrow_bundle, stone_axe, bone_pick, hide_bag, dried_hide_bag, smoked_hide_bag, waterskin, digging_stick, flint_sickle,
   bone_awl: 2-4 pezzi posati a terra, in metri (scala 0,1), 100-450 triangoli; in Piles3D.MODELS (2026-11-24).

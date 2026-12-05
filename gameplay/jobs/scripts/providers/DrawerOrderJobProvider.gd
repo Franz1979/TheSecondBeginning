@@ -22,7 +22,9 @@ static func collect(ctx: GameContext, provider: Dictionary, assigned: Dictionary
 	# le prenotazioni lette una volta sola.
 	var timing := JobBoardTimingService.is_enabled()
 	var started := JobBoardTimingService.now() if timing else 0
+	Perf3D.mark(&"gb_drawer_order") # TEMPORANEO misura bacheca: fin qui
 	var zone_claims := DrawerOrderService.collect_zone_claims(ctx.individuals)
+	Perf3D.mark(&"gbo_prenotazioni") # TEMPORANEO misura bacheca
 	if timing:
 		JobBoardTimingService.add("ordini (prima)", started)
 	for order in ctx.game_data.drawer_orders:
@@ -39,6 +41,7 @@ static func collect(ctx: GameContext, provider: Dictionary, assigned: Dictionary
 			jobs.append(_produce_job(ctx, provider, order, busy_counts))
 		else:
 			continue
+		Perf3D.mark_count(StringName("gbo_" + order_type)) # TEMPORANEO misura bacheca: ordini di questo tipo
 		if timing:
 			JobBoardTimingService.add("ordine:%s" % order_type, started)
 	return jobs
@@ -48,13 +51,19 @@ static func _produce_job(ctx: GameContext, provider: Dictionary, order: Dictiona
 	var order_id := int(order["id"])
 	var recipe := String(order.get("recipe", ""))
 	var quantity := maxi(int(order.get("quantity", 1)), 1)
+	var timing := JobBoardTimingService.is_enabled() # TEMPORANEO misura bacheca
+	var started := JobBoardTimingService.now() if timing else 0 # TEMPORANEO misura bacheca
 	# Ordine scalzato legato alla sua postazione (2026-10-23, ProductionEvictionService.EVICTED_FROM_KEY): solo lì.
 	var bound := ProductionEvictionService.bound_building(ctx.world, order)
 	var building := DrawerOrderService.choose_produce_building(ctx.world, recipe, quantity, busy_counts, false, bound)
+	if timing: # TEMPORANEO misura bacheca
+		JobBoardTimingService.add("produce: edificio", started)
+		started = JobBoardTimingService.now()
 	# Nessun posto libero (2026-10-23, ProductionEvictionService): si prende il posto di un ordine in attesa di materiali,
 	# Un ordine già scalzato (anti ping-pong) solo se ha già gli ingredienti di un ciclo (2026-11-10,
 	# ProductionEvictionService.has_inputs_for_cycle), e solo nella sua postazione se è legato.
 	var evict: Dictionary = {}
+	var evict_tried := building == null # TEMPORANEO misura bacheca
 	if building == null:
 		var already_evicted := order.has(ProductionEvictionService.EVICTED_KEY)
 		evict = ProductionEvictionService.find_evictable(ctx.world, ctx.individuals, recipe, quantity, bound)
@@ -63,11 +72,18 @@ static func _produce_job(ctx: GameContext, provider: Dictionary, order: Dictiona
 			evict = {}
 		if not evict.is_empty():
 			building = evict["building"]
+	if timing and evict_tried: # TEMPORANEO misura bacheca
+		JobBoardTimingService.add("produce: scalzare", started)
+	if timing: # TEMPORANEO misura bacheca
+		started = JobBoardTimingService.now()
 	var blocked_reason := ""
 	if building == null:
 		blocked_reason = GameContext.tr_text("drawer_order_waiting_evicted_building").format({
 			"building": "%s #%d" % [bound.get_display_name(), bound.id]
 		}) if bound != null else WarehouseManagerService.no_building_reason(ctx, recipe)
+		if timing: # TEMPORANEO misura bacheca
+			JobBoardTimingService.add("produce: motivo senza edificio", started)
+			started = JobBoardTimingService.now()
 	# Attrezzo (2026-10-11, stessa regola degli ordini di zona): addosso a qualcuno, nell'Attrezzeria dell'edificio, o da
 	# prendere in deposito; altrimenti un edificio la cui Attrezzeria lo copra; nessuno = "Nessuno ha <attrezzo>".
 	if building != null:
@@ -81,13 +97,23 @@ static func _produce_job(ctx: GameContext, provider: Dictionary, order: Dictiona
 				evict = {}
 			else:
 				blocked_reason = tool_reason
-	# Ordine del magazzino: dal 2026-10-23 (richiesta utente — una regola sola con la costruzione) i materiali mancanti non lo
-	# bloccano più. Si assegna come un cantiere: chi lo prende porta i materiali man mano e, se non ce ne sono in nessun
-	# magazzino, va in pausa nella coda personale e riparte quando arrivano. "Mancano: …" (MISSING_KEY) resta per la
-	# campanella.
+		if timing: # TEMPORANEO misura bacheca
+			JobBoardTimingService.add("produce: attrezzi", started)
+			started = JobBoardTimingService.now()
+	# Niente posto senza ingredienti (2026-12-05, richiesta utente — ProductionEvictionService.input_gate_reason): l'ordine
+	# prende la postazione solo con gli ingredienti di un ciclo (deposito dell'edificio più quelli prelevabili dagli altri);
+	# altrimenti resta in coda con "Mancano: …" e riprova al giro dopo. Sostituisce, per la presa, la regola del 2026-10-23
+	# (assegnato come un cantiere anche senza materiali): così un ordine in attesa non tiene più occupato il posto in cui si
+	# fa il suo ingrediente. "Mancano: …" del magazzino (MISSING_KEY) resta per la campanella.
+	if building != null and blocked_reason == "":
+		blocked_reason = ProductionEvictionService.input_gate_reason(
+			ctx.world, building, recipe, JobBoardService.drawer_order_key(order_id), "ordine del cassetto #%d %s ×%d" % [order_id, recipe, quantity]
+		)
 	var from_warehouse := order.has(StockRequestService.ORDER_KEY)
 	var row_name := GameContext.tr_text("drawer_order_produce_row").format({"recipe": IconRegistry.get_resource_display_name(recipe), "quantity": quantity})
 	var building_text := (" @ %s #%d" % [building.building_type_name, building.id]) if building != null else ""
+	if timing: # TEMPORANEO misura bacheca
+		JobBoardTimingService.add("produce: testo", started)
 	return {
 		"key": JobBoardService.drawer_order_key(order_id), "kind": "produce", "name": row_name, "text": row_name,
 		"log_name": "ordine del cassetto #%d %s ×%d%s" % [order_id, recipe, quantity, building_text],
@@ -246,12 +272,25 @@ static func _transport_job(ctx: GameContext, provider: Dictionary, order: Dictio
 # Idoneità di un ordine "transport": la Transport Task di prova (deposito → destinazione) passa il controllo di età/energia.
 static func transport_rejection(ctx: GameContext, worker: HumanIndividual, job: Dictionary) -> String:
 	var order: Dictionary = job["order"]
+	var timing := JobBoardTimingService.is_enabled() # TEMPORANEO misura bacheca
+	var started := JobBoardTimingService.now() if timing else 0 # TEMPORANEO misura bacheca
 	var pick := WarehouseManagerService.transport_order_pick(ctx.world, worker, order)
+	if timing: # TEMPORANEO misura bacheca
+		JobBoardTimingService.add("transport: scelta sorgente/destinazione", started)
+		started = JobBoardTimingService.now()
 	if pick.is_empty():
 		return "nessuna destinazione con posto o nessuna sorgente raggiungibile"
 	var task := WarehouseManagerService.transport_order_task(worker, order, pick)
+	if timing: # TEMPORANEO misura bacheca
+		JobBoardTimingService.add("transport: task di prova", started)
+		started = JobBoardTimingService.now()
 	if task == null:
 		return "nessun posto nella destinazione"
+	if timing: # TEMPORANEO misura bacheca
+		var reason := worker.get_assign_rejection_reason(task, ctx.age_band_of(worker))
+		JobBoardTimingService.add("transport: età/energia", started)
+		if reason != HumanIndividual.ASSIGN_OK or not order.has(WaterShelterStockService.WATER_TARGET_KEY):
+			return reason
 	# Riempimento delle giare (2026-11-07): una giara piena non si porta a mano, serve un travois (trainato o da prendere).
 	if order.has(WaterShelterStockService.WATER_TARGET_KEY) and not ToolFetchService.can_get_towed(ctx, worker):
 		return "nessun travois per la giara piena"

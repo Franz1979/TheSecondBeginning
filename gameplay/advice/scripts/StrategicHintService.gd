@@ -27,6 +27,9 @@ const CAGE_SHELTER_MAX_FREE_PLACES := 3
 # "Attrezzi tutti in prestito" (2026-12-03, richiesta utente — Ux fermo al focolare senza coltello, 5 coltelli contati in
 # Gestione scorte ma tutti nelle cinture di chi fa la corda di fila).
 const TOOLS_ALL_BORROWED_ID := "tools_all_borrowed"
+# "Attrezzi senza posto" (2026-12-05, richiesta utente — save test3d: archi, lance, asce, picconi e il bastone da scavo
+# nelle cinture da mesi perché l'unico deposito con gli Attrezzi aveva i 9 riquadri occupati da altri tipi).
+const TOOLS_NO_STORAGE_ID := "tools_no_storage"
 
 # "Le piante selvatiche non cambiano da sole" (2026-12-05, richiesta utente): dopo Addomesticazione delle piante, promemoria
 # finché non c'è un orto con una pianta selvatica in coltivazione. Seconda frase e suggerimento secondo il caso.
@@ -122,6 +125,8 @@ static func build_hint(rules: StrategicHintRules, ctx: GameContext, force: bool)
 			return _build_cage_shelter_full(rules, ctx, force)
 		TOOLS_ALL_BORROWED_ID:
 			return _build_tools_all_borrowed(rules, ctx, force)
+		TOOLS_NO_STORAGE_ID:
+			return _build_tools_no_storage(rules, ctx, force)
 		WILD_PLANTS_IDLE_ID:
 			return _build_wild_plants_idle(rules, ctx, force)
 		HOMELESS_ANIMALS_ID:
@@ -340,6 +345,38 @@ static func _build_tools_all_borrowed(rules: StrategicHintRules, ctx: GameContex
 		"name": who, "tools": ToolFetchService.describe_missing_categories(categories), "count": borrowed_count,
 		"tool_names": ", ".join(borrowed_names),
 	}, tips)
+
+
+# "Attrezzi senza posto": attrezzi in prestito ancora in cintura che il riponi non saprebbe dove portare
+# (ToolFetchService.borrowed_tool_destination nulla: né l'edificio da cui sono stati presi né un deposito che li accetti con
+# un riquadro libero). Stato del giro giornaliero; i nomi senza doppioni, il numero contando ogni pezzo.
+static func _build_tools_no_storage(rules: StrategicHintRules, ctx: GameContext, force: bool) -> Dictionary:
+	var names: Array[String] = []
+	var count := 0
+	for member in ctx.individuals:
+		var human := member as HumanIndividual
+		if human == null:
+			continue
+		for entry in human.borrowed_tools:
+			var tool_name := String(entry.get("tool_name", ""))
+			if tool_name == "" or ToolFetchService.find_belt_slot_by_name(human, tool_name) == -1:
+				continue
+			if ToolFetchService.borrowed_tool_destination(ctx.world, human, tool_name, int(entry.get("building_id", -1))) != null:
+				continue
+			count += 1
+			var display := IconRegistry.get_resource_display_name(tool_name)
+			if not names.has(display):
+				names.append(display)
+	if count <= 0:
+		if not force:
+			return {}
+		count = 3
+		names.append(IconRegistry.get_resource_display_name("bow"))
+		names.append(IconRegistry.get_resource_display_name("digging_stick"))
+	var tips: Array[String] = []
+	for tip_key in rules.tip_keys:
+		tips.append(TranslationServer.translate(tip_key))
+	return _hint_dict(rules, {"tool_names": _join_names(names), "count": count}, tips)
 
 
 # Almeno un pezzo di `tool_name` prelevabile da un deposito (la stessa quantità che guarda il prelievo degli attrezzi).

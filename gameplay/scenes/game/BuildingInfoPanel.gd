@@ -1651,6 +1651,10 @@ func _refresh_durability(building: Building) -> void:
 	if building.fire_scorch > 0.0 and building.fire_level <= 0.0:
 		_durability_label.text += " · " + tr("building_integrity_fire_damaged")
 	var points_text: String = "%d/%d" % [roundi(building.current_durability), max_durability]
+	# Spiegazione (2026-12-05, richiesta utente): usura dell'edificio; sui terreni coltivati, non è la fertilità.
+	points_text += "\n" + tr("building_integrity_hint")
+	if CultivationService.is_cultivated(building):
+		points_text += " " + tr("building_integrity_not_fertility")
 	_durability_label.tooltip_text = TooltipText.wrap(points_text)
 	_durability_bar.tooltip_text = TooltipText.wrap(points_text)
 	_durability_bar.value = percent
@@ -1805,12 +1809,17 @@ func _refresh_crop(building: Building) -> void:
 	)
 	species_row.add_child(picker)
 	_kept_box.add_child(species_row)
-	# Stato (2026-11-15, passo 2 dei campi): un lotto (l'orto) per esteso, più lotti (il campo) in riepilogo per fase.
+	# Stato (2026-11-15, passo 2 dei campi; righe riviste il 2026-12-05, richiesta utente): "Terreno: <fase>" e sotto poche
+	# righe secondo la fase. Un lotto (l'orto): conti e prossimo passo con la stagione. Più lotti (il campo): una riga per
+	# fase presente. Prato (perenne): solo la fase.
 	var crop_lots := CultivationService.lots(building)
 	var lot: CropLot = crop_lots[0] if not crop_lots.is_empty() else CropLot.new()
+	var crop_rules := DomesticPlantCalculator.get_rules(building.crop_species) if building.crop_species != "" else null
 	var state := tr(CultivationService.phase_key(lot.phase))
+	var detail_lines: Array[String] = []
+	var counts_line := ""
 	if crop_lots.size() > 1:
-		var counts := {"total": crop_lots.size(), "empty": 0, "sowing": 0, "sown": 0, "sprouted": 0, "ready": 0}
+		var counts := {"empty": 0, "sowing": 0, "sown": 0, "sprouted": 0, "ready": 0}
 		for each in crop_lots:
 			match each.phase:
 				CultivationService.Phase.SOWN:
@@ -1821,26 +1830,45 @@ func _refresh_crop(building: Building) -> void:
 					counts["ready"] += 1
 				_:
 					counts["sowing" if each.seeds > 0 else "empty"] += 1
-		state = tr("building_crop_lots_summary").format(counts)
-	elif lot.phase == CultivationService.Phase.EMPTY and lot.seeds > 0:
-		var required := CultivationService.sowing_labor(building)
-		state = tr("building_crop_sowing").format({"seeds": lot.seeds,
-			"percent": int(100.0 * lot.labor / required) if required > 0.0 else 0})
-	elif lot.phase == CultivationService.Phase.READY and lot.labor > 0.0:
-		var reap_required := CultivationService.reaping_labor(building)
-		state = tr("building_crop_reaping").format({"mature": lot.mature,
-			"percent": int(100.0 * lot.labor / reap_required) if reap_required > 0.0 else 0})
-	elif lot.phase != CultivationService.Phase.EMPTY:
-		state = tr("building_crop_counts").format({"phase": state, "sown": lot.sown,
-			"sprouts": lot.sprouts, "mature": lot.mature})
+		state = tr("building_crop_lots_total").format({"total": crop_lots.size()})
+		for phase_name in ["empty", "sowing", "sown", "sprouted", "ready"]:
+			if int(counts[phase_name]) > 0:
+				detail_lines.append(tr("building_crop_lots_" + phase_name).format({"count": counts[phase_name]}))
+	elif crop_rules != null and not CultivationService.is_perennial(crop_rules):
+		match lot.phase:
+			CultivationService.Phase.EMPTY:
+				if lot.seeds > 0:
+					var required := CultivationService.sowing_labor(building)
+					state = tr("building_crop_sowing").format({"seeds": lot.seeds,
+						"percent": int(100.0 * lot.labor / required) if required > 0.0 else 0})
+				elif CultivationService.is_sowing_season(game_data, building.crop_species):
+					detail_lines.append(tr("building_crop_next_sow_now").format({"season": _crop_season_name(crop_rules.sowing_season)}))
+				else:
+					detail_lines.append(tr("building_crop_next_sow").format({"season": _crop_season_name(crop_rules.sowing_season)}))
+			CultivationService.Phase.SOWN:
+				detail_lines.append(tr("building_crop_sown_line").format({"sown": lot.sown,
+					"season": _crop_season_name((crop_rules.sowing_season + 1) % 4)}))
+			CultivationService.Phase.SPROUTED:
+				counts_line = tr("building_crop_sprouted_line").format({"sown": lot.sown, "sprouts": lot.sprouts})
+				detail_lines.append(tr("building_crop_next_mature").format({"season": _crop_season_name(crop_rules.harvest_season)}))
+			CultivationService.Phase.READY:
+				if lot.labor > 0.0:
+					var reap_required := CultivationService.reaping_labor(building)
+					state = tr("building_crop_reaping").format({"mature": lot.mature,
+						"percent": int(100.0 * lot.labor / reap_required) if reap_required > 0.0 else 0})
+				else:
+					detail_lines.append(tr("building_crop_ready_line").format({"mature": lot.mature,
+						"season": _crop_season_name(crop_rules.harvest_season)}))
 	_kept_box.add_child(_build_buried_label(tr("building_crop_state").format({"state": state}), BURIED_ROW_INDENT))
+	# Seminate → nate: nell'orto (specie ancora selvatica) il tooltip spiega perché ne nascono poche.
+	if counts_line != "":
+		var counts_tooltip := "" if CultivationService.is_domestic_only(building) else tr("building_crop_sprouted_tooltip")
+		_kept_box.add_child(_build_crop_detail_label(counts_line, counts_tooltip))
+	for line in detail_lines:
+		_kept_box.add_child(_build_crop_detail_label(line, ""))
 	# Fertilità del campo (2026-11-15, FieldFertilityService): solo il campo, l'orto resta sempre pieno.
 	if FieldFertilityService.applies_to(building):
-		var fertility_label := _build_buried_label(tr("building_field_fertility").format({
-			"percent": roundi(FieldFertilityService.fertility(building) * 100.0)}), BURIED_ROW_INDENT)
-		fertility_label.tooltip_text = TooltipText.wrap(tr("building_field_fertility_tooltip"))
-		fertility_label.mouse_filter = Control.MOUSE_FILTER_PASS
-		_kept_box.add_child(fertility_label)
+		_add_fertility_bar(FieldFertilityService.fertility(building))
 		if FieldFertilityService.is_resting(building):
 			_kept_box.add_child(_build_buried_label(tr("building_field_resting"), BURIED_ROW_INDENT))
 		if FieldFertilityService.retill_pending(building) > 0:
@@ -2550,6 +2578,51 @@ func _add_slaughter_above_row(building: Building) -> void:
 	margin.add_theme_constant_override("margin_left", BURIED_ROW_INDENT)
 	margin.add_child(row)
 	_kept_box.add_child(margin)
+
+
+# Fertilità del campo (2026-12-05, richiesta utente: barra come l'Integrità): "Fertilità: N%" e sotto la barra, stessi
+# fondo e angoli della barra della costruzione, verde / giallo sotto il 70% / rosso sotto il 50%; la spiegazione nel
+# tooltip di scritta e barra.
+func _add_fertility_bar(fertility: float) -> void:
+	var percent := roundi(clampf(fertility, 0.0, 1.0) * 100.0)
+	var tooltip := TooltipText.wrap(tr("building_field_fertility_tooltip"))
+	var row := _build_buried_label(tr("building_field_fertility").format({"percent": percent}), BURIED_ROW_INDENT)
+	var label: Label = row if row is Label else row.get_child(0)
+	label.tooltip_text = tooltip
+	_kept_box.add_child(row)
+	var margin := MarginContainer.new()
+	margin.add_theme_constant_override("margin_left", BURIED_ROW_INDENT)
+	margin.add_theme_constant_override("margin_right", 4)
+	var bar := ProgressBar.new()
+	bar.custom_minimum_size = construction_progress_bar.custom_minimum_size
+	bar.min_value = 0.0
+	bar.max_value = 100.0
+	bar.value = percent
+	bar.show_percentage = false
+	bar.mouse_filter = Control.MOUSE_FILTER_PASS
+	bar.tooltip_text = tooltip
+	bar.add_theme_stylebox_override("background", construction_progress_bar.get_theme_stylebox("background"))
+	var fill := construction_progress_bar.get_theme_stylebox("fill").duplicate() as StyleBoxFlat
+	if fill != null:
+		fill.bg_color = DURABILITY_FILL_COLOR_GOOD if percent >= 70 else (DURABILITY_FILL_COLOR_DAMAGED if percent >= 50 else DURABILITY_FILL_COLOR_CRITICAL)
+		bar.add_theme_stylebox_override("fill", fill)
+	margin.add_child(bar)
+	_kept_box.add_child(margin)
+
+
+# Riga di dettaglio del terreno coltivato (2026-12-05): rientrata sotto "Terreno:", col tooltip proprio se c'è (sulla
+# Label, che altrimenti mostra il suo testo).
+func _build_crop_detail_label(text: String, tooltip: String) -> Control:
+	var row := _build_buried_label(text, BURIED_ROW_INDENT * 2)
+	if tooltip != "":
+		var label: Label = row if row is Label else row.get_child(0)
+		label.tooltip_text = TooltipText.wrap(tooltip)
+	return row
+
+
+# Nome della stagione (GameTypes.Season) in minuscolo, per le righe del terreno ("in autunno").
+func _crop_season_name(season: int) -> String:
+	return tr(STAR_VIGIL_SEASON_KEYS[posmod(season, 4)]).to_lower()
 
 
 func _build_buried_label(text: String, indent: int) -> Control:

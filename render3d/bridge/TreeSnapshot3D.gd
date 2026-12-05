@@ -17,6 +17,13 @@ var fruit_bearing := PackedByteArray()
 var domesticable := PackedByteArray()
 # 1 = frutti in vista, con la regola del 2D (non giovane, FRUITING_SEASONS, lotto non ancora raccolto: _fruit_stock_shows).
 var fruit_shown := PackedByteArray()
+# 1 = i frutti possono comparire o sparire con la raccolta (da frutto, non conifera, non giovane, FRUITING_SEASONS): si
+# costruisce con e senza frutti, una copia nascosta, e la raccolta scambia solo quelli (Trees3D.apply_fruits).
+var fruit_candidate := PackedByteArray()
+# Per i candidati, in fila: individuo, jitter e risorsa ("acorn" o "fruit"), per rileggere la regola del 2D alla raccolta.
+var fruit_keys: Array = []
+var fruit_jitters: Array = []
+var fruit_resources: Array = []
 # Stagione della cella (MicroCellRenderer.current_season): latifoglie verdi, d'autunno o spoglie, come il 2D.
 var season: int = GameTypes.Season.SUMMER
 

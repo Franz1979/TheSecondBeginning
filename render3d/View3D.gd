@@ -410,8 +410,10 @@ func _sync_cells() -> void:
 		var ground_fruit_signature := _reader.ground_fruit_signature(coords)
 		Perf3D.mark(&"firma_ground_fruit")
 		if cell.needs_refresh(&"ground_fruit", ground_fruit_signature):
-			cell.refresh_ground_fruit(_reader.ground_fruit_snapshot(coords), ground_fruit_signature, _materials)
-			Perf3D.mark_count(&"rifai_ground_fruit")
+			if cell.refresh_ground_fruit(_reader.ground_fruit_snapshot(coords), ground_fruit_signature, _materials):
+				Perf3D.mark_count(&"rifai_ground_fruit")
+			else:
+				Perf3D.mark_count(&"rilegge_ground_fruit")
 		# Suoli: prato dove c'è erba, sottobosco sotto alberi e cespugli, ghiaia sotto le rocce, terra altrove.
 		var cover_signature := _reader.ground_cover_signature(coords)
 		Perf3D.mark(&"firma_cover")
@@ -434,8 +436,14 @@ func _sync_cells() -> void:
 		var tree_signature := _reader.tree_signature(coords)
 		Perf3D.mark(&"firma_tree")
 		if cell.needs_refresh(&"trees", tree_signature):
-			cell.refresh_trees(_reader.tree_snapshot(coords), tree_signature, _materials)
-			Perf3D.mark_count(&"rifai_trees")
+			# A zone (2026-12-05): solo quelle cambiate si rileggono e si rifanno (Cell3D.refresh_tree_zones).
+			cell.refresh_tree_zones(_reader, tree_signature, _materials)
+			Perf3D.mark_count(&"rifai_trees_zone")
+		# Frutti degli alberi raccolti o ricresciuti: solo quegli alberi cambiano modello (come le bacche dei cespugli).
+		var tree_fruit_signature := _reader.tree_fruit_signature(coords)
+		if cell.needs_refresh(&"tree_fruits", tree_fruit_signature):
+			cell.refresh_tree_fruits(_reader.tree_fruits_shown(coords, cell.tree_fruit_candidates()), tree_fruit_signature)
+			Perf3D.mark_count(&"frutti_alberi")
 		# Cespugli (macchie, rovi da frutto, tagliati): come gli alberi.
 		var shrub_signature := _reader.shrub_signature(coords)
 		Perf3D.mark(&"firma_shrub")
@@ -444,10 +452,9 @@ func _sync_cells() -> void:
 				["elenco vegetazione", "posizioni", "quanti", "anno", "elenco tagliati", "tagliati", "quanti tagliati",
 				"elenco morti", "morti", "quanti morti", "stagione", "nebbia su tagliati/morti"])
 			Perf3D.begin() # TEMPORANEO
-			var shrub_snapshot := _reader.shrub_snapshot(coords)
-			Perf3D.mark_count(&"rifai_shrubs_lettura2d") # TEMPORANEO
-			cell.refresh_shrubs(shrub_snapshot, shrub_signature, _materials)
-			Perf3D.mark_count(&"rifai_shrubs_costruzione3d")
+			# A zone (2026-12-05): solo quelle cambiate si rileggono e si rifanno (Cell3D.refresh_shrub_zones).
+			cell.refresh_shrub_zones(_reader, shrub_signature, _materials)
+			Perf3D.mark_count(&"rifai_shrubs_zone")
 		# Bacche raccolte o ricresciute: solo quei cespugli cambiano modello (come il 2D, che lì rifà solo i frutti).
 		var berry_signature := _reader.shrub_berry_signature(coords)
 		if cell.needs_refresh(&"shrub_berries", berry_signature):

@@ -144,9 +144,17 @@ static func bound_building(world: World, order: Dictionary) -> Building:
 # dagli altri edifici. Solo così un ordine già scalzato può scalzare a sua volta: chi entra lavora davvero, niente
 # andirivieni. Conta anche il combustibile, se la ricetta lo usa.
 static func has_inputs_for_cycle(world: World, building: Building, recipe: String) -> bool:
+	return missing_for_cycle(world, building, recipe).is_empty()
+
+
+# Ingredienti che mancano per un ciclo di `recipe` in `building` (stesso conto di has_inputs_for_cycle): nomi delle
+# risorse, MaterialSupplyService.FUEL_KEY per il combustibile; vuoto = si può partire. Senza regole: [recipe].
+static func missing_for_cycle(world: World, building: Building, recipe: String) -> Array[String]:
+	var missing: Array[String] = []
 	var rules := CaloricCalculator.get_caloric_source_rules(recipe)
 	if rules == null or world == null:
-		return false
+		missing.append(recipe)
+		return missing
 	for input_name in rules.recipe_inputs.keys():
 		var needed := float(rules.recipe_inputs[input_name])
 		# Materiali con opzioni (2026-11-15): anche i sostituti, pesati col loro valore (MaterialOptionsService).
@@ -159,7 +167,7 @@ static func has_inputs_for_cycle(world: World, building: Building, recipe: Strin
 				for option_name in options.keys():
 					have += float(BuildingStorageService.get_auto_available_quantity(other, String(option_name))) * float(options[option_name])
 		if have < needed - 0.0001:
-			return false
+			missing.append(String(input_name))
 	# Combustibile (2026-11-10, richiesta utente): quello che manca nel deposito della postazione, coperto da quello
 	# prelevabile in automatico dagli altri edifici.
 	var missing_fuel := ProductionService.get_missing_fuel_for(building, recipe)
@@ -172,7 +180,52 @@ static func has_inputs_for_cycle(world: World, building: Building, recipe: Strin
 			var fuel_value := ProductionService.get_fuel_value(String(stored_name))
 			if fuel_value > 0.0:
 				missing_fuel -= float(BuildingStorageService.get_auto_available_quantity(other, String(stored_name))) * fuel_value
-	return missing_fuel <= ProductionService.FUEL_EPSILON
+	if missing_fuel > ProductionService.FUEL_EPSILON:
+		missing.append(MaterialSupplyService.FUEL_KEY)
+	return missing
+
+
+# Niente posto senza ingredienti (2026-12-05, richiesta utente — la corda di fibre ferma dietro alla Sacca di pelle che
+# aspettava la corda allo stesso focolare): un ordine "Produci" prende una postazione solo se ha gli ingredienti di un
+# ciclo (missing_for_cycle). Altrimenti resta in coda, visibile ma non prendibile ("Mancano: …"), e riprova al giro dopo:
+# al focolare si siede solo chi può lavorare davvero. Riguarda gli ordini del cassetto e quelli già sulla postazione
+# senza lavoratore; restano fuori riti, ordini tenuti per l'edificio e cotture automatiche (come per lo scalzamento).
+# Un ordine già preso che resta senza materiali (consumati da altri nel frattempo) va ancora in pausa: lì vale lo
+# scalzamento. Interruttore per la prova.
+const INPUT_GATE_ENABLED := true
+
+# Ultimo stato scritto nel log per chiave di lavoro (true = trattenuto), per scrivere solo ai cambi.
+static var _input_gate_held: Dictionary = {}
+
+
+# Motivo del blocco ("Mancano: …") se l'ordine `job_key` di `recipe` non ha gli ingredienti di un ciclo in `building`,
+# "" se può prendere il posto. Scrive [INGREDIENTI] ai cambi di stato.
+static func input_gate_reason(world: World, building: Building, recipe: String, job_key: String, log_name: String) -> String:
+	if not INPUT_GATE_ENABLED or building == null:
+		return ""
+	var missing := missing_for_cycle(world, building, recipe)
+	var held := not missing.is_empty()
+	var names: Array[String] = []
+	for resource_name in missing:
+		names.append(GameContext.tr_text("material_fuel_label") if resource_name == MaterialSupplyService.FUEL_KEY \
+			else MaterialOptionsService.display_name(resource_name))
+	var was_held: Variant = _input_gate_held.get(job_key, null)
+	if was_held == null or bool(was_held) != held:
+		if held:
+			DebugLogging.print_input_gate("[INGREDIENTI] %s @ %s #%d trattenuto in coda: mancano %s" % [
+				log_name, building.building_type_name, building.id, ", ".join(PackedStringArray(missing))])
+		elif was_held != null:
+			DebugLogging.print_input_gate("[INGREDIENTI] %s @ %s #%d ha gli ingredienti: può prendere il posto" % [
+				log_name, building.building_type_name, building.id])
+	_input_gate_held[job_key] = held
+	if not held:
+		return ""
+	return GameContext.tr_text("drawer_order_missing_materials").format({"materials": ", ".join(PackedStringArray(names))})
+
+
+# true se l'ordine `order_key` già su `building` segue la regola degli ingredienti (non riti, tenuti o cotture automatiche).
+static func is_input_gated_order(building: Building, order_key: String) -> bool:
+	return _is_evictable_kind(building, order_key)
 
 
 # true se nel deposito di `building` c'è almeno uno degli ingredienti di `recipe`.

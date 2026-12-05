@@ -60,6 +60,24 @@ static func print_chain(text: String) -> void:
 	if SHOW_JOB_CHAIN_LOGS:
 		print(text)
 
+# Righe [INGREDIENTI] della regola "niente posto senza ingredienti per un ciclo" (2026-12-05, richiesta utente —
+# ProductionEvictionService.update_input_gate): un ordine "Produci" trattenuto in coda perché mancano gli ingredienti, e
+# quando li ha e può prendere il posto. Solo ai cambi di stato. Accese per la prova; da spegnere a prova finita.
+const SHOW_INPUT_GATE_LOGS := true
+
+static func print_input_gate(text: String) -> void:
+	if SHOW_INPUT_GATE_LOGS:
+		print(text)
+
+# Righe [RIPONI] degli attrezzi in prestito riposti (2026-12-05, richiesta utente — ToolFetchService.
+# try_return_borrowed_tools): chi, cosa, dove e da dove parte (alla presa di un lavoro dalla lista o appena libero). Accese
+# per la prova del riponi alla presa; da spegnere a prova finita.
+const SHOW_BORROWED_TOOLS_LOGS := false
+
+static func print_borrowed_tools(text: String) -> void:
+	if SHOW_BORROWED_TOOLS_LOGS:
+		print(text)
+
 # Righe [WM CIBO] dei giorni di cibo del magazzino (2026-11-30, richiesta utente — FoodDaysAuditService): conti del WM
 # all'inventario e calorie entrate/uscite dall'inventario precedente.
 const SHOW_WM_FOOD_LOGS := false
