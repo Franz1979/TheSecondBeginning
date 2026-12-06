@@ -23,4 +23,5 @@ is_gate = true
 allows_ground_beneath = true
 required_space = 1
 has_door = false
+breachable = true
 visibility_radius = 2

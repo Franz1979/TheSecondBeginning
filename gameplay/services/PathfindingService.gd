@@ -137,6 +137,9 @@ static func move_with_collision(
 		var from_micro := Vector2i(from_position.floor())
 		if cell != null and cell.stream_positions.has(from_micro) and not cell.stream_crossings.has(from_micro):
 			displacement *= MovementTerrainService.STREAM_SPEED
+		# Breccia nelle mura e macerie (2026-12-06): si passa piano (MovementTerrainService.BREACH_SPEED / RUBBLE_SPEED).
+		if cell != null and cell.rough_passages.has(from_micro):
+			displacement *= float(cell.rough_passages[from_micro])
 	var next_position := from_position + displacement
 	if not blocked_test.is_valid():
 		return next_position

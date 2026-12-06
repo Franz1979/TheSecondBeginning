@@ -108,6 +108,12 @@ enum NotificationPopupType {
 	# Mercanti o famiglia che rinunciano dopo l'attesa massima davanti al cancello chiuso e se ne vanno (2026-12-05,
 	# VisitorService.tick_blocked). Stile "arrivi". Aggiunto IN CODA.
 	VISITORS_GAVE_UP,
+	# La banda è arrivata al varco nelle mura (2026-12-06, passo 2a — BandBreachService): sfonda il cancello o la palizzata,
+	# o scavalca il vallo. Stile "pericolo" (NotificationPopup.DANGER_TYPES). Aggiunto IN CODA.
+	BAND_BREACH,
+	# La banda rinuncia davanti alle mura e se ne va a mani vuote (2026-12-06, passo 2c). Stile "arrivi" come gli altri
+	# esiti della banda. Aggiunto IN CODA.
+	BAND_REPELLED,
 }
 
 # Bersaglio di un avviso (2026-12-04, richiesta utente): cliccando l'avviso mentre è a schermo la telecamera ci va

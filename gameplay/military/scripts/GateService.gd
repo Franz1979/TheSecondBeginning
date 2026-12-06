@@ -21,14 +21,25 @@ static func is_gate(building: Building) -> bool:
 		and not building.is_demolished
 
 
+# Cancello sfondato (2026-12-06, richiesta utente): Danneggiato, è una breccia (Building.is_rough_passage). Non si apre né
+# si chiude finché non lo si ripara sopra la soglia.
+static func is_broken(building: Building) -> bool:
+	return is_gate(building) and building.is_damaged()
+
+
+# Cancello che si può aprire o chiudere: completo e non sfondato.
+static func is_usable(building: Building) -> bool:
+	return is_gate(building) and not building.is_damaged()
+
+
 # Cancello con l'ordine di aprirlo o chiuderlo ancora da eseguire.
 static func is_order_open(building: Building) -> bool:
-	return is_gate(building) and building.gate_toggle_requested
+	return is_usable(building) and building.gate_toggle_requested
 
 
 # Pulsante del pannello: mette l'ordine se non c'è, lo toglie se c'è. true se adesso l'ordine c'è.
 static func toggle_order(building: Building) -> bool:
-	if not is_gate(building):
+	if not is_usable(building):
 		return false
 	building.gate_toggle_requested = not building.gate_toggle_requested
 	if DebugLogging.ENABLED and DebugLogging.SHOW_JOB_BOARD_LOGS:
@@ -52,7 +63,7 @@ static func apply_toggle(building: Building) -> void:
 # Task [Walk → Gate] di `worker` verso `building`: il cammino si ferma accanto al cancello chiuso, dal lato da cui arriva
 # (barriere di PathfindingService.find_path), o ci sale sopra se è aperto.
 static func build_task(worker: HumanIndividual, building: Building) -> Task:
-	if not is_gate(building):
+	if not is_usable(building):
 		return null
 	var definition := TaskDefinitionCache.get_definition(TASK_DEFINITION_PATH)
 	if definition == null:
@@ -86,7 +97,7 @@ static func order_all(world: World, want_open: bool) -> Dictionary:
 	var cancelled: Array[Building] = []
 	if world != null:
 		for building in world.buildings:
-			if not is_gate(building):
+			if not is_usable(building):
 				continue
 			if building.gate_open == want_open:
 				if building.gate_toggle_requested:
@@ -101,13 +112,16 @@ static func order_all(world: World, want_open: bool) -> Dictionary:
 	return {"ordered": ordered, "cancelled": cancelled}
 
 
-# Conteggi per la scheda 🛡️: {"open", "closed", "pending"} sui cancelli completi.
+# Conteggi per la scheda 🛡️: {"open", "closed", "pending", "broken"} sui cancelli completi; gli sfondati solo in "broken".
 static func counts(world: World) -> Dictionary:
-	var result := {"open": 0, "closed": 0, "pending": 0}
+	var result := {"open": 0, "closed": 0, "pending": 0, "broken": 0}
 	if world == null:
 		return result
 	for building in world.buildings:
 		if not is_gate(building):
+			continue
+		if building.is_damaged():
+			result["broken"] += 1
 			continue
 		result["open" if building.gate_open else "closed"] += 1
 		if building.gate_toggle_requested:

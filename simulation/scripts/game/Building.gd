@@ -382,6 +382,15 @@ var gate_toggle_requested: bool = false
 # MicrocellObstacles (percorsi) e dai controlli dei mucchi a terra. Un cantiere blocca come ogni cantiere.
 func is_walkable() -> bool:
 	return rules != null and (rules.walkable or (rules.is_gate and is_complete and gate_open))
+
+
+# Passaggio faticoso (2026-12-06, richiesta utente): mura Danneggiate (BuildingRules.breachable sotto la soglia, breccia) e
+# macerie di ogni tipo. Non bloccano il cammino ma lo rallentano (MovementTerrainService.BREACH_* / RUBBLE_*); per il
+# piazzamento e i mucchi restano occupate (MicrocellObstacles.cultivated_buildings, come la terra coltivata).
+func is_rough_passage() -> bool:
+	if rules == null or is_demolished:
+		return false
+	return is_rubble() or (rules.breachable and is_damaged())
 # Cantiere nel bosco (2026-10-18, richiesta utente — "prima disbosca, poi costruisci"): piazzato su celle con alberi o
 # cespugli vivi, il cantiere aspetta il taglio: niente lavoro di costruzione finché le sue celle non sono libere (solo i
 # lavori di taglio, SiteCutJobProvider). Si spegne da solo (BuildingMaintenanceService.finish_site_cuts). Salvato.

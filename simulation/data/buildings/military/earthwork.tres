@@ -17,5 +17,6 @@ linear_link_group = "defensive_wall"
 upgrades_to = "palisade"
 required_space = 1
 has_door = false
+breachable = true
 visibility_radius = 2
 non_flammable = true

@@ -44,17 +44,19 @@ static var music_stop: Callable = Callable()
 # true se la razzia parte (c'è qualcosa da prendere); false = niente da rubare, la banda se ne va e basta.
 static func start_raid(party: VisitorParty, world: World) -> bool:
 	var targets := _lootable_buildings(world, party.macro_coords, party.position)
-	if targets.is_empty():
-		if DebugLogging.ENABLED:
-			print("[BAND] Banda #%d: nessun edificio con qualcosa da prendere, niente razzia." % party.id)
-		return false
 	targets.resize(mini(targets.size(), RAID_MAX_TARGETS))
 	for i in range(party.members.size()):
 		var member: Dictionary = party.members[i]
-		member["raid_building"] = (targets[i % targets.size()] as Building).id
-		member["raid_done"] = false
+		member["raid_building"] = (targets[i % targets.size()] as Building).id if not targets.is_empty() else NO_BUILDING
+		member["raid_done"] = targets.is_empty()
 		member["loot"] = {}
 		member.erase("raid_path")
+	BandBreachService.clear(party)
+	# Niente a portata ma bottino dietro le mura (2026-12-06, passo 2a): la razzia parte dal varco.
+	if targets.is_empty() and not BandBreachService.start(party, world):
+		if DebugLogging.ENABLED:
+			print("[BAND] Banda #%d: nessun edificio con qualcosa da prendere, niente razzia." % party.id)
+		return false
 	party.phase = VisitorTypes.Phase.RAIDING
 	party.band_fleeing = false
 	party.band_loot_by_building.clear()
@@ -71,6 +73,10 @@ static func start_raid(party: VisitorParty, world: World) -> bool:
 # Un fotogramma di razzia (fase RAIDING): ognuno verso il suo edificio, preso il carico si ferma.
 static func step(party: VisitorParty, game_delta: float, world: World) -> void:
 	if world == null:
+		return
+	# Varco nelle mura in corso (2026-12-06, passo 2a): ognuno al suo posto (BandBreachService).
+	if BandBreachService.is_active(party):
+		BandBreachService.step(party, game_delta, world)
 		return
 	var step_length := VisitorService.MOVE_SPEED * game_delta * RAID_RUN_FACTOR
 	for i in range(party.members.size()):
@@ -172,6 +178,7 @@ static func finish_raid(party: VisitorParty, world: World) -> Dictionary:
 				head = pos
 		party.position = head
 	party.band_loot = loot
+	BandBreachService.clear(party)
 	party.band_outcome = VisitorTypes.BandOutcome.RAID_SUCCESS if not loot.is_empty() else VisitorTypes.BandOutcome.RAID_EMPTY
 	party.band_fleeing = true
 	party.phase = VisitorTypes.Phase.STAYING
@@ -189,7 +196,8 @@ static func raid_left(party: VisitorParty) -> void:
 	if party.band_fleeing and music_stop.is_valid():
 		music_stop.call()
 	var attacked := party.band_outcome == VisitorTypes.BandOutcome.RAID_SUCCESS \
-		or party.band_outcome == VisitorTypes.BandOutcome.RAID_EMPTY or party.band_outcome == VisitorTypes.BandOutcome.NOTHING_TO_TAKE
+		or party.band_outcome == VisitorTypes.BandOutcome.RAID_EMPTY or party.band_outcome == VisitorTypes.BandOutcome.NOTHING_TO_TAKE \
+		or party.band_outcome == VisitorTypes.BandOutcome.REPELLED_BY_WALLS
 	if attacked and BandVisitService.raid_emitter.is_valid():
 		BandVisitService.raid_emitter.call(party)
 
@@ -262,6 +270,55 @@ static func _is_food(rules: SecondaryResourceRules) -> bool:
 static func _value_per_space(resource_name: String) -> float:
 	var rules := CaloricCalculator.get_caloric_source_rules(resource_name)
 	return rules.trade_base_value / maxf(rules.space_per_unit, 0.001) if rules != null else 0.0
+
+
+# Versioni pubbliche per BandBreachService (2026-12-06).
+static func has_loot(building: Building) -> bool:
+	return _has_loot(building)
+
+
+static func building_reachable(cell: LiveMacroCell, from: Vector2i, building: Building) -> bool:
+	return _building_reachable(cell, from, building)
+
+
+static func distance_to_building(point: Vector2, building: Building) -> float:
+	return _distance_to_building(point, building)
+
+
+static func lootable_buildings(world: World, macro_coords: Vector2i, from: Vector2) -> Array:
+	return _lootable_buildings(world, macro_coords, from)
+
+
+# Un passo di corsa verso un punto (2026-12-06, posti del varco): lungo il percorso dei pipottini, rifatto se cambia un
+# blocco della macrocella. Se il punto non si raggiunge resta fermo (mai dritti attraverso un ostacolo). true = arrivato.
+static func run_to_point(party: VisitorParty, index: int, point: Vector2, step_length: float) -> bool:
+	var member: Dictionary = party.members[index]
+	var from: Vector2 = member.get("pos", party.position)
+	if from.distance_to(point) <= maxf(step_length, BandBreachService.POST_REACH_DISTANCE):
+		member["pos"] = point
+		return true
+	var block_version := PathfindingService.get_block_version(party.macro_coords)
+	if not member.has("raid_path") or int(member.get("raid_block_version", -1)) != block_version:
+		member["raid_block_version"] = block_version
+		var waypoints: Array = []
+		var cell := PathfindingService.get_live_cell(party.macro_coords)
+		var start := Vector2i(from.floor())
+		var goal_cell := Vector2i(point.floor())
+		if cell != null and cell.path_grid != null and PathfindingService._in_bounds(start) and start != goal_cell:
+			var cells := PathfindingService.find_path(cell, start, goal_cell)
+			if cells.is_empty():
+				member.erase("raid_path")
+				return false
+			for i in range(1, cells.size() - 1):
+				waypoints.append(Vector2(cells[i]) + Vector2(0.5, 0.5))
+		member["raid_path"] = waypoints
+		member["raid_goal"] = point
+	var path: Array = member["raid_path"]
+	while not path.is_empty() and from.distance_to(path[0]) <= PathfindingService.WAYPOINT_REACH_DISTANCE:
+		path.pop_front()
+	var goal: Vector2 = path[0] if not path.is_empty() else point
+	_advance_member(party, index, from, goal, path, step_length)
+	return false
 
 
 static func _has_loot(building: Building) -> bool:
@@ -350,15 +407,36 @@ static func _run_towards(party: VisitorParty, index: int, building: Building, st
 	while not path.is_empty() and from.distance_to(path[0]) <= PathfindingService.WAYPOINT_REACH_DISTANCE:
 		path.pop_front()
 	var goal: Vector2 = path[0] if not path.is_empty() else member.get("raid_goal", _approach_point(from, building))
+	_advance_member(party, index, from, goal, path, step_length)
+
+
+# Un passo di `party.members[index]` da `from` verso `goal` (primo waypoint di `path`, tolto se raggiunto). Breccia e
+# macerie (2026-12-06, passo 2b — LiveMacroCell.rough_passages): si va piano; nella breccia (muro rovinato ancora in piedi,
+# MovementTerrainService.BREACH_SPEED) si passa uno alla volta: se la microcella in cui si entrerebbe è di breccia e c'è
+# già un compagno, si aspetta. Macerie e cancello aperto: tutti insieme.
+static func _advance_member(party: VisitorParty, index: int, from: Vector2, goal: Vector2, path: Array, step_length: float) -> void:
+	var member: Dictionary = party.members[index]
+	var cell := PathfindingService.get_live_cell(party.macro_coords)
+	var here := Vector2i(from.floor())
+	if cell != null:
+		step_length *= float(cell.rough_passages.get(here, 1.0))
 	var to_goal := goal - from
-	if to_goal.length() <= step_length:
-		member["pos"] = goal
-		if not path.is_empty():
-			path.pop_front()
-	else:
-		member["pos"] = from + to_goal.normalized() * step_length
+	var reached := to_goal.length() <= step_length
+	var next_pos := goal if reached else from + to_goal.normalized() * step_length
+	var next_cell := Vector2i(next_pos.floor())
+	if cell != null and next_cell != here and _is_breach_cell(cell, next_cell):
+		for j in range(party.members.size()):
+			if j != index and Vector2i((party.members[j].get("pos", party.position) as Vector2).floor()) == next_cell:
+				return
+	member["pos"] = next_pos
+	if reached and not path.is_empty():
+		path.pop_front()
 	if to_goal.length() > 0.000001:
 		member["face"] = to_goal.normalized()
+
+
+static func _is_breach_cell(cell: LiveMacroCell, microcell: Vector2i) -> bool:
+	return cell.rough_passages.has(microcell) 		and is_equal_approx(float(cell.rough_passages[microcell]), MovementTerrainService.BREACH_SPEED)
 
 
 # Punto appena fuori dall'ingombro, dalla parte di chi arriva.

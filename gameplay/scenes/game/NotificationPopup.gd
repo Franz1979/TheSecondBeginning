@@ -34,6 +34,7 @@ const VISIT_TYPES: Array[NotificationTypes.NotificationPopupType] = [
 	# Esito della visita della banda (2026-12-03, richiesta utente): bottino, a mani vuote, niente da prendere.
 	NotificationTypes.NotificationPopupType.BAND_RAID_LOOT,
 	NotificationTypes.NotificationPopupType.BAND_RAID_NOTHING,
+	NotificationTypes.NotificationPopupType.BAND_REPELLED,
 	# Mercanti o famiglia stanchi di aspettare davanti al cancello chiuso (2026-12-05).
 	NotificationTypes.NotificationPopupType.VISITORS_GAVE_UP,
 ]
@@ -50,6 +51,7 @@ const DANGER_TYPES: Array[NotificationTypes.NotificationPopupType] = [
 	NotificationTypes.NotificationPopupType.BUILDING_FIRE,
 	NotificationTypes.NotificationPopupType.WILD_ANIMAL_ATTACK,
 	NotificationTypes.NotificationPopupType.BAND_ATTACK,
+	NotificationTypes.NotificationPopupType.BAND_BREACH,
 ]
 const DANGER_TEXT_COLOR := Color(1.0, 0.9, 0.86)
 

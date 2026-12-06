@@ -1364,6 +1364,12 @@ func _refresh_gate_button(building: Building) -> void:
 	if not gate_button.visible:
 		return
 	var icon := _command_icons[gate_button] as BuildingCommandIcon
+	# Cancello sfondato (2026-12-06): pulsante spento, il motivo nel tooltip.
+	gate_button.disabled = GateService.is_broken(building)
+	if gate_button.disabled:
+		icon.kind = BuildingCommandIcon.KIND_CLOSE_GATE if building.gate_open else BuildingCommandIcon.KIND_OPEN_GATE
+		gate_button.tooltip_text = TooltipText.wrap(tr("building_gate_broken_detail"))
+		return
 	if building.gate_toggle_requested:
 		icon.kind = BuildingCommandIcon.KIND_CANCEL_CLOSE_GATE if building.gate_open else BuildingCommandIcon.KIND_CANCEL_OPEN_GATE
 		gate_button.tooltip_text = TooltipText.wrap("%s\n%s" % [

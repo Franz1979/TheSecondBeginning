@@ -98,6 +98,7 @@ unlock_tool_task_assignment,Task assignment
 task_assignment_tooltip,Assignment
 task_assignment_dialog_title,Task assignment
 task_assignment_list_section,Queued
+task_assignment_list_section_count,Queued · {count} jobs
 task_assignment_list_empty,No queued tasks
 task_assignment_lock,Lock
 task_assignment_unlock,Unlock
@@ -2586,6 +2587,7 @@ band_outcome_left_in_peace,"They leave in peace, without touching the village."
 band_outcome_raid_success,Successful raid: they leave with the loot.
 band_outcome_raid_empty,Failed raid: they leave empty-handed.
 band_outcome_nothing_to_take,They found nothing to take and leave.
+band_outcome_repelled_by_walls,Raid repelled by the walls: they leave empty-handed.
 band_armament_poor,Poorly armed
 band_armament_armed,Well armed
 band_armament_well,Armed to the teeth
@@ -2598,8 +2600,13 @@ band_hunger_fed,Well fed
 band_hunger_hungry,Hungry
 band_hunger_desperate,Desperate
 notification_band_raid_loot,"Successful raid: {loot}."
+notification_band_raid_loot_walls_held,"Raid succeeded only outside the walls: {loot}. The walls held."
+notification_band_repelled_by_walls,"Raid repelled by the walls: the band gives up and leaves empty-handed."
 notification_band_raid_empty,"The band flees empty-handed."
 notification_band_raid_nothing,"The band finds nothing to take and leaves."
+notification_band_breach_gate,"The {count} raiders are at the closed gate, trying to break it down!"
+notification_band_breach_palisade,"The {count} raiders are at the palisade, trying to break through!"
+notification_band_breach_earthwork,"The {count} raiders are at the earthwork, trying to climb over it!"
 notification_merchants_blocked,"The merchant caravan can't find a way to the feast ground and waits outside: open the gate to let it in."
 notification_migrants_blocked,"The arriving family can't find a way to the village center and waits outside: open the gate to let it in."
 notification_merchants_blocked_exit,"The merchant caravan wants to leave but can't find a way out: open the gate."
@@ -2649,6 +2656,7 @@ military_event_band_peace,"A band left in peace. Click for details."
 military_event_band_raid,"Raid. Click for details."
 military_event_band_raid_empty,"Empty-handed raid. Click for details."
 military_event_band_nothing,"A band attacked but found nothing to take. Click for details."
+military_event_band_repelled,Band repelled by the walls
 notification_click_to_go,Click to go there.
 military_label_raid_duration,Raid duration
 military_hours,"{hours} hours"
@@ -2664,6 +2672,8 @@ military_experience_value,Military experience: {value}
 military_gates_title,Gates
 military_gates_open_tooltip,Open gates
 military_gates_closed_tooltip,Closed gates
+military_gates_broken_tooltip,"Broken gates: Integrity below 30%, people get through (slowly). They can't be opened or closed until repaired."
+building_gate_broken_detail,"Broken gate: Integrity below 30%, it is a breach and anyone gets through (slowly). Repair it to open or close it again."
 military_gates_pending_tooltip,"Gates to change: someone has to go there (Military row of the job list)."
 military_close_all_gates,Close all
 military_close_all_gates_tooltip,"Send someone to close every open gate (Military row of the job list)."

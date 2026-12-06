@@ -6,8 +6,9 @@ extends Action
 # (GateService.apply_toggle). Se l'ordine viene tolto o il cancello non c'è più, la Task si chiude senza effetti.
 
 const STAMINA_DRAIN_PER_DAY: float = 100.0
-# Lavoro per aprire o chiudere: circa un'ora di gioco a skill zero (100 al giorno = ~4,2 l'ora).
-const GATE_LABOR: float = 4.0
+# Lavoro per aprire o chiudere: 6 ore di gioco a skill zero (100 al giorno = ~4,2 l'ora), 4 ore a skill piena
+# (2026-12-06, richiesta utente: un cancello così grande non si muove in un'ora).
+const GATE_LABOR: float = 25.0
 
 var target_building: Building = null
 var _labor: float = 0.0

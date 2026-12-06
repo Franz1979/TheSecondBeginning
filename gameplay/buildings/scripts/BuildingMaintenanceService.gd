@@ -22,7 +22,9 @@ static func sync_damaged_buildings(world: World, game_data: GameData, effects: G
 	for building in world.buildings:
 		if building.rules == null:
 			continue
-		var affects_movement := not is_equal_approx(building.rules.movement_stamina_multiplier, 1.0)
+		# Mura che si sfondano (2026-12-06, BuildingRules.breachable): Danneggiate non bloccano più (breccia), quindi anche
+		# ostacoli e percorsi della cella vanno ricalcolati quando lo stato cambia.
+		var affects_movement := not is_equal_approx(building.rules.movement_stamina_multiplier, 1.0) or building.rules.breachable
 		var is_religious := building.rules.religious_radius > 0
 		if not affects_movement and not is_religious:
 			continue
@@ -30,6 +32,9 @@ static func sync_damaged_buildings(world: World, game_data: GameData, effects: G
 		if damaged:
 			damaged_ids[building.id] = true
 		if damaged != runtime.last_damaged_building_ids.has(building.id):
+			# Cancello sfondato (2026-12-06): non si apre né si chiude più, l'ordine in attesa cade (GateService.is_usable).
+			if damaged and building.rules.is_gate:
+				building.gate_toggle_requested = false
 			if affects_movement:
 				effects.refresh_building_cell(building)
 			if is_religious:

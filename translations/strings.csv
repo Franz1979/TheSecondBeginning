@@ -148,6 +148,7 @@ unlock_tool_task_assignment,Assegnazione compiti
 task_assignment_tooltip,Assegnazione
 task_assignment_dialog_title,Assegnazione compiti
 task_assignment_list_section,In coda
+task_assignment_list_section_count,In coda · {count} lavori
 task_assignment_list_empty,Nessun compito in coda
 task_assignment_lock,Blocca
 task_assignment_unlock,Sblocca
@@ -2673,6 +2674,7 @@ band_outcome_left_in_peace,"Se ne vanno in pace, senza toccare il villaggio."
 band_outcome_raid_success,Razzia riuscita: se ne vanno col bottino.
 band_outcome_raid_empty,Razzia fallita: se ne vanno a mani vuote.
 band_outcome_nothing_to_take,Non hanno trovato niente da prendere e se ne vanno.
+band_outcome_repelled_by_walls,Razzia respinta dalle mura: se ne vanno a mani vuote.
 band_armament_poor,Poco armati
 band_armament_armed,Ben armati
 band_armament_well,Armati fino ai denti
@@ -2685,8 +2687,13 @@ band_hunger_fed,Ben nutriti
 band_hunger_hungry,Affamati
 band_hunger_desperate,Disperati
 notification_band_raid_loot,"Razzia riuscita: {loot}."
+notification_band_raid_loot_walls_held,"Razzia riuscita solo fuori dalle mura: {loot}. Le mura hanno tenuto."
+notification_band_repelled_by_walls,"Razzia respinta dalle mura: la banda rinuncia e se ne va a mani vuote."
 notification_band_raid_empty,"La banda fugge a mani vuote."
 notification_band_raid_nothing,"La banda non trova niente da prendere e se ne va."
+notification_band_breach_gate,"I {count} razziatori sono al cancello chiuso e cercano di sfondarlo!"
+notification_band_breach_palisade,"I {count} razziatori sono alla palizzata e cercano di aprirsi un varco!"
+notification_band_breach_earthwork,"I {count} razziatori sono al vallo e cercano di scavalcarlo!"
 notification_merchants_blocked,"La carovana dei mercanti non trova un passaggio per lo Spiazzo delle feste e aspetta fuori: apri il cancello per farla entrare."
 notification_migrants_blocked,"La famiglia in arrivo non trova un passaggio fino al centro del villaggio e aspetta fuori: apri il cancello per farla entrare."
 notification_merchants_blocked_exit,"La carovana dei mercanti vuole ripartire ma non trova un'uscita: apri il cancello."
@@ -2736,6 +2743,7 @@ military_event_band_peace,"Una banda se n'è andata in pace. Clicca per i dettag
 military_event_band_raid,"Razzia. Clicca per i dettagli."
 military_event_band_raid_empty,"Razzia a mani vuote. Clicca per i dettagli."
 military_event_band_nothing,"Una banda ha attaccato ma non ha trovato niente da prendere. Clicca per i dettagli."
+military_event_band_repelled,Banda respinta dalle mura
 notification_click_to_go,Clicca per andare lì.
 military_label_raid_duration,Durata della razzia
 military_hours,"{hours} ore"
@@ -2751,6 +2759,8 @@ military_experience_value,Esperienza militare: {value}
 military_gates_title,Cancelli
 military_gates_open_tooltip,Cancelli aperti
 military_gates_closed_tooltip,Cancelli chiusi
+military_gates_broken_tooltip,"Cancelli sfondati: Integrità sotto il 30%, si passa (piano). Non si aprono né si chiudono finché non li ripari."
+building_gate_broken_detail,"Cancello sfondato: Integrità sotto il 30%, è una breccia e chiunque passa (piano). Va riparato per aprirlo o chiuderlo di nuovo."
 military_gates_pending_tooltip,"Cancelli da cambiare: qualcuno ci deve andare (riga Militare della lista dei lavori)."
 military_close_all_gates,Chiudi tutti
 military_close_all_gates_tooltip,"Manda qualcuno a chiudere ogni cancello aperto (riga Militare della lista dei lavori)."

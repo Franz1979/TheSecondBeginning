@@ -37,6 +37,8 @@ var ground_buildings: Dictionary = {}
 # Terra coltivata (2026-11-15, richiesta utente — BuildingRules.people_path_weight_scale > 0: campo, orto): non blocca il
 # cammino delle persone (is_free con allow_cultivated, solo dal pathfinding, che la fa pagare cara), ma per tutto il resto
 # (piazzamento, mucchi) è occupata. Microcella -> id edificio; cultivated_weights: microcella -> moltiplicatore del peso.
+# Stessa regola per i passaggi faticosi (2026-12-06, Building.is_rough_passage: breccia nelle mura, macerie), che però non
+# hanno un peso qui: il costo del percorso viene dai loro modificatori di movimento (MovementTerrainService).
 var cultivated_buildings: Dictionary = {}
 var cultivated_weights: Dictionary = {}
 # Microcelle chiuse agli animali (2026-11-15, BuildingRules.closed_to_animals): microcella -> id edificio.
@@ -93,9 +95,13 @@ func refresh_buildings(macro_coords: Vector2i, macro_world: World) -> void:
 		var is_ground: bool = building.rules != null and building.rules.walkable
 		var cultivated_weight: float = building.rules.people_path_weight_scale if building.rules != null and not is_walkable else 0.0
 		var is_closed: bool = building.rules != null and building.rules.closed_to_animals
+		var is_rough: bool = not is_walkable and building.is_rough_passage()
 		for microcell in BuildingFootprint.cells_of(building):
 			if is_closed:
 				animal_closed[microcell] = building.id
+			if is_rough:
+				cultivated_buildings[microcell] = building.id
+				continue
 			if cultivated_weight > 0.0:
 				cultivated_buildings[microcell] = building.id
 				cultivated_weights[microcell] = cultivated_weight

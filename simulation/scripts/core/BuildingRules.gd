@@ -152,6 +152,10 @@ extends Resource
 @export var linear_joins_group: String = ""
 # Cancello (2026-10-23, richiesta utente): attraversabile solo se l'istanza è aperta (Building.gate_open, Building.is_walkable).
 @export var is_gate: bool = false
+# Mura che si sfondano (2026-12-06, richiesta utente — palizzata, cancello, vallo): sotto la soglia "Danneggiato"
+# (Building.DURABILITY_DAMAGED_RATIO) l'istanza non blocca più, si passa piano e con fatica (breccia, Building.is_rough_passage,
+# MovementTerrainService.BREACH_*); riparata sopra la soglia torna a chiudere. Vale anche per l'usura.
+@export var breachable: bool = false
 # Strada sotto (2026-10-24, richiesta utente): un edificio calpestabile di suolo (walkable, es. sentiero, terra battuta) può
 # stare sulla stessa microcella di questo, sotto di lui (oggi il solo cancello). Vedi MicrocellObstacles.ground_hosts.
 @export var allows_ground_beneath: bool = false

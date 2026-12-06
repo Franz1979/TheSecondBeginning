@@ -10,6 +10,8 @@ extends RefCounted
 
 # Razzia subita (con o senza bottino): si impara anche perdendo.
 const RAID_SUFFERED_GAIN: float = 10.0
+# Razzia fermata dalle mura (2026-12-06, passo 2c, valore deciso dall'utente: come "Mostrati in forze" riuscito).
+const WALLS_HELD_GAIN: float = 8.0
 # Chiave della serie nella storia delle statistiche (GameData.village_influence_snapshots, accanto ai tipi di influenza):
 # un int fuori dai valori di InfluenceService.InfluenceType.
 const SNAPSHOT_KEY: int = 100
@@ -19,12 +21,21 @@ const BAR_MAX: float = 100.0
 
 # Il villaggio razziato: quello del centro verso cui vanno le bande (VisitorService.find_village_center).
 static func add_raid_suffered(world: World) -> void:
+	_add(world, RAID_SUFFERED_GAIN, "la razzia subita")
+
+
+# Le mura hanno fermato la banda (BandVisitService.tick, pazienza finita davanti al varco).
+static func add_walls_held(world: World) -> void:
+	_add(world, WALLS_HELD_GAIN, "le mura che hanno tenuto")
+
+
+static func _add(world: World, amount: float, reason: String) -> void:
 	var center := VisitorService.find_village_center(world)
 	if center == null:
 		return
 	var village := VillageService.find_village_by_center(GameSettings.active_human_folk, center.id)
 	if village == null:
 		return
-	village.add_military_experience(RAID_SUFFERED_GAIN)
-	DebugLogging.print_event("[MILITARY] %s: esperienza militare +%.0f per la razzia subita (ora %.0f)." % [
-		village.get_display_name(), RAID_SUFFERED_GAIN, village.military_experience])
+	village.add_military_experience(amount)
+	DebugLogging.print_event("[MILITARY] %s: esperienza militare +%.0f per %s (ora %.0f)." % [
+		village.get_display_name(), amount, reason, village.military_experience])

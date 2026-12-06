@@ -232,7 +232,7 @@ const DEFENSE_IDEA_ID := "village_defense"
 
 # Frase dell'esito per VisitorTypes.BandOutcome (NONE senza frase).
 const OUTCOME_KEYS: Array[String] = ["", "band_outcome_left_in_peace", "band_outcome_raid_success", "band_outcome_raid_empty",
-	"band_outcome_nothing_to_take"]
+	"band_outcome_nothing_to_take", "band_outcome_repelled_by_walls"]
 
 
 # Contenuto della finestra della banda (BandDialog.open_band), frasi già tradotte, numeri solo nel log [BAND]:
@@ -328,16 +328,60 @@ static func tick(game_data: GameData, world: World, now: float, effects: GameEff
 			BandRaidService.scare_villagers(party, individuals, world, game_data)
 		# Razzia finita (2026-12-03): tutti hanno il loro carico, la banda fugge; avviso col bottino.
 		if party.phase == VisitorTypes.Phase.RAIDING:
+			# Varco nelle mura (2026-12-06, passo 2a — BandBreachService): se si apre una via chi è a mani vuote riparte;
+			# arrivati tutti al varco, avviso rosso; finita la pazienza la razzia finisce come sempre (sotto).
+			if BandBreachService.is_active(party):
+				if BandBreachService.resume_if_open(party, world):
+					continue
+				var arrived_day := float(party.band_breach.get(BandBreachService.ARRIVED_DAY, -1.0))
+				if arrived_day < 0.0:
+					if BandBreachService.all_arrived(party):
+						party.band_breach[BandBreachService.ARRIVED_DAY] = now
+						# Pazienza (2c): una scadenza, che le perdite accorciano (BandBreachService.register_loss).
+						party.band_breach[BandBreachService.DEADLINE_DAY] = now + BandBreachService.patience_days(party)
+						if effects != null and not bool(party.band_breach.get(BandBreachService.NOTIFIED, false)):
+							party.band_breach[BandBreachService.NOTIFIED] = true
+							effects.notify(NotificationTypes.NotificationPopupType.BAND_BREACH,
+								GameContext.tr_text(BandBreachService.notification_key(party)).format({"count": party.members.size()}),
+								false, NotificationTypes.target_point(party.macro_coords, BandBreachService.breach_target(party)))
+					continue
+				if now < BandBreachService.deadline_day(party):
+					continue
+				if DebugLogging.ENABLED:
+					print("[BAND] Banda #%d: pazienza finita davanti al varco, se ne va." % party.id)
+				party.band_breach[BandBreachService.GIVEN_UP] = true
+				for member in party.members:
+					member["raid_done"] = true
+			# Presi i carichi a portata (2026-12-06, passo 2a): se dietro le mura c'è altro e qualcuno è a mani vuote, varco.
+			elif BandRaidService.all_done(party) and party.band_breach.is_empty() and BandBreachService.start(party, world):
+				continue
 			if BandRaidService.all_done(party):
+				# Le mura hanno tenuto (2026-12-06, passo 2c): pazienza finita davanti al varco. A mani vuote = "Razzia
+				# respinta dalle mura"; con qualcosa preso fuori = razzia riuscita, ma l'avviso dice che le mura hanno
+				# tenuto. In tutti e due i casi esperienza militare +8 (al posto del +10 della razzia subita).
+				var walls_held := not party.band_breach.is_empty() and bool(party.band_breach.get(BandBreachService.GIVEN_UP, false))
 				var loot := BandRaidService.finish_raid(party, world)
+				if walls_held and loot.is_empty():
+					party.band_outcome = VisitorTypes.BandOutcome.REPELLED_BY_WALLS
 				BandHistoryService.record_outcome(game_data, party, now)
-				MilitaryExperienceService.add_raid_suffered(world)
+				if walls_held:
+					MilitaryExperienceService.add_walls_held(world)
+				else:
+					MilitaryExperienceService.add_raid_suffered(world)
 				if effects != null:
 					# Il bottino in breve; il resoconto si apre da solo quando escono dalla mappa (GameScene._on_band_raid_suffered).
-					effects.notify(NotificationTypes.NotificationPopupType.BAND_RAID_LOOT,
-						GameContext.tr_text("notification_band_raid_loot").format({"loot": BandRaidService.loot_text(loot)})
-						if not loot.is_empty() else GameContext.tr_text("notification_band_raid_empty"), false,
-						NotificationTypes.target_party(party.id))
+					if walls_held and loot.is_empty():
+						effects.notify(NotificationTypes.NotificationPopupType.BAND_REPELLED,
+							GameContext.tr_text("notification_band_repelled_by_walls"), false, NotificationTypes.target_party(party.id))
+					elif walls_held:
+						effects.notify(NotificationTypes.NotificationPopupType.BAND_RAID_LOOT,
+							GameContext.tr_text("notification_band_raid_loot_walls_held").format({"loot": BandRaidService.loot_text(loot)}),
+							false, NotificationTypes.target_party(party.id))
+					else:
+						effects.notify(NotificationTypes.NotificationPopupType.BAND_RAID_LOOT,
+							GameContext.tr_text("notification_band_raid_loot").format({"loot": BandRaidService.loot_text(loot)})
+							if not loot.is_empty() else GameContext.tr_text("notification_band_raid_empty"), false,
+							NotificationTypes.target_party(party.id))
 			continue
 		if party.phase != VisitorTypes.Phase.STAYING:
 			continue

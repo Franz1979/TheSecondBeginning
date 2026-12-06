@@ -51,6 +51,10 @@ var towing_surfaces: Dictionary = {}
 # da MovementTerrainService.rebuild. Lì valgono i moltiplicatori del guado al posto di quelli del ruscello (umani, travois,
 # peso del percorso, animali).
 var stream_crossings: Dictionary = {}
+# Passaggi faticosi (2026-12-06, Building.is_rough_passage: breccia nelle mura, macerie): microcella -> velocità, costruita
+# insieme a movement_modifiers da MovementTerrainService.rebuild. La legge il movimento degli animali e dei visitatori
+# (PathfindingService.move_with_collision); le persone la hanno già in movement_modifiers.
+var rough_passages: Dictionary = {}
 # Microcelle con almeno un albero o arbusto (Vector2i -> true), ricavate da cached_vegetation_positions SOLO quando un
 # pipottino che traina chiede il bosco qui (MovementTerrainService._forest_cells): niente lavoro al taglio né alla
 # rigenerazione. forest_cells_version = vegetation_layout_version da cui sono state ricavate (-1 = mai): se la vegetazione

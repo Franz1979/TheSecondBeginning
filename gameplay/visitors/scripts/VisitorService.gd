@@ -867,12 +867,20 @@ static func advance(party: VisitorParty, game_delta: float, live_cells: Dictiona
 
 # Distanza della banda dal bordo del villaggio: dall'ingombro (rettangolo) dell'edificio più vicino nella sua macrocella,
 # esclusi sentieri e guadi (MOVEMENT, possono allungarsi fuori dal villaggio), macerie e demoliti. INF se nessuno.
+# Esclusi anche le mura (palizzata, vallo, cancello: MicrocellObstacles.BARRIER_TYPES) e le fosse dei rifiuti
+# (2026-12-06, richiesta utente): con le capanne lontane dalle mura la banda arriva a ridosso delle mura, dove la strada
+# si chiude (_on_blocked_stop la ferma lì come arrivata: grido, avviso, sosta).
+const BAND_EDGE_IGNORED_TYPES: Array[String] = ["waste_pit"]
+
+
 static func band_edge_distance(party: VisitorParty, world: World) -> float:
 	var nearest := INF
 	for building in world.buildings:
 		if building.rules == null or building.is_demolished \
 				or building.macro_x != party.macro_coords.x or building.macro_y != party.macro_coords.y \
-				or building.rules.category == BuildingTypes.Category.MOVEMENT or building.rules.category == BuildingTypes.Category.RUINS:
+				or building.rules.category == BuildingTypes.Category.MOVEMENT or building.rules.category == BuildingTypes.Category.RUINS \
+				or MicrocellObstacles.BARRIER_TYPES.has(building.building_type_name) \
+				or BAND_EDGE_IGNORED_TYPES.has(building.building_type_name):
 			continue
 		var low := Vector2(building.micro_x, building.micro_y)
 		var high := low + Vector2(BuildingFootprint.size_of(building))

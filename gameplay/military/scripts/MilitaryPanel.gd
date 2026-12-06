@@ -19,9 +19,9 @@ const STATUS_TAB := 0
 const EVENTS_TAB := 1
 # Simbolo e colore per VisitorTypes.BandOutcome: banda ancora qui, se ne va in pace, razzia (con o senza bottino), niente
 # da prendere.
-const EVENT_SYMBOLS: Array[String] = ["👣", "🕊️", "⚔️", "⚔️", "⚔️"]
+const EVENT_SYMBOLS: Array[String] = ["👣", "🕊️", "⚔️", "⚔️", "⚔️", "🛡️"]
 const EVENT_TOOLTIP_KEYS: Array[String] = ["military_event_band_present", "military_event_band_peace",
-	"military_event_band_raid", "military_event_band_raid_empty", "military_event_band_nothing"]
+	"military_event_band_raid", "military_event_band_raid_empty", "military_event_band_nothing", "military_event_band_repelled"]
 const RAID_COLOR := Color(1.0, 0.55, 0.3)
 const PEACE_COLOR := Color(0.6, 0.85, 0.6)
 const ICON_SIZE := Vector2(22, 17)
@@ -44,6 +44,7 @@ var _gates_box: VBoxContainer
 var _gates_open_chip: PanelContainer
 var _gates_closed_chip: PanelContainer
 var _gates_pending_chip: PanelContainer
+var _gates_broken_chip: PanelContainer
 var _close_gates_button: Button
 var _open_gates_button: Button
 var _tabs: TabContainer
@@ -127,9 +128,11 @@ func _fill_gates() -> void:
 	_gates_open_chip = _chip("military_gates_open_tooltip", CHIP_TEXT_COLOR)
 	_gates_closed_chip = _chip("military_gates_closed_tooltip", CHIP_TEXT_COLOR)
 	_gates_pending_chip = _chip("military_gates_pending_tooltip", PENDING_COLOR)
+	_gates_broken_chip = _chip("military_gates_broken_tooltip", RAID_COLOR)
 	header.add_child(_gates_open_chip)
 	header.add_child(_gates_closed_chip)
 	header.add_child(_gates_pending_chip)
+	header.add_child(_gates_broken_chip)
 	_gates_box.add_child(header)
 	var buttons := HBoxContainer.new()
 	buttons.add_theme_constant_override("separation", 6)
@@ -185,13 +188,16 @@ func _refresh_gates() -> void:
 	var open_count := int(counts["open"])
 	var closed_count := int(counts["closed"])
 	var pending := int(counts["pending"])
-	_gates_box.visible = open_count + closed_count > 0
+	var broken := int(counts["broken"])
+	_gates_box.visible = open_count + closed_count + broken > 0
 	if not _gates_box.visible:
 		return
 	_set_chip(_gates_open_chip, "🔓", open_count)
 	_set_chip(_gates_closed_chip, "🔒", closed_count)
 	_set_chip(_gates_pending_chip, "🚶", pending)
 	_gates_pending_chip.visible = pending > 0
+	_set_chip(_gates_broken_chip, "💥", broken)
+	_gates_broken_chip.visible = broken > 0
 	_close_gates_button.disabled = open_count == 0 and pending == 0
 	_open_gates_button.disabled = closed_count == 0 and pending == 0
 
@@ -250,7 +256,7 @@ func _rebuild_events() -> void:
 		row.toggle_mode = true
 		row.button_pressed = _expanded.has(party_id)
 		row.tooltip_text = TooltipText.wrap(tr(EVENT_TOOLTIP_KEYS[outcome]))
-		if outcome == VisitorTypes.BandOutcome.LEFT_IN_PEACE:
+		if outcome == VisitorTypes.BandOutcome.LEFT_IN_PEACE or outcome == VisitorTypes.BandOutcome.REPELLED_BY_WALLS:
 			row.add_theme_color_override("font_color", PEACE_COLOR)
 		elif outcome != VisitorTypes.BandOutcome.NONE:
 			row.add_theme_color_override("font_color", RAID_COLOR)

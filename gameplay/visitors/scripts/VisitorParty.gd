@@ -49,6 +49,12 @@ var band_loot: Dictionary = {}
 # "band_loot_by_building").
 var band_outcome: int = VisitorTypes.BandOutcome.NONE
 var band_loot_by_building: Dictionary = {}
+# Varco nelle mura durante la razzia (2026-12-06, passo 2a — BandBreachService): chiavi BandBreachService.BUILDING_ID,
+# CELL_X/Y, KIND, ARRIVED_DAY, NOTIFIED, GIVEN_UP; {} = nessuno. Nei membri "siege_post", "siege_arrived",
+# "siege_worker". Salvati ("band_breach" e nei membri).
+var band_breach: Dictionary = {}
+# Uomini della banda caduti (2026-12-06, passo 2c — BandBreachService.register_loss; oggi nessuno muore). Salvato.
+var band_losses: int = 0
 # Merci della carovana dei mercanti (2026-11-29, MerchantVisitService.roll_goods all'arrivo): nome risorsa -> quantità
 # (int). Vuoto per gli altri gruppi. Salvato ("goods"); calerà con gli scambi.
 var goods: Dictionary = {}
@@ -126,6 +132,13 @@ func to_save_data() -> Dictionary:
 			"raid_building": int(member.get("raid_building", -1)),
 			"raid_done": bool(member.get("raid_done", true)),
 			"loot": (member.get("loot", {}) as Dictionary).duplicate(),
+			"has_siege_post": member.has("siege_post"),
+			"siege_x": (member.get("siege_post", Vector2.ZERO) as Vector2).x,
+			"siege_y": (member.get("siege_post", Vector2.ZERO) as Vector2).y,
+			"siege_arrived": bool(member.get("siege_arrived", false)),
+			"siege_worker": bool(member.get("siege_worker", false)),
+			"siege_crossed": bool(member.get("siege_crossed", false)),
+			"siege_on_top": bool(member.get("siege_on_top", false)),
 		})
 	return {
 		"id": id,
@@ -152,6 +165,8 @@ func to_save_data() -> Dictionary:
 		"band_loot": band_loot.duplicate(),
 		"band_outcome": band_outcome,
 		"band_loot_by_building": band_loot_by_building.duplicate(true),
+		"band_breach": band_breach.duplicate(),
+		"band_losses": band_losses,
 		"goods": goods.duplicate(),
 		"deal": deal.duplicate(true),
 		"thought_idea_id": thought_idea_id,
@@ -208,6 +223,26 @@ static func from_save_data(data: Dictionary) -> VisitorParty:
 	party.band_fleeing = bool(data.get("band_fleeing", false))
 	party.band_loot = _int_dictionary(data.get("band_loot", {}))
 	party.band_outcome = int(data.get("band_outcome", VisitorTypes.BandOutcome.NONE))
+	party.band_losses = int(data.get("band_losses", 0))
+	var raw_breach: Variant = data.get("band_breach", {})
+	if raw_breach is Dictionary and not (raw_breach as Dictionary).is_empty():
+		party.band_breach = {
+			BandBreachService.BUILDING_ID: int(raw_breach.get(BandBreachService.BUILDING_ID, -1)),
+			BandBreachService.CELL_X: int(raw_breach.get(BandBreachService.CELL_X, 0)),
+			BandBreachService.CELL_Y: int(raw_breach.get(BandBreachService.CELL_Y, 0)),
+			BandBreachService.KIND: String(raw_breach.get(BandBreachService.KIND, "")),
+			BandBreachService.ARRIVED_DAY: float(raw_breach.get(BandBreachService.ARRIVED_DAY, -1.0)),
+			BandBreachService.NOTIFIED: bool(raw_breach.get(BandBreachService.NOTIFIED, false)),
+			BandBreachService.GIVEN_UP: bool(raw_breach.get(BandBreachService.GIVEN_UP, false)),
+			BandBreachService.INSIDE_X: int(raw_breach.get(BandBreachService.INSIDE_X, -1)),
+			BandBreachService.INSIDE_Y: int(raw_breach.get(BandBreachService.INSIDE_Y, -1)),
+			BandBreachService.CLIMBABLE: bool(raw_breach.get(BandBreachService.CLIMBABLE, false)),
+			BandBreachService.HAS_EARTHWORK: bool(raw_breach.get(BandBreachService.HAS_EARTHWORK, false)),
+			BandBreachService.CROSSING: bool(raw_breach.get(BandBreachService.CROSSING, false)),
+			BandBreachService.CLIMB_HOURS: float(raw_breach.get(BandBreachService.CLIMB_HOURS, 0.0)),
+		}
+		if raw_breach.has(BandBreachService.DEADLINE_DAY):
+			party.band_breach[BandBreachService.DEADLINE_DAY] = float(raw_breach[BandBreachService.DEADLINE_DAY])
 	var raw_by_building = data.get("band_loot_by_building", {})
 	if raw_by_building is Dictionary:
 		for key in raw_by_building:
@@ -268,6 +303,14 @@ static func from_save_data(data: Dictionary) -> VisitorParty:
 		if bool(raw_member.get("has_pos", false)):
 			party.members[party.members.size() - 1]["pos"] = Vector2(float(raw_member.get("pos_x", 0.0)), float(raw_member.get("pos_y", 0.0)))
 			party.members[party.members.size() - 1]["face"] = Vector2(float(raw_member.get("face_x", 1.0)), float(raw_member.get("face_y", 0.0)))
+		# Posto al varco (2026-12-06, BandBreachService).
+		if bool(raw_member.get("has_siege_post", false)):
+			var loaded_member: Dictionary = party.members[party.members.size() - 1]
+			loaded_member["siege_post"] = Vector2(float(raw_member.get("siege_x", 0.0)), float(raw_member.get("siege_y", 0.0)))
+			loaded_member["siege_arrived"] = bool(raw_member.get("siege_arrived", false))
+			loaded_member["siege_worker"] = bool(raw_member.get("siege_worker", false))
+			loaded_member["siege_crossed"] = bool(raw_member.get("siege_crossed", false))
+			loaded_member["siege_on_top"] = bool(raw_member.get("siege_on_top", false))
 	party.queue_formed = bool(data.get("queue_formed", true))
 	if bool(data.get("has_camp_center", false)):
 		party.camp_center = Vector2(float(data.get("camp_x", 0.0)), float(data.get("camp_y", 0.0)))

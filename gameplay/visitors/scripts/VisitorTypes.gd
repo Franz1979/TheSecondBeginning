@@ -53,4 +53,6 @@ enum BandNature { PEACEFUL, NEUTRAL, WARLIKE }
 # Esito della visita della banda (2026-12-03, richiesta utente — resoconto nella finestra mentre se ne va): NONE finché è
 # qui; poi in pace, razzia riuscita, razzia a mani vuote (magazzini svuotati da altri prima), niente da prendere. Con la
 # difesa verranno respinti/sconfitti, in coda. Salvato (VisitorParty.band_outcome).
-enum BandOutcome { NONE, LEFT_IN_PEACE, RAID_SUCCESS, RAID_EMPTY, NOTHING_TO_TAKE }
+# REPELLED_BY_WALLS (2026-12-06, passo 2c — BandBreachService): finita la pazienza davanti alle mura, se ne vanno a mani
+# vuote. In coda.
+enum BandOutcome { NONE, LEFT_IN_PEACE, RAID_SUCCESS, RAID_EMPTY, NOTHING_TO_TAKE, REPELLED_BY_WALLS }

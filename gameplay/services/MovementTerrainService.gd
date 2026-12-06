@@ -40,6 +40,12 @@ const TOWING_SPEED_FOREST: float = 0.5
 const STREAM_STAMINA: float = 2.0
 const STREAM_SPEED: float = 0.5
 const TOWING_SPEED_STREAM: float = 0.6
+# Passaggi faticosi (2026-12-06, richiesta utente — Building.is_rough_passage): nella breccia delle mura (pezzo Danneggiato)
+# si passa piano e con fatica; sulle macerie (anche di una capanna crollata) un po' meno.
+const BREACH_SPEED: float = 0.33
+const BREACH_STAMINA: float = 2.0
+const RUBBLE_SPEED: float = 0.5
+const RUBBLE_STAMINA: float = 1.5
 # Guado di pietre (2026-10-31, richiesta utente): su una microcella di LiveMacroCell.stream_crossings il ruscello non
 # moltiplica più; valgono solo i moltiplicatori dell'edificio (stone_ford.tres: fatica 1.5, velocità 0.7, traino 0.6).
 # Danneggiato = come il ruscello nudo (le pietre smosse non aiutano).
@@ -54,11 +60,21 @@ static func rebuild(cell: LiveMacroCell, macro_world: World) -> void:
 	var modifiers: Dictionary = {}
 	var towing_surfaces: Dictionary = {}
 	var stream_crossings: Dictionary = {}
+	var rough_passages: Dictionary = {}
 	if macro_world != null:
 		for building in macro_world.buildings:
 			if building.macro_x != cell.macro_x or building.macro_y != cell.macro_y:
 				continue
 			if not building.is_complete or building.is_demolished or building.rules == null:
+				continue
+			if not building.is_walkable() and building.is_rough_passage():
+				var rubble := building.is_rubble()
+				var rough_stamina: float = RUBBLE_STAMINA if rubble else BREACH_STAMINA
+				var rough_speed: float = RUBBLE_SPEED if rubble else BREACH_SPEED
+				for key in BuildingFootprint.cells_of(building):
+					var rough_existing: Vector2 = modifiers.get(key, Vector2.ONE)
+					modifiers[key] = Vector2(rough_existing.x * rough_stamina, rough_existing.y * rough_speed)
+					rough_passages[key] = rough_speed
 				continue
 			if building.rules.requires_narrow_stream:
 				if building.is_damaged():
@@ -86,6 +102,7 @@ static func rebuild(cell: LiveMacroCell, macro_world: World) -> void:
 	cell.movement_modifiers = modifiers
 	cell.towing_surfaces = towing_surfaces
 	cell.stream_crossings = stream_crossings
+	cell.rough_passages = rough_passages
 	cell.movement_version = _next_version
 	_next_version += 1
 
