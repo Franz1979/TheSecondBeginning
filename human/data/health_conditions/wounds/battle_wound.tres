@@ -1,0 +1,21 @@
+[gd_resource type="Resource" script_class="HealthConditionRules" format=3]
+
+[ext_resource type="Script" path="res://human/scripts/core/HealthConditionRules.gd" id="1_condition"]
+
+[resource]
+script = ExtResource("1_condition")
+id = "battle_wound"
+display_name = "wound_battle"
+category = 1
+severity = 1
+age_bands = Array[int]([0, 1, 2, 3, 4, 5])
+immediate_health_loss = 0.0
+min_duration_days = 6
+max_duration_days = 10
+daily_health_loss = 100.0
+daily_happiness_loss = 60.0
+bed_rest = true
+recovery_health_ratio = 0.55
+convalescence_daily_health_loss = 10.0
+convalescence_daily_happiness_loss = 30.0
+convalescence_bed_rest = true

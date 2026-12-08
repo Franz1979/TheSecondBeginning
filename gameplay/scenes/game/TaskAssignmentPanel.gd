@@ -261,6 +261,46 @@ func _ready() -> void:
 	add_child(HSeparator.new())
 	_build_list_section()
 	_build_settings_section()
+	_debug_instance = weakref(self) # TEMPORANEO misura del cassetto (2026-12-07)
+
+
+# --- TEMPORANEO misura del cassetto (2026-12-07): pezzi visibili per parte, letti da Perf3D ogni intervallo. ---
+# "pezzi" = nodi CanvasItem visibili; "disegnati" = quelli con un _draw proprio (icone disegnate a poligoni).
+static var _debug_instance: WeakRef = null
+
+
+static func debug_count_line() -> String:
+	if _debug_instance == null:
+		return ""
+	var panel := _debug_instance.get_ref() as TaskAssignmentPanel
+	if panel == null or not panel.is_inside_tree() or not panel.is_visible_in_tree():
+		return ""
+	var parts := PackedStringArray()
+	var counted: Dictionary = {}
+	for part in [["bottoni", panel._command_row], ["in coda", panel._list_box], ["in corso", panel._in_progress_box]]:
+		var node: Node = part[1]
+		if node == null:
+			continue
+		var tally := [0, 0]
+		_debug_count(node, tally, counted)
+		parts.append("%s %d (disegnati %d)" % [part[0], tally[0], tally[1]])
+	var rest := [0, 0]
+	_debug_count(panel, rest, counted)
+	parts.append("resto %d (disegnati %d)" % [rest[0], rest[1]])
+	return "[PERF3D]   cassetto: " + ", ".join(parts)
+
+
+static func _debug_count(node: Node, tally: Array, counted: Dictionary) -> void:
+	if node is CanvasItem and not (node as CanvasItem).visible:
+		return
+	if not counted.has(node):
+		counted[node] = true
+		if node is CanvasItem:
+			tally[0] += 1
+			if node.get_script() != null and node.has_method("_draw"):
+				tally[1] += 1
+	for child in node.get_children():
+		_debug_count(child, tally, counted)
 
 
 func _build_new_task_section() -> void:
@@ -390,9 +430,7 @@ func _build_command_button(action: Dictionary) -> Button:
 	center.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	button.add_child(center)
-	var icon := IconRegistry.get_command_button_icon_node(String(action.get("icon", "")))
-	icon.custom_minimum_size = Vector2(BUTTON_ICON_SIDE, BUTTON_ICON_SIDE)
-	icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var icon := _baked_command_icon(String(action.get("icon", "")), BUTTON_ICON_SIDE)
 	center.add_child(icon)
 	return button
 
@@ -429,10 +467,14 @@ func _build_list_section() -> void:
 	_modal_shade.visible = false
 	area.add_child(_modal_shade)
 	_list_box = _build_section(sections, tr("task_assignment_list_section"), QUEUED_STRETCH)
+	_list_title = _list_box.get_parent().get_parent().get_child(0) as Label
+	_setup_virtual_section(false, _list_box)
 	sections.add_child(HSeparator.new())
 	_in_progress_box = _build_section(
 		sections, tr("task_assignment_in_progress_section"), IN_PROGRESS_STRETCH, tr("task_assignment_in_progress_tooltip")
 	)
+	# Solo le righe visibili anche qui (2026-12-07, passo 2: come "In coda").
+	_setup_virtual_section(true, _in_progress_box)
 	_build_workload_bar()
 	# Strato ancorato in basso, alto quanto il suo contenuto (_fit_settings_overlay).
 	_settings_overlay = PanelContainer.new()
@@ -536,12 +578,21 @@ func set_in_progress_entries(entries: Array[Dictionary]) -> void:
 		_apply_in_progress_entries(entries)
 
 
+# Titolo "In coda · N lavori" (2026-12-07, richiesta utente: come "In corso · 20 al lavoro su 24"), rifatto solo quando
+# il numero cambia.
+var _list_title: Label = null
+var _list_title_count: int = -1
+
+
 func _apply_list_entries(entries: Array[Dictionary]) -> void:
+	if _list_title != null and entries.size() != _list_title_count:
+		_list_title_count = entries.size()
+		_list_title.text = tr("task_assignment_list_section_count").format({"count": _list_title_count})
 	var signature := _entries_signature(entries)
 	if signature == _list_signature:
 		return
 	_list_signature = signature
-	_fill_box(_list_box, entries, false, tr("task_assignment_list_empty"))
+	_fill_virtual(false, entries, tr("task_assignment_list_empty"))
 
 
 func _apply_in_progress_entries(entries: Array[Dictionary]) -> void:
@@ -549,7 +600,7 @@ func _apply_in_progress_entries(entries: Array[Dictionary]) -> void:
 	if signature == _in_progress_signature:
 		return
 	_in_progress_signature = signature
-	_fill_box(_in_progress_box, entries, true, tr("task_assignment_in_progress_empty"))
+	_fill_virtual(true, entries, tr("task_assignment_in_progress_empty"))
 
 
 # Righe rifatte solo quando qualcosa di ciò che mostrano cambia davvero.
@@ -619,6 +670,191 @@ func _fill_box(box: VBoxContainer, entries: Array[Dictionary], in_progress: bool
 			box.add_child(row)
 		if row.get_index() != i:
 			box.move_child(row, i)
+
+
+# Solo le righe visibili (2026-12-06, scatti col cassetto aperto: ogni voce era una riga da 10-15 pezzi anche fuori dallo
+# scorrimento, fino a 13.000 oggetti 2D e +8-15 ms di GPU a fotogramma). Per sezione si tengono tutte le voci, ma esistono
+# davvero solo le righe che cadono nella finestra dello scorrimento, più VIRTUAL_MARGIN_ROWS sopra e sotto; due spaziatori
+# vuoti hanno l'altezza delle righe mancanti, così la barra di scorrimento resta giusta. Scorrendo, le righe che escono si
+# tolgono e quelle che entrano si fanno (o si riusano, stessa firma di _fill_box). Altezza di una riga: misurata quando è
+# stata visibile, altrimenti l'ultima misurata della sua forma (con o senza seconda riga).
+# "In coda" (passo 1) e "In corso" (passo 2, 2026-12-07); _fill_box non è più usata dalle due sezioni.
+const VIRTUAL_MARGIN_ROWS: int = 3
+const VIRTUAL_FALLBACK_ROWS: int = 15
+var _virtual_boxes: Dictionary = {}  # sezione -> VBoxContainer delle righe
+var _virtual_scrolls: Dictionary = {}  # sezione -> ScrollContainer
+var _virtual_spacers: Dictionary = {}  # sezione -> [spaziatore sopra, spaziatore sotto]
+var _virtual_empty_labels: Dictionary = {}  # sezione -> Label "nessun compito"
+var _virtual_entries: Dictionary = {false: [], true: []}
+var _virtual_keys: Dictionary = {false: [], true: []}  # chiave unica per posizione (una chiave doppia ha il suo suffisso)
+var _virtual_heights_by_key: Dictionary = {false: {}, true: {}}
+var _virtual_heights_by_shape: Dictionary = {false: {false: 22.0, true: 30.0}, true: {false: 22.0, true: 30.0}}
+var _virtual_update_queued: Dictionary = {false: false, true: false}
+
+
+func _setup_virtual_section(in_progress: bool, box: VBoxContainer) -> void:
+	var scroll := box.get_parent() as ScrollContainer
+	_virtual_boxes[in_progress] = box
+	_virtual_scrolls[in_progress] = scroll
+	var spacers: Array[Control] = []
+	for i in range(2):
+		var spacer := Control.new()
+		spacer.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		spacer.visible = false
+		box.add_child(spacer)
+		spacers.append(spacer)
+	_virtual_spacers[in_progress] = spacers
+	var empty_label := Label.new()
+	empty_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	empty_label.add_theme_font_size_override("font_size", LIST_FONT_SIZE)
+	empty_label.modulate = Color(1, 1, 1, 0.7)
+	empty_label.visible = false
+	box.add_child(empty_label)
+	_virtual_empty_labels[in_progress] = empty_label
+	scroll.get_v_scroll_bar().value_changed.connect(func(_value: float) -> void: _queue_virtual_update(in_progress))
+	scroll.resized.connect(func() -> void: _queue_virtual_update(in_progress))
+
+
+func _fill_virtual(in_progress: bool, entries: Array[Dictionary], empty_text: String) -> void:
+	var latest: Dictionary = {}
+	var keys: Array[String] = []
+	var used: Dictionary = {}
+	for i in range(entries.size()):
+		var key := String(entries[i]["key"])
+		if not latest.has(key):
+			latest[key] = entries[i]
+		if used.has(key):
+			key = "%s#%d" % [key, i]
+		used[key] = true
+		keys.append(key)
+	_latest_entries[in_progress] = latest
+	_virtual_entries[in_progress] = entries
+	_virtual_keys[in_progress] = keys
+	# Altezze misurate solo delle voci ancora presenti.
+	var heights: Dictionary = _virtual_heights_by_key[in_progress]
+	for key in heights.keys():
+		if not used.has(key):
+			heights.erase(key)
+	var empty_label: Label = _virtual_empty_labels[in_progress]
+	empty_label.text = empty_text
+	empty_label.visible = entries.is_empty()
+	_update_virtual_window(in_progress, true)
+
+
+# Scorrimento e cambio d'altezza: una sola volta per fotogramma, a fine fotogramma (i margini coprono il ritardo).
+func _queue_virtual_update(in_progress: bool) -> void:
+	if _virtual_update_queued[in_progress]:
+		return
+	_virtual_update_queued[in_progress] = true
+	_run_virtual_update.call_deferred(in_progress)
+
+
+func _run_virtual_update(in_progress: bool) -> void:
+	_virtual_update_queued[in_progress] = false
+	_update_virtual_window(in_progress, true)
+
+
+func _virtual_row_height(in_progress: bool, key: String, entry: Dictionary) -> float:
+	var heights: Dictionary = _virtual_heights_by_key[in_progress]
+	if heights.has(key):
+		return float(heights[key])
+	return float(_virtual_heights_by_shape[in_progress][_row_status_text(entry, in_progress) != ""])
+
+
+# `remeasure`: se una riga visibile risulta di un'altezza diversa da quella supposta, rifà i conti una seconda volta.
+func _update_virtual_window(in_progress: bool, remeasure: bool) -> void:
+	var box: VBoxContainer = _virtual_boxes[in_progress]
+	var scroll: ScrollContainer = _virtual_scrolls[in_progress]
+	var spacers: Array = _virtual_spacers[in_progress]
+	var entries: Array = _virtual_entries[in_progress]
+	var keys: Array = _virtual_keys[in_progress]
+	var count := entries.size()
+	var separation := float(box.get_theme_constant("separation"))
+	var tops := PackedFloat32Array()
+	var heights := PackedFloat32Array()
+	tops.resize(count)
+	heights.resize(count)
+	var view_top := float(scroll.scroll_vertical)
+	var view_bottom := view_top + scroll.size.y
+	var first := -1
+	var last := -1
+	var y := 0.0
+	for i in range(count):
+		var h := _virtual_row_height(in_progress, String(keys[i]), entries[i])
+		tops[i] = y
+		heights[i] = h
+		if y + h >= view_top and y <= view_bottom:
+			if first < 0:
+				first = i
+			last = i
+		y += h + separation
+	var total := maxf(y - separation, 0.0)
+	if count > 0 and (last < 0 or scroll.size.y <= 0.0):
+		# Prima dell'impaginazione (altezza ancora 0) o scorrimento oltre la fine: le prime righe.
+		first = 0
+		last = mini(count, VIRTUAL_FALLBACK_ROWS) - 1
+	if count > 0:
+		first = maxi(0, first - VIRTUAL_MARGIN_ROWS)
+		last = mini(count - 1, last + VIRTUAL_MARGIN_ROWS)
+	# Righe della finestra: riusate se la firma non è cambiata, le altre fatte; quelle uscite tolte.
+	var old_rows: Dictionary = _rows_by_section[in_progress]
+	var new_rows: Dictionary = {}
+	var ordered: Array[Control] = []
+	if count > 0:
+		for i in range(first, last + 1):
+			var entry: Dictionary = entries[i]
+			var key := String(keys[i])
+			var signature := _entry_signature(entry)
+			var row: Control = null
+			var old: Variant = old_rows.get(key)
+			if old != null and old["signature"] == signature:
+				row = old["row"]
+				old_rows.erase(key)
+				_refresh_row_status(row, entry, in_progress)
+			else:
+				row = _build_list_row(entry, in_progress)
+			new_rows[key] = {"row": row, "signature": signature}
+			ordered.append(row)
+	for key in old_rows:
+		var gone: Control = old_rows[key]["row"]
+		if is_instance_valid(gone):
+			if gone.get_parent() == box:
+				box.remove_child(gone)
+			gone.queue_free()
+	_rows_by_section[in_progress] = new_rows
+	# Ordine nel contenitore: spaziatore sopra, righe, spaziatore sotto, scritta "vuota". Spostata solo la riga fuori posto.
+	var top_spacer: Control = spacers[0]
+	var bottom_spacer: Control = spacers[1]
+	for i in range(ordered.size()):
+		var row := ordered[i]
+		if row.get_parent() != box:
+			box.add_child(row)
+		if row.get_index() != i + 1:
+			box.move_child(row, i + 1)
+	if bottom_spacer.get_index() != ordered.size() + 1:
+		box.move_child(bottom_spacer, ordered.size() + 1)
+	# Altezze vere delle righe visibili.
+	var changed := false
+	for j in range(ordered.size()):
+		var i := first + j
+		var measured := ordered[j].get_combined_minimum_size().y
+		if measured <= 0.0:
+			continue
+		_virtual_heights_by_key[in_progress][String(keys[i])] = measured
+		_virtual_heights_by_shape[in_progress][_row_status_text(entries[i], in_progress) != ""] = measured
+		if absf(measured - heights[i]) > 0.5:
+			changed = true
+			heights[i] = measured
+	if changed and remeasure:
+		_update_virtual_window(in_progress, false)
+		return
+	# Spaziatori: l'altezza delle righe che mancano sopra e sotto (la separazione del contenitore conta già una volta).
+	top_spacer.visible = count > 0 and first > 0
+	if top_spacer.visible:
+		top_spacer.custom_minimum_size = Vector2(0.0, maxf(tops[first] - separation, 0.0))
+	bottom_spacer.visible = count > 0 and last < count - 1
+	if bottom_spacer.visible:
+		bottom_spacer.custom_minimum_size = Vector2(0.0, maxf(total - (tops[last] + heights[last]) - separation, 0.0))
 
 
 # La voce più recente con la stessa chiave (riga riusata), altrimenti quella con cui la riga è nata.
@@ -883,7 +1119,7 @@ func _with_warehouse_badge(icon: Control) -> Control:
 	badge.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	badge.position = Vector2(LIST_ICON_SIDE - side + 2.0, LIST_ICON_SIDE - side + 2.0)
 	badge.size = Vector2(side, side)
-	var crates := WarehouseIcon.new()
+	var crates := BakedIcon.create("warehouse_badge", side, _new_warehouse_icon)
 	crates.set_anchors_preset(Control.PRESET_FULL_RECT)
 	badge.add_child(crates)
 	holder.add_child(badge)
@@ -903,9 +1139,8 @@ func _build_entry_icon(entry: Dictionary) -> Control:
 		symbol.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		return symbol
 	if icon_spec.has("building_command"):
-		var command_icon := BuildingCommandIcon.new()
-		command_icon.kind = String(icon_spec["building_command"])
-		command_icon.custom_minimum_size = Vector2(LIST_ICON_SIDE, LIST_ICON_SIDE)
+		var kind := String(icon_spec["building_command"])
+		var command_icon := BakedIcon.create("building_command:" + kind, LIST_ICON_SIDE, _new_building_command_icon.bind(kind))
 		command_icon.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		return command_icon
 	# {"resource": nome} (2026-10-09, ordini di produzione): icona della risorsa sul suo colore, come le chip del pannello
@@ -917,7 +1152,11 @@ func _build_entry_icon(entry: Dictionary) -> Control:
 		chip.custom_minimum_size = Vector2(LIST_ICON_SIDE, LIST_ICON_SIDE)
 		chip.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		chip.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		var resource_icon: Control = IconRegistry.get_resource_icon_node(resource_name)
+		var resource_icon: Control = null
+		if IconRegistry.get_icon_texture(resource_name) != null:
+			resource_icon = IconRegistry.get_icon_texture_node(resource_name)
+		elif IconRegistry.has_drawn_resource_icon(resource_name):
+			resource_icon = BakedIcon.create("resource:" + resource_name, LIST_ICON_SIDE, IconRegistry.get_resource_icon_node.bind(resource_name))
 		if resource_icon == null:
 			var initial := Label.new()
 			var emoji := IconRegistry.get_resource_icon(resource_name)
@@ -931,11 +1170,33 @@ func _build_entry_icon(entry: Dictionary) -> Control:
 		chip.add_child(resource_icon)
 		return chip
 	if icon_spec.has("command"):
-		var icon := IconRegistry.get_command_button_icon_node(String(icon_spec["command"]))
-		icon.custom_minimum_size = Vector2(LIST_ICON_SIDE, LIST_ICON_SIDE)
+		var icon := _baked_command_icon(String(icon_spec["command"]), LIST_ICON_SIDE)
 		icon.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		return icon
-	return IconRegistry.build_building_icon_box(String(icon_spec.get("building_type", "")), LIST_ICON_SIDE)
+	var building_type := String(icon_spec.get("building_type", ""))
+	if IconRegistry.BUILDING_ICON_NODES.has(building_type):
+		return BakedIcon.create("building:" + building_type, LIST_ICON_SIDE, IconRegistry.get_building_icon_node.bind(building_type))
+	return IconRegistry.build_building_icon_box(building_type, LIST_ICON_SIDE)
+
+
+# Icone disegnate del cassetto come immagini (2026-12-07, BakedIcon): un rettangolo con texture invece di decine di
+# poligoni per icona. Le fabbriche sono statiche: BakedIcon le richiama anche dopo, per cuocere l'immagine.
+static func _baked_command_icon(command_icon_key: String, side: float) -> BakedIcon:
+	return BakedIcon.create("command:" + command_icon_key, side, _new_command_icon.bind(command_icon_key))
+
+
+static func _new_command_icon(command_icon_key: String) -> Control:
+	return IconRegistry.get_command_button_icon_node(command_icon_key)
+
+
+static func _new_building_command_icon(kind: String) -> Control:
+	var command_icon := BuildingCommandIcon.new()
+	command_icon.kind = kind
+	return command_icon
+
+
+static func _new_warehouse_icon() -> Control:
+	return WarehouseIcon.new()
 
 
 # Regole di assegnazione (2026-10-07, richiesta utente — era "Impostazioni"): riga "⚙ Regole di assegnazione" in fondo

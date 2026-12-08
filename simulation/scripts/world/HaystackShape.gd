@@ -11,6 +11,8 @@ extends RefCounted
 const TYPE := "haystack"
 const RACK_COUNT: int = 4
 const FULL_STEP: int = 200
+# Mezzo covone (2026-12-06, richiesta utente, solo 3D): sul primo posto non pieno, se ciò che avanza dai pieni arriva a HALF_STEP.
+const HALF_STEP: int = 100
 
 const OUTLINE := Color(0.30, 0.22, 0.12, 1.0)
 const RAIL := Color(0.52, 0.37, 0.20, 1.0)
@@ -33,10 +35,21 @@ const STRAW_HALF_SIZE := Vector2(2.2, 1.35)
 static func racks_full(building: Building) -> int:
 	if building == null:
 		return 0
+	return clampi(_total(building) / FULL_STEP, 0, RACK_COUNT)
+
+
+# true se il primo trespolo non pieno va disegnato col mezzo covone (avanzo dai pieni >= HALF_STEP).
+static func has_half_rack(building: Building) -> bool:
+	if building == null or racks_full(building) >= RACK_COUNT:
+		return false
+	return _total(building) % FULL_STEP >= HALF_STEP
+
+
+static func _total(building: Building) -> int:
 	var total := 0
 	for resource_name in building.stored_resources.keys():
 		total += int((building.stored_resources[resource_name] as Dictionary).get("quantity", 0))
-	return clampi(total / FULL_STEP, 0, RACK_COUNT)
+	return total
 
 
 # `full` = trespoli coperti; `invalid` = anteprima su una posizione non edificabile; `alpha` per l'anteprima; `scale`

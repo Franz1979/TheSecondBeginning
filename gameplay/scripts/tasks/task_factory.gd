@@ -378,6 +378,14 @@ static func build_task(definition: TaskDefinition, context: Dictionary) -> Task:
 					negotiate_days = float(context[step_definition.context_keys[0]])
 				steps.append(MerchantNegotiateAction.new(negotiate_days))
 				step_descriptions.append(step_definition.step_description)
+			TaskTypes.ActionType.BAND_TALK:
+				# Nessun argomento (2026-12-06, Parlaci): la banda è nel context della Task (BandTalkService.CONTEXT_PARTY_ID),
+				# la durata in context_keys[0].
+				var talk_days := BandTalkService.TALK_DAYS
+				if not step_definition.context_keys.is_empty() and context.has(step_definition.context_keys[0]):
+					talk_days = float(context[step_definition.context_keys[0]])
+				steps.append(BandTalkAction.new(talk_days))
+				step_descriptions.append(step_definition.step_description)
 			TaskTypes.ActionType.BEAT_FLAMES:
 				# Nessun argomento (2026-11-28, incendio passo 2b): l'edificio è nel context della Task
 				# (FirefightingService.CONTEXT_FIRE_BUILDING_ID), il tetto di sicurezza in context_keys[0].
@@ -440,6 +448,14 @@ static func build_task(definition: TaskDefinition, context: Dictionary) -> Task:
 					push_error("TaskFactory.build_task: context_keys mancanti/non risolvibili per step FISH di TaskDefinition '%s'." % definition.task_name)
 					continue
 				steps.append(FishAction.new(context[step_definition.context_keys[0]], context[step_definition.context_keys[1]]))
+				step_descriptions.append(step_definition.step_description)
+			TaskTypes.ActionType.CAPTIVE:
+				# Nessun argomento (2026-12-07, rapito): chi lo tiene si cerca per id della persona (BandRaidService).
+				steps.append(CaptiveAction.new())
+				step_descriptions.append(step_definition.step_description)
+			TaskTypes.ActionType.COMBAT_DUEL:
+				# Nessun argomento (2026-12-07, duello): il razziatore si cerca dal context (BandFightService).
+				steps.append(CombatDuelAction.new())
 				step_descriptions.append(step_definition.step_description)
 			TaskTypes.ActionType.WAIT_FOR_SAFETY:
 				# Attesa al riparo (2026-10-30, flee.tres): context_keys[0] facoltativo, tetto di sicurezza in giorni.

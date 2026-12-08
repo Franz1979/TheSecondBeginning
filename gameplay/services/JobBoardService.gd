@@ -850,6 +850,9 @@ static func find_takeable_jobs(worker: HumanIndividual, game_data: GameData, can
 	for job in suitable_jobs:
 		if not reachable.call(job["reach_target"]):
 			continue
+		# Banda in sosta (2026-12-07, BandRaidService.keep_clear_of_camp): niente lavori a meno di 5 microcelle da lei.
+		if BandRaidService.job_target_in_camp_zone(game_data, job["reach_target"]):
+			continue
 		var kind := String(job["kind"])
 		if kind == "build" or kind == "upgrade" or kind == "repair":
 			var heavy := MaterialSupplyService.get_uncarryable_materials(worker, job["target"], kind == "repair")

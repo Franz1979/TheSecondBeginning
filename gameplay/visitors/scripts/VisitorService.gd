@@ -271,8 +271,40 @@ static func build_band_members(band: Array[Dictionary]) -> Array[Dictionary]:
 		var member := _build_adult_member(HumanTypes.Sex.MALE, int(entry.get("age", 20)), -1)
 		member["role"] = VisitorTypes.MemberRole.BAND_MEMBER
 		member["weapon"] = String(entry.get("weapon", ""))
+		member["health"] = enemy_max_health()
+		# Identità fissa nella banda (2026-12-07, BandFightService): l'indice cambia quando qualcuno cade.
+		member[BandFightService.MEMBER_UID] = members.size()
+		give_enemy_ammo(member)
 		members.append(member)
 	return members
+
+
+# Salute dei nemici (2026-12-06, richiesta utente — scontro, passo 1): la stessa scala degli abitanti (HumanRules,
+# 0-5000). Un nemico è un uomo adulto nel pieno delle forze: salute massima di un maschio in fascia fertile, dalle
+# regole umane del giocatore. Salute nel membro: "health" (float, salvata); a 0 il nemico è morto (passi successivi).
+# Munizioni del nemico (2026-12-07 — CombatService): un'arma che ne richiede riceve un mazzo pieno della prima munizione
+# che la copre ("ammo" nome, "ammo_uses" usi rimasti). Le frecce finiscono tirando; quelle rimaste cadono nel mucchio
+# accanto al corpo.
+static func give_enemy_ammo(member: Dictionary) -> void:
+	var rules := CaloricCalculator.get_caloric_source_rules(String(member.get("weapon", "")))
+	if rules == null or rules.required_ammo_category < 0 or String(member.get("ammo", "")) != "":
+		return
+	var covering := ToolGateService.get_tools_covering(rules.required_ammo_category)
+	if covering.is_empty():
+		return
+	member["ammo"] = String(covering[0])
+	member["ammo_uses"] = ToolInstance.get_max_uses(String(covering[0]))
+
+
+const ENEMY_HUMAN_RULES_PATH := "res://human/data/human_rules/player_human_rules.tres"
+const ENEMY_FALLBACK_MAX_HEALTH: float = 5000.0
+
+
+static func enemy_max_health() -> float:
+	var rules := load(ENEMY_HUMAN_RULES_PATH) as HumanRules
+	if rules == null:
+		return ENEMY_FALLBACK_MAX_HEALTH
+	return HumanCalculator.get_max_health(rules, HumanTypes.AgeBand.FERTILE_ADULT, HumanTypes.Sex.MALE)
 
 
 # Posto nella carovana (stesso riferimento di _formation_offset: x in avanti, y di lato): i mercanti affiancati nella
@@ -669,14 +701,16 @@ static func _place_band_members(party: VisitorParty) -> void:
 
 # In marcia: ognuno va verso il suo punto della nuvola col suo passo, più svelto se è rimasto indietro; guarda dove va.
 static func _follow_band_cloud(party: VisitorParty, game_delta: float) -> void:
+	var flee := BandRaidService.flee_factor(party) if party.band_fleeing else 1.0
 	for i in range(party.members.size()):
 		var goal := _band_cloud_point(party, i)
 		var from: Vector2 = party.members[i]["pos"]
 		var lag := from.distance_to(goal)
 		var speed := _band_pace(party, i) + maxf(0.0, lag - BAND_CATCH_UP_FROM) * BAND_CATCH_UP_GAIN
-		# In fuga dopo la razzia (2026-12-03): tutti più svelti, come la testa (_advance_head).
+		# In fuga dopo la razzia (2026-12-03): tutti più svelti, come la testa (_advance_head); col passo dei carichi
+		# (2026-12-06, BandRaidService.flee_factor).
 		if party.band_fleeing:
-			speed *= BandRaidService.RAID_FLEE_FACTOR
+			speed *= flee
 		_step_band_member(party, i, goal, party.facing_direction, MOVE_SPEED * game_delta * speed)
 
 
@@ -865,28 +899,44 @@ static func advance(party: VisitorParty, game_delta: float, live_cells: Dictiona
 	return departed
 
 
-# Distanza della banda dal bordo del villaggio: dall'ingombro (rettangolo) dell'edificio più vicino nella sua macrocella,
-# esclusi sentieri e guadi (MOVEMENT, possono allungarsi fuori dal villaggio), macerie e demoliti. INF se nessuno.
-# Esclusi anche le mura (palizzata, vallo, cancello: MicrocellObstacles.BARRIER_TYPES) e le fosse dei rifiuti
-# (2026-12-06, richiesta utente): con le capanne lontane dalle mura la banda arriva a ridosso delle mura, dove la strada
-# si chiude (_on_blocked_stop la ferma lì come arrivata: grido, avviso, sosta).
-const BAND_EDGE_IGNORED_TYPES: Array[String] = ["waste_pit"]
-
-
+# Distanza della banda dal bordo del villaggio: dall'ingombro (rettangolo) dell'edificio di riferimento più vicino nella
+# sua macrocella; INF se nessuno. Le mura non contano (2026-12-06): con le capanne lontane dalle mura la banda arriva a
+# ridosso delle mura, dove la strada si chiude (_on_blocked_stop la ferma lì come arrivata: grido, avviso, sosta).
+# Solo capanne e centro (2026-12-07, richiesta utente: una tettoia delle giare isolata faceva fermare la banda lontano
+# dal villaggio) il bordo lo fanno le abitazioni (categoria RESIDENTIAL) e i centri dei villaggi; tutto il resto
+# (magazzini isolati, tettoie, campi, trappole, recinti) non conta. 
 static func band_edge_distance(party: VisitorParty, world: World) -> float:
-	var nearest := INF
+	var building := band_edge_building(party, world)
+	return _distance_to_footprint(party.position, building) if building != null else INF
+
+
+# Edificio che fa da bordo del villaggio per la banda (il più vicino tra capanne e centri), null se nessuno.
+static func band_edge_building(party: VisitorParty, world: World) -> Building:
+	var centers: Array[Building] = []
+	var folk: Folk = GameSettings.active_human_folk
+	if folk != null:
+		for village in folk.villages:
+			var center := VillageService.find_center_building(world, village)
+			if center != null:
+				centers.append(center)
+	var nearest: Building = null
+	var nearest_distance := INF
 	for building in world.buildings:
-		if building.rules == null or building.is_demolished \
-				or building.macro_x != party.macro_coords.x or building.macro_y != party.macro_coords.y \
-				or building.rules.category == BuildingTypes.Category.MOVEMENT or building.rules.category == BuildingTypes.Category.RUINS \
-				or MicrocellObstacles.BARRIER_TYPES.has(building.building_type_name) \
-				or BAND_EDGE_IGNORED_TYPES.has(building.building_type_name):
+		if building.rules == null or building.is_demolished or building.is_rubble() 				or building.macro_x != party.macro_coords.x or building.macro_y != party.macro_coords.y:
 			continue
-		var low := Vector2(building.micro_x, building.micro_y)
-		var high := low + Vector2(BuildingFootprint.size_of(building))
-		var closest := Vector2(clampf(party.position.x, low.x, high.x), clampf(party.position.y, low.y, high.y))
-		nearest = minf(nearest, party.position.distance_to(closest))
+		if building.rules.category != BuildingTypes.Category.RESIDENTIAL and not centers.has(building):
+			continue
+		var distance := _distance_to_footprint(party.position, building)
+		if distance < nearest_distance:
+			nearest_distance = distance
+			nearest = building
 	return nearest
+
+
+static func _distance_to_footprint(point: Vector2, building: Building) -> float:
+	var low := Vector2(building.micro_x, building.micro_y)
+	var high := low + Vector2(BuildingFootprint.size_of(building))
+	return point.distance_to(Vector2(clampf(point.x, low.x, high.x), clampf(point.y, low.y, high.y)))
 
 
 static func band_stop_distance(party: VisitorParty) -> float:
@@ -943,7 +993,7 @@ static func _advance_head(party: VisitorParty, game_delta: float) -> bool:
 	if party.party_type == VisitorTypes.PartyType.MERCHANTS:
 		step *= _towing_speed(party, party.position)
 	if party.party_type == VisitorTypes.PartyType.BAND and party.band_fleeing:
-		step *= BandRaidService.RAID_FLEE_FACTOR
+		step *= BandRaidService.flee_factor(party)
 	if step >= remaining:
 		party.position += direction * remaining
 		if following_waypoint:

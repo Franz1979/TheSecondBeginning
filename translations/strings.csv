@@ -159,6 +159,7 @@ task_assignment_requeue_tooltip,Toglie il lavoro a chi lo sta facendo e lo rimet
 task_assignment_burial_cannot_cancel,Una sepoltura non si può cancellare.
 task_assignment_pile_cannot_cancel,Un mucchio non si può cancellare.
 task_assignment_pile_no_storage,Nessun magazzino lo accetta
+task_assignment_pile_stock_at_max,Scorte al massimo
 task_assignment_out_of_season,"Fuori stagione: c'è in {seasons}"
 task_assignment_setting_collect_piles,Ritira i mucchi abbandonati
 task_assignment_setting_collect_piles_tooltip,I mucchi a terra che nessuno sta portando via entrano in coda e vengono portati al magazzino da chi è libero.
@@ -271,6 +272,9 @@ death_cause_starvation,fame
 death_cause_illness,malattia
 death_cause_wounds,ferite
 death_cause_dehydration,sete
+death_cause_kidnapped,"rapimento"
+death_cause_killed_in_combat,ucciso in combattimento
+combat_enemy_body_name,Straniero della banda
 notification_birth,"{name} è {birth_verb}, {offspring_word} di {mother}"
 notification_stillbirth,{mother} ha perso il bambino durante il parto
 birth_verb_male,nato
@@ -772,6 +776,7 @@ task_reject_too_young,{name} è troppo giovane per {activity}.
 task_reject_age_not_allowed,{name} non ha l'età adatta per {activity}.
 task_reject_low_stamina,{name} non ha abbastanza energie per {activity}: prima deve riposare.
 task_reject_sick,{name} è troppo debole per {activity}: sta male e deve riposare.
+task_reject_captive,{name} non può {activity}: è stato rapito dalla banda.
 task_reject_generic,{name} non può {activity} adesso.
 task_activity_hunt,andare a caccia
 task_activity_produce,produrre
@@ -1150,6 +1155,7 @@ quarry_order_dialog_count,Pietre da estrarre
 quarry_series_stopped,"{name}: estrazione interrotta a {done}/{total}: {reason}"
 series_stop_no_storage,nessun deposito ha posto per {resource}
 series_stop_no_room,non ha spazio per trasportare {resource}
+series_stop_stock_at_max,scorte al massimo di {resource}
 series_stop_no_tool,manca l'attrezzo per {tools}
 series_stop_no_rock,nessuna roccia con pietra nella zona
 series_stop_zone_gone,la zona non è più disponibile
@@ -1431,6 +1437,8 @@ pending_stock_dry_rack_full,Essiccatoio pieno
 pending_stock_dry_missing,Manca: {resource}
 pending_stock_dry_blocked,Nessun essiccatoio con posto o niente da portare
 pending_stock_feeder_blocked,"Mangiatoia piena, o nessun magazzino con questo cibo"
+pending_stock_feeder_blocked_full,Mangiatoia piena
+pending_stock_feeder_blocked_no_food,Nessun cibo per questi animali nei magazzini
 pending_stock_bedding_blocked,"Lettiera piena, o nessun magazzino con la paglia"
 pending_stock_manure_blocked,"Niente letame da portare via, o nessun letamaio né Fossa con posto"
 pending_stock_live_product_blocked,"Niente da raccogliere, o nessun magazzino con posto"
@@ -1770,6 +1778,8 @@ village_naming_confirmation_confirm,Dai il nome
 notification_village_named,Il villaggio si chiama ora {village}
 domestic_animal_dog,Cane
 game_info_tab_animals,Animali
+game_info_tab_agriculture,Agricoltura
+agriculture_tab_placeholder,Scheda dell'agricoltura: in arrivo.
 domestic_animals_empty,Nessun animale domestico.
 domestic_animal_male,maschio
 domestic_animal_female,femmina
@@ -1786,7 +1796,7 @@ discovery_first_domesticated_wolf_gift_p1,"Se un lupo può vivere con noi, forse
 discovery_first_domesticated_wolf_gift_p2,"Gli abitanti cominciano a guardare in modo diverso le prede che cacciano: alcune, un giorno, potrebbero restare al villaggio invece di finire sul fuoco."
 idea_village_chief,Capo villaggio
 idea_village_chief_summary,Il villaggio riconosce una guida.
-idea_village_chief_description,"Tra chi siede nel cerchio, uno solo parla per tutti: il capo del villaggio."
+idea_village_chief_description,"Tra chi siede nel cerchio, uno solo parla per tutti: il capo del villaggio. Con una banda di stranieri si potrà mostrarsi in forze e, parlandoci, offrire meno di quanto chiedono."
 idea_role_assignment,Assegnazione dei ruoli
 idea_role_assignment_summary,Ognuno ha un compito fisso nel villaggio.
 idea_role_assignment_description,"Il capo affida a ciascuno il suo ruolo: chi coordina il lavoro, chi custodisce le scorte."
@@ -1847,6 +1857,9 @@ rite_village_assembly_name,Gran consiglio del villaggio
 task_village_assembly_name,Gran consiglio del villaggio
 notification_political_rite_success,{rite}: la riunione è andata bene
 notification_political_rite_quarrel,{rite}: la riunione è finita in lite
+notification_star_vigil_clear,"Veglia delle stelle: cielo sereno, il villaggio ha visto le stelle"
+notification_star_vigil_seen_by_guide,"Veglia delle stelle: cielo coperto, ma la guida ha scorto una stella tra le nuvole"
+notification_star_vigil_cloudy,"Veglia delle stelle: cielo coperto, nessuna stella"
 building_selection_village_center,Questo edificio è il centro del villaggio
 individual_loyalty_frozen_tooltip,La lealtà nasce quando il villaggio riceve un nome
 warehouse_rule_fuel_edit_tooltip,"Scorta di combustibile voluta, per tipo di edificio"
@@ -1886,9 +1899,12 @@ notification_wild_animal_attack,{species}: attacco a {name}!
 task_flee_name,Fuga dal pericolo
 task_flee_step_run,Corre al riparo
 task_flee_step_wait,Aspetta al riparo
+task_captive_name,Rapito
+task_captive_step,Trascinato via dalla banda
 danger_predator,Predatore
 danger_fire,Fuoco
 wound_bite,morso
+wound_battle,ferita da battaglia
 illness_wound_infection,infezione
 notification_wild_animal_driven_off,"{species}: scacciati da {names}"
 wild_animal_driven_off_dogs,i cani ({count})
@@ -2135,7 +2151,7 @@ building_kept_species_any_fixed,Qualunque (ora {species})
 building_kept_species_tooltip,"Specie tenuta qui, una sola. Nessuna: la tettoia resta in piedi ma non accetta animali, e i cesti a caduta non la contano. Qualunque: la decide il primo animale che entra, finché la tettoia non torna vuota. Le catture di altre specie si macellano sul posto."
 building_kept_species_eats,Mangiano: {foods} (calorie per unità).
 building_kept_species_locked_tooltip,"Con animali dentro la specie non si cambia: prima la tettoia deve tornare vuota."
-building_kept_animal_row,"{name}, {sex}, età {age}"
+building_kept_animal_row,"{name} {sex}, età {age}"
 idea_animal_husbandry,Allevamento
 idea_animal_husbandry_summary,"Gli animali addomesticati lasciano le gabbie: ogni specie ha il suo edificio, dove mangia, fa i piccoli e sporca. Il fieno li nutrirà d'inverno."
 idea_animal_husbandry_description,"Chi ha imparato a prendere gli animali vivi e a tenerli nelle gabbie capisce che, con il riparo giusto e cure costanti, possono vivere e moltiplicarsi accanto al villaggio. Ogni specie addomesticata avrà il suo edificio, che tiene solo animali domestici: si potrà costruire quando quella specie sarà addomesticata nella tettoia delle gabbie (la conigliera col primo coniglio domestico, il pollaio con la prima gallina)."
@@ -2359,7 +2375,7 @@ building_crop_sown_line,Seminate {sown} once · germogliano in {season}
 building_crop_sprouted_line,Seminate {sown} once → piantine nate: {sprouts}
 building_crop_sprouted_tooltip,"Finché la specie è selvatica, ogni oncia seminata nasce, e ogni piantina matura, con una probabilità pari all'avanzamento della sua addomesticazione: all'inizio nasce poco. Anche la resa per pianta sale con l'avanzamento. Ogni oncia seminata, piantina nata e pianta mietuta porta punti di addomesticazione."
 building_crop_next_mature,"Maturano in {season}, poi la Mietitura"
-building_crop_ready_line,"Piante mature: {mature} → da mietere entro fine {season}, se no marciscono"
+building_crop_ready_line,"Piante mature: {mature} → da mietere entro fine {season}"
 building_integrity_hint,"Usura dell'edificio: scende col tempo e si ripara."
 building_integrity_not_fertility,Non è la fertilità del terreno.
 crop_phase_empty,vuoto
@@ -2461,7 +2477,7 @@ notification_domestic_no_breeding_room,"{count} {species} nella {shelter} vanno 
 task_assignment_kind_husbandry,Allevamento
 task_assignment_kind_military,Militare
 task_transfer_animals_name,Trasferimento animali
-task_transfer_animals_step_walk_shelter,Verso la tettoia delle gabbie
+task_transfer_animals_step_walk_shelter,Verso gli animali da portare
 task_transfer_animals_step_take,Prendendo gli animali
 task_transfer_animals_step_walk_hutch,Verso l'allevamento
 task_transfer_animals_step_place,Sistemando gli animali
@@ -2478,6 +2494,17 @@ task_lead_animal_step_walk_from_pen,Verso il recinto
 task_lead_animal_step_walk_stable,Verso la stalla con l'animale
 task_lead_animal_step_place_stable,Sistemando l'animale nella stalla
 building_kept_animal_in_transit,in trasporto
+task_transfer_animals_step_walk_target,Verso la nuova sistemazione
+building_kept_animal_to_move,da spostare
+building_kept_animal_move_tooltip,"Sposta questo animale nella {building} più vicina con posto: qualcuno lo prende in braccio e ce lo porta (lavoro Trasferisci animali, riga Allevamento)."
+building_kept_animal_move_cancel_tooltip,Annulla lo spostamento di questo animale.
+building_kept_animal_move_in_transit_tooltip,"Lo stanno già portando via."
+building_kept_animal_move_slaughter_tooltip,"È da macellare: annulla prima la macellazione per spostarlo."
+building_kept_move_no_room_tooltip,"Per spostare gli animali serve un'altra {building} con posto per la loro specie."
+building_kept_move_all,Sposta tutti
+building_kept_move_all_cancel,Annulla spostamento
+building_kept_move_all_tooltip,"Porta tutti gli animali in altre {building} con posto (lavoro Trasferisci animali, riga Allevamento). Ora c'è posto per {fits} su {count}: gli altri restano qui finché non se ne libera. Serve anche per svuotare l'edificio prima di demolirlo."
+building_kept_move_all_cancel_tooltip,"Annulla lo spostamento degli animali non ancora presi in braccio."
 notification_domestic_animal_extinct,"{domestic}: specie estinta, non resta nessun esemplare domestico. Per riaverla cattura vivi degli esemplari selvatici ({wild}) e tienili nella {shelter}: i loro piccoli nasceranno già domestici."
 notification_domestic_plant_extinct,"{domestic}: specie estinta, non resta nessun seme domestico né in magazzino né nei campi. Per riaverla semina {wild} nell'{garden}: la mietitura darà di nuovo il seme domestico."
 options_show_grid,Mostra la griglia delle microcelle
@@ -2586,6 +2613,13 @@ advice_homeless_domestic_animals_tip_study,Studia Allevamento: sblocca la Conigl
 advice_homeless_domestic_animals_tip_build_rabbit_hutch,Costruisci una Conigliera: i piccoli domestici ci verranno portati da soli e la tettoia si libererà per nuove catture.
 advice_homeless_domestic_animals_tip_build_chicken_coop,Costruisci un Pollaio: i piccoli domestici ci verranno portati da soli e la tettoia si libererà per nuove catture.
 advice_homeless_domestic_animals_tip_build_other,Costruisci: {building}. I piccoli domestici ci verranno portati da soli e la tettoia si libererà per nuove catture.
+advice_waste_no_pit_title,Rifiuti senza Fossa
+advice_waste_no_pit_p1,"I rifiuti del villaggio si ammucchiano vicino al centro: {count} detriti a terra, che danno disagio a chi abita accanto. Ogni mese ne arrivano di nuovi."
+advice_waste_no_pit_none,Il villaggio non ha una Fossa dei rifiuti.
+advice_waste_no_pit_full,Le Fosse dei rifiuti sono piene o chiuse ai rifiuti.
+advice_waste_no_pit_tip_build,Costruisci una Fossa dei rifiuti: i mucchi ci verranno portati con lo sgombero.
+advice_waste_no_pit_tip_build_another,Costruisci un'altra Fossa dei rifiuti: i mucchi ci verranno portati con lo sgombero.
+advice_waste_no_pit_tip_reopen,Una Fossa chiusa ai rifiuti ha ancora posto: riaprila dal suo pannello.
 warehouse_column_quantity_tooltip,"Quanti ne ha il villaggio. Il numero azzurro tra parentesi è la parte in prestito, nella cintura di chi la sta usando: torna in deposito da sola e conta già nella scorta."
 random_event_building_fire_name,Incendio in un edificio
 rubble_origin_fire,Incendio di {building}
@@ -2669,6 +2703,10 @@ band_label_nature,Indole
 band_label_attitude,Atteggiamento
 band_raiding_now,Stanno razziando il villaggio!
 band_report_loot,Bottino
+band_report_burned,"Hanno incendiato: {buildings}"
+band_report_kidnapped,"Hanno rapito: {people}"
+band_kidnapped_person,"{name} ({age} anni)"
+notification_band_raid_kidnapped,"La banda ha razziato il villaggio e se ne va: ha rapito alcuni dei nostri ({count}). I nomi nel resoconto."
 band_report_by_building,Da dove
 band_outcome_left_in_peace,"Se ne vanno in pace, senza toccare il villaggio."
 band_outcome_raid_success,Razzia riuscita: se ne vanno col bottino.
@@ -2686,8 +2724,8 @@ band_strength_stronger,Superiore a noi
 band_hunger_fed,Ben nutriti
 band_hunger_hungry,Affamati
 band_hunger_desperate,Disperati
-notification_band_raid_loot,"Razzia riuscita: {loot}."
-notification_band_raid_loot_walls_held,"Razzia riuscita solo fuori dalle mura: {loot}. Le mura hanno tenuto."
+notification_band_raid_loot,"La banda ha razziato il villaggio e se ne va. Nessuna perdita tra la nostra gente."
+notification_band_raid_loot_walls_held,"La banda ha razziato fuori dalle mura e se ne va: le mura hanno tenuto. Nessuna perdita tra la nostra gente."
 notification_band_repelled_by_walls,"Razzia respinta dalle mura: la banda rinuncia e se ne va a mani vuote."
 notification_band_raid_empty,"La banda fugge a mani vuote."
 notification_band_raid_nothing,"La banda non trova niente da prendere e se ne va."
@@ -2699,6 +2737,7 @@ notification_migrants_blocked,"La famiglia in arrivo non trova un passaggio fino
 notification_merchants_blocked_exit,"La carovana dei mercanti vuole ripartire ma non trova un'uscita: apri il cancello."
 notification_migrants_blocked_exit,"La famiglia vuole andarsene ma non trova un'uscita: apri il cancello."
 notification_merchants_gave_up,"La carovana dei mercanti si è stancata di aspettare davanti al cancello chiuso e se ne va."
+notification_merchant_deal_expired,"I mercanti sono ripartiti: l'accordo è sfumato perché le merci non sono arrivate in tempo. Quello già consegnato torna al villaggio."
 notification_migrants_gave_up,"La famiglia si è stancata di aspettare davanti al cancello chiuso e se ne va."
 notification_merchants_blocked_reminder,"La carovana dei mercanti aspetta da {days} giorni davanti al cancello chiuso: se non apri, fra {left} giorni se ne va."
 notification_migrants_blocked_reminder,"La famiglia aspetta da {days} giorni davanti al cancello chiuso: se non apri, fra {left} giorni se ne va."
@@ -2730,8 +2769,49 @@ military_tooltip,Militare
 notification_band_arrived_known,"Una banda di {count} uomini armati si è fermata vicino al villaggio. Clicca su di loro per decidere cosa fare."
 band_first_encounter,"Uomini armati che non conosciamo. Non sappiamo chi siano né cosa vogliano, e non sappiamo come avvicinarli. Forse un giorno impareremo."
 band_dialog_exit,Esci
-band_option_approach,Avvicinati
-band_option_approach_soon,"Avvicinarsi alla banda: parlarci, o mostrarsi in forze. (Non ancora attivo.)"
+band_option_talk,Parlaci
+band_option_talk_tooltip,"Manda a parlare con la banda l'adulto più vicino, a mani vuote, sazio e riposato. La banda lo aspetta al massimo 5 giorni. Parlano per circa un'ora, poi saprai cosa vogliono."
+band_option_talk_going,"Qualcuno sta già andando a parlare con la banda."
+band_talk_going_line,"{name} sta andando a parlare con la banda. Quando avrà parlato, qui vedrai cosa chiedono."
+band_talk_going_close_tooltip,"Chiude la finestra. Quando avranno parlato, cliccando sulla banda vedrai la loro richiesta."
+band_option_show_force,Mostrati in forze
+band_option_show_force_tooltip,"Il villaggio si raduna armato davanti alla banda, per farle capire che non conviene attaccare."
+band_option_needs_chief,Serve l'idea Capo villaggio.
+band_option_soon,(Non ancora attivo.)
+band_demand_intro,"Ci abbiamo parlato. Chiedono:"
+band_demand_stock,(ne abbiamo {count})
+band_demand_take_time,Prendi tempo ({days} giorni prima che attacchino)
+band_demand_take_time_tooltip,"Chiude la finestra senza rispondere: la richiesta resta valida e puoi riaprirla cliccando la banda. Se non rispondi in tempo, attaccano."
+band_demand_nothing,"Ci abbiamo parlato. Non vedono nulla che valga la pena di chiedere."
+band_demand_refused_line,"Abbiamo rifiutato: non l'hanno presa bene."
+band_demand_give,Accettiamo
+band_demand_give_tooltip,"Consegnate quello che chiedono: in cambio se ne vanno in pace."
+band_demand_offer_less,Contrattiamo
+band_demand_offer_less_tooltip,"Contrattate: proponete di dare meno di quanto chiedono. Potrebbero accettare, o offendersi."
+band_demand_refuse,Rifiutiamo
+band_demand_refuse_tooltip,"Non date nulla. L'atteggiamento della banda peggiora."
+band_demand_refused_tooltip,"Avete già rifiutato."
+band_demand_give_missing,"Nei magazzini manca: {missing}."
+band_demand_accepted_line,"Abbiamo accettato: dobbiamo consegnare tutto entro {days} giorni, o si terranno quanto portato e attaccheranno."
+band_demand_close_accepted_tooltip,"Chiude la finestra. Le consegne si fanno coi lavori ""Porta alla banda"" nella lista dei lavori."
+notification_band_accepted,"Abbiamo accettato: portate alla banda quello che chiede entro {days} giorni."
+notification_band_tribute_half,"Restano {days} giorni per consegnare alla banda quello che chiede."
+notification_band_tribute_failed,"Non avete consegnato tutto: la banda si tiene quanto avete portato e attacca!"
+notification_band_paid,"La banda ha preso quello che chiedeva e se ne va in pace."
+band_outcome_paid,"Le abbiamo dato quello che chiedeva: se ne va in pace."
+band_report_tribute,Dato alla banda
+military_event_band_paid,Banda pagata
+task_band_deliver_name,Porta alla banda
+task_band_deliver_job_name,Porta alla banda
+task_band_deliver_job_tooltip,"Prendere dal magazzino un carico di ciò che abbiamo promesso alla banda e portarlo dove si è parlato con loro."
+task_band_step_deliver,Posa il carico davanti alla banda
+notification_band_talk_nobody,"Nessun adulto a mani vuote, sazio e riposato può andare a parlare con la banda."
+notification_band_tired_of_waiting,"La banda si è stancata di aspettare chi doveva parlarle."
+notification_band_talk_lost,"{name} non è riuscito ad andare a parlare con la banda. Puoi mandare qualcun altro."
+task_band_talk_name,Parla con la banda
+task_band_talk_step_walk,Va dalla banda
+task_band_talk_step_talk,Parla con la banda
+task_activity_band_talk,parlare con la banda
 military_tab_status,Stato
 military_tab_events,Avvenimenti
 military_status_none,Nessun militare pronto: il villaggio non ha ancora forze organizzate.
@@ -2750,6 +2830,7 @@ military_hours,"{hours} ore"
 military_hour_one,1 ora
 military_label_response,Nostra risposta
 military_response_none,nessun intervento
+military_response_spontaneous,difesa spontanea
 danger_band_raid,Razziatori
 skill_military_label,Militare
 skill_military_short,Mil.
@@ -2767,3 +2848,19 @@ military_close_all_gates_tooltip,"Manda qualcuno a chiudere ogni cancello aperto
 military_open_all_gates,Apri tutti
 military_open_all_gates_tooltip,"Manda qualcuno ad aprire ogni cancello chiuso (riga Militare della lista dei lavori)."
 military_experience_tooltip,"Cresce con gli avvenimenti militari del villaggio: per ora, ogni razzia subita."
+task_combat_duel_name,Combatte
+task_combat_duel_step,Affronta un razziatore
+band_report_killed,"Uccisi: {people}"
+band_report_wounded,"Feriti: {people}"
+band_report_freed,"Liberati: {people}"
+band_report_enemies_fallen,"Nemici caduti: {count}"
+band_report_enemies_fled,"Nemici scappati feriti: {count}"
+band_report_routed,"Persa metà degli uomini, la banda si è data alla fuga."
+band_report_dogs_fallen,"Cani uccisi: {count}"
+band_report_dogs_wounded,"Cani feriti: {count}"
+notification_band_repelled_by_fight,La banda è stata respinta combattendo e se ne va a mani vuote.
+band_outcome_repelled_by_fight,Razzia respinta combattendo: se ne vanno a mani vuote.
+military_event_band_repelled_by_fight,Banda respinta combattendo
+notification_band_raid_fought,"La banda ha razziato il villaggio e ci sono stati scontri. I dettagli nel resoconto."
+notification_band_raid_fought_kidnapped,"La banda ha razziato il villaggio, ci sono stati scontri e ha rapito alcuni dei nostri. I dettagli nel resoconto."
+band_report_died_of_wounds_person,"{name} ({age} anni, morto per le ferite)"

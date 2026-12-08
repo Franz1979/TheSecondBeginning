@@ -24,13 +24,24 @@ static func collect(ctx: GameContext, provider: Dictionary, _assigned: Dictionar
 	var jobs: Array[Dictionary] = []
 	if not UserOptions.job_board_empty_full_outputs or ctx.world == null:
 		return jobs
+	var timing := JobBoardTimingService.is_enabled() # TEMPORANEO misura uscite piene (2026-12-07)
+	var t0 := JobBoardTimingService.now() if timing else 0
 	var claims := _collect_claims(ctx.individuals)
 	var self_delivering := _collect_delivery_rounds(ctx.individuals)
+	if timing:
+		JobBoardTimingService.add("uscite: chi ce l'ha", t0)
 	for building in ctx.world.buildings:
-		if not is_job_needed(building):
+		var t_need := JobBoardTimingService.now() if timing else 0
+		var needed := is_job_needed(building)
+		if timing:
+			JobBoardTimingService.add("uscite: serve? (rastrelliera)" if ProductionService.get_output_capacity(building) <= 0 else "uscite: serve? (uscita)", t_need)
+		if not needed:
 			continue
 		var is_assigned := claims.has(building.id)
+		var t_res := JobBoardTimingService.now() if timing else 0
 		var resource_name := job_resource(building)
+		if timing:
+			JobBoardTimingService.add("uscite: risorsa", t_res)
 		var building_name := GameContext.tr_text(building.rules.building_name)
 		var job_name := GameContext.tr_text("pending_output_delivery").format({
 			"building": building_name,
@@ -38,6 +49,10 @@ static func collect(ctx: GameContext, provider: Dictionary, _assigned: Dictionar
 		})
 		if ProductionService.get_output_capacity(building) <= 0:
 			job_name = GameContext.tr_text("pending_output_delivery_rack").format({"building": building_name})
+		var t_sto := JobBoardTimingService.now() if timing else 0
+		var blocked_reason := "" if is_assigned or _has_storage(ctx.world, building, resource_name) else GameContext.tr_text("task_assignment_pile_no_storage")
+		if timing:
+			JobBoardTimingService.add("uscite: magazzino", t_sto)
 		jobs.append({
 			"key": "output:%d" % building.id, "kind": "output", "name": job_name, "text": job_name,
 			"log_name": "uscita di %s #%d" % [building.building_type_name, building.id],
@@ -45,7 +60,7 @@ static func collect(ctx: GameContext, provider: Dictionary, _assigned: Dictionar
 			"microcell": Vector2i(building.micro_x, building.micro_y), "reach_target": building,
 			"entry_kind": "building", "id": building.id, "sort": float(building.id) + SORT_OFFSET,
 			"assigned": is_assigned, "hidden": not is_assigned and self_delivering.has(building.id),
-			"blocked_reason": "" if is_assigned or _has_storage(ctx.world, building, resource_name) else GameContext.tr_text("task_assignment_pile_no_storage"),
+			"blocked_reason": blocked_reason,
 			"target": building, "provider": provider, "claimers": claims.get(building.id, []), "resource_name": resource_name,
 		})
 	return jobs

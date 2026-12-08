@@ -25,6 +25,9 @@ static func sync_bodies(game_data: GameData, world: World, renderers: Dictionary
 		var body := AnimalGroupRenderer.find_live_individual(animal.body_id) if animal.body_id != 0 else null
 		if body != null:
 			animal.position = body.position
+			# Nello scontro con una banda (2026-12-07, passo 2b.5): lo muove BandDogFightService.
+			if BandDogFightService.holds_body(animal, game_data):
+				continue
 			if DomesticAnimalGuardService.update_confront_animal(animal, game_data):
 				continue
 			if not DomesticAnimalHuntService.update_animal(animal, individuals, game_delta):
@@ -67,6 +70,9 @@ static func sync_bodies(game_data: GameData, world: World, renderers: Dictionary
 		animal.guard_confront_group_id = -1
 		animal.hunt_chase_prey_id = -1
 		animal.hunt_hold_hours_left = 0.0
+		animal.fight_party_id = -1
+		animal.fight_fleeing = false
+		animal.fight_chase_since = -1.0
 		AnimalGroupRenderer.set_live_behavior(body.id, AnimalVisualGroup.Behavior.STAND_AROUND, home,
 			rules.roam_radius_min, rules.roam_radius_max, rules.roam_speed_scale)
 

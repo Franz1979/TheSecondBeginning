@@ -160,29 +160,85 @@ static func missing_for_cycle(world: World, building: Building, recipe: String) 
 		# Materiali con opzioni (2026-11-15): anche i sostituti, pesati col loro valore (MaterialOptionsService).
 		var have := ProductionService.get_input_covered(building, String(input_name))
 		var options := MaterialOptionsService.options_for(String(input_name))
-		for other in world.buildings:
+		# Prelevabile dagli altri edifici = totale del villaggio (contato una volta per fotogramma) meno la postazione.
+		for option_name in options.keys():
 			if have >= needed - 0.0001:
 				break
-			if other != building and not other.is_demolished:
-				for option_name in options.keys():
-					have += float(BuildingStorageService.get_auto_available_quantity(other, String(option_name))) * float(options[option_name])
+			var others := _auto_total(world, String(option_name)) - _own_auto(building, String(option_name))
+			have += others * float(options[option_name])
 		if have < needed - 0.0001:
 			missing.append(String(input_name))
 	# Combustibile (2026-11-10, richiesta utente): quello che manca nel deposito della postazione, coperto da quello
 	# prelevabile in automatico dagli altri edifici.
 	var missing_fuel := ProductionService.get_missing_fuel_for(building, recipe)
-	for other in world.buildings:
-		if missing_fuel <= ProductionService.FUEL_EPSILON:
-			break
-		if other == building or other.is_demolished:
-			continue
-		for stored_name in other.stored_resources.keys():
-			var fuel_value := ProductionService.get_fuel_value(String(stored_name))
-			if fuel_value > 0.0:
-				missing_fuel -= float(BuildingStorageService.get_auto_available_quantity(other, String(stored_name))) * fuel_value
+	if missing_fuel > ProductionService.FUEL_EPSILON:
+		missing_fuel -= _fuel_total(world) - _fuel_value_of(building)
 	if missing_fuel > ProductionService.FUEL_EPSILON:
 		missing.append(MaterialSupplyService.FUEL_KEY)
 	return missing
+
+
+# Conteggio unico del prelevabile (2026-12-07, scatti della bacheca: ogni ordine "Produci" trattenuto rifaceva il giro di
+# tutti gli edifici per ogni ingrediente, ~10 ms al secondo con 27 ordini e 170 edifici). Totale per risorsa su tutti gli
+# edifici non demoliti e totale del combustibile, rifatti al primo uso di ogni fotogramma; chi li usa toglie la parte
+# della propria postazione. Stesso risultato del giro per edificio.
+static var _auto_frame := -1
+static var _auto_totals: Dictionary = {}
+static var _fuel_total_cache := -1.0
+
+
+# Giro unico (2026-12-07, dopo la prima misura: gli ordini trattenuti chiedono risorse quasi tutte diverse, quindi il
+# totale per risorsa rifaceva comunque un giro di 170 edifici a ogni nome nuovo). Ora un solo giro per fotogramma legge
+# il deposito e i Prodotti finiti di ogni edificio e riempie insieme i totali di tutte le risorse e del combustibile;
+# una risorsa che non compare in nessun edificio vale 0, come prima.
+static func _refresh_auto_frame(world: World) -> void:
+	var frame := Engine.get_process_frames()
+	if frame == _auto_frame:
+		return
+	_auto_frame = frame
+	_auto_totals.clear()
+	_fuel_total_cache = 0.0
+	for other in world.buildings:
+		if other.is_demolished:
+			continue
+		for stored_name in other.stored_resources.keys():
+			var res_name := String(stored_name)
+			var quantity := float(BuildingStorageService.get_auto_available_quantity(other, res_name))
+			_auto_totals[res_name] = float(_auto_totals.get(res_name, 0.0)) + quantity
+			var fuel_value := ProductionService.get_fuel_value(res_name)
+			if fuel_value > 0.0:
+				_fuel_total_cache += quantity * fuel_value
+		for output_name in other.production_output.keys():
+			var res_name := String(output_name)
+			if other.stored_resources.has(res_name):
+				continue
+			_auto_totals[res_name] = float(_auto_totals.get(res_name, 0.0)) \
+				+ float(BuildingStorageService.get_auto_available_quantity(other, res_name))
+
+
+static func _auto_total(world: World, resource_name: String) -> float:
+	_refresh_auto_frame(world)
+	return float(_auto_totals.get(resource_name, 0.0))
+
+
+static func _own_auto(building: Building, resource_name: String) -> float:
+	return 0.0 if building.is_demolished else float(BuildingStorageService.get_auto_available_quantity(building, resource_name))
+
+
+static func _fuel_total(world: World) -> float:
+	_refresh_auto_frame(world)
+	return _fuel_total_cache
+
+
+static func _fuel_value_of(building: Building) -> float:
+	if building.is_demolished:
+		return 0.0
+	var value := 0.0
+	for stored_name in building.stored_resources.keys():
+		var fuel_value := ProductionService.get_fuel_value(String(stored_name))
+		if fuel_value > 0.0:
+			value += float(BuildingStorageService.get_auto_available_quantity(building, String(stored_name))) * fuel_value
+	return value
 
 
 # Niente posto senza ingredienti (2026-12-05, richiesta utente — la corda di fibre ferma dietro alla Sacca di pelle che

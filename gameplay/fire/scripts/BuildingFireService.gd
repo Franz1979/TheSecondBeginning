@@ -52,6 +52,11 @@ const SCORCH_STEPS: int = 10
 static var alarm_sound_emitter: Callable = Callable()
 
 static var _next_pending_check: float = -INF
+# Incendi della banda (2026-12-06, richiesta utente: la gente torna e vede il fumo, ma non accorre con la banda ancora
+# lì): id dell'edificio -> id della banda. Finché la banda è sulla mappa nessuno scopre quel fuoco; appena è uscita
+# l'allarme lo dà il più vicino sveglio, a qualsiasi distanza e livello. Solo in memoria: dopo un caricamento a banda
+# ancora in fuga, quel fuoco si scopre con le regole normali.
+static var _seen_at_ignition: Dictionary = {}
 
 
 static func tick(ctx: GameContext, now: float, effects: GameEffects) -> void:
@@ -84,7 +89,9 @@ static func phase_of(level: float) -> int:
 
 
 # Accende un incendio nell'edificio. false se non può bruciare (demolito, cantiere, macerie, già in fiamme).
-static func ignite(ctx: GameContext, building: Building, now: float, effects: GameEffects, reason: String) -> bool:
+# `band_party_id` (2026-12-06): acceso dalla banda, scoperto a razzia finita (_seen_at_ignition, _party_raiding); -1 = incendio normale.
+static func ignite(ctx: GameContext, building: Building, now: float, effects: GameEffects, reason: String,
+		band_party_id: int = -1) -> bool:
 	if building == null or building.is_demolished or not building.is_complete or building.is_rubble() or building.fire_level > 0.0:
 		return false
 	building.fire_level = START_LEVEL
@@ -92,6 +99,8 @@ static func ignite(ctx: GameContext, building: Building, now: float, effects: Ga
 	building.fire_last_update = now
 	building.fire_discovered = false
 	building.fire_injured = 0
+	if band_party_id >= 0:
+		_seen_at_ignition[building.id] = band_party_id
 	DebugLogging.print_fire("[FIRE] %s #%d prende fuoco (%s): brucerà tutto in %.1f giorni se nessuno lo spegne." % [
 		building.get_display_name(), building.id, reason, _burn_days(building)])
 	effects.refresh_building_cell(building)
@@ -149,13 +158,17 @@ static func _advance(ctx: GameContext, building: Building, now: float, effects: 
 
 # Qualcuno si accorge del fuoco? Il più vicino (chi è dentro sta a distanza 0) grida l'allarme.
 static func _check_discovery(ctx: GameContext, building: Building, effects: GameEffects) -> void:
-	if building.fire_level < NOTICE_LEVEL_AWAKE:
+	var seen := _seen_at_ignition.has(building.id)
+	if seen and _party_raiding(ctx.game_data, int(_seen_at_ignition[building.id])):
 		return
-	var radius: float = DISCOVERY_RADIUS[phase_of(building.fire_level)]
+	if building.fire_level < NOTICE_LEVEL_AWAKE and not seen:
+		return
+	var radius: float = INF if seen else DISCOVERY_RADIUS[phase_of(building.fire_level)]
 	var shouter: HumanIndividual = null
 	var best := INF
 	for member in ctx.individuals:
-		if member == null or ctx.age_band_of(member) == HumanTypes.AgeBand.INFANT:
+		# Il rapito portato via dalla banda non dà l'allarme (2026-12-08, richiesta utente).
+		if member == null or ctx.age_band_of(member) == HumanTypes.AgeBand.INFANT or member.is_captive():
 			continue
 		var distance := distance_to_building(member, building)
 		var asleep := _is_asleep(member)
@@ -168,6 +181,7 @@ static func _check_discovery(ctx: GameContext, building: Building, effects: Game
 			shouter = member
 	if shouter == null:
 		return
+	_seen_at_ignition.erase(building.id)
 	DebugLogging.print_fire("[FIRE] %s #%d: %s #%d vede il fuoco (a %.1f microcelle, fase %d) e dà l'allarme." % [
 		building.get_display_name(), building.id, shouter.name, shouter.id, best, phase_of(building.fire_level)])
 	effects.notify(NotificationTypes.NotificationPopupType.BUILDING_FIRE,
@@ -176,6 +190,16 @@ static func _check_discovery(ctx: GameContext, building: Building, effects: Game
 	if alarm_sound_emitter.is_valid():
 		alarm_sound_emitter.call(shouter)
 	_raise_alarm(ctx, building, effects, shouter)
+
+
+# Razzia ancora in corso (2026-12-07, richiesta utente: il fuoco della banda si scopre a razzia finita, non quando la banda
+# esce dalla mappa — le capanne crollavano prima). Chi accorre rispetta la distanza dalla banda che se ne va
+# (BandRaidService.keep_clear).
+static func _party_raiding(game_data: GameData, party_id: int) -> bool:
+	for party in game_data.visitor_parties:
+		if party.id == party_id:
+			return party.phase == VisitorTypes.Phase.RAIDING
+	return false
 
 
 # Allarme dato (scoperta o propagazione): accorrono gli adulti, scappano bambini e ragazzi vicini e gli animali tenuti
@@ -198,7 +222,7 @@ static func _try_spread(ctx: GameContext, building: Building, hours: int, now: f
 			continue
 		if neighbor.is_demolished or not neighbor.is_complete or neighbor.is_rubble() or neighbor.fire_level > 0.0:
 			continue
-		if _rect_distance(source_rect, world_rect(neighbor)) > SPREAD_DISTANCE:
+		if rect_distance(source_rect, world_rect(neighbor)) > SPREAD_DISTANCE:
 			continue
 		if randf() >= chance:
 			continue
@@ -241,7 +265,7 @@ static func world_rect(building: Building) -> Rect2:
 	return Rect2(origin, Vector2(BuildingFootprint.size_of(building)))
 
 
-static func _rect_distance(a: Rect2, b: Rect2) -> float:
+static func rect_distance(a: Rect2, b: Rect2) -> float:
 	var dx := maxf(0.0, maxf(a.position.x - b.end.x, b.position.x - a.end.x))
 	var dy := maxf(0.0, maxf(a.position.y - b.end.y, b.position.y - a.end.y))
 	return sqrt(dx * dx + dy * dy)

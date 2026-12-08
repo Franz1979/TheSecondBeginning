@@ -177,9 +177,12 @@ static func ground_pile_haul(ctx: GameContext, carrier: HumanIndividual, pile_re
 			print("[GROUND PILE HAUL] #%d %s: coda piena, il mucchio #%d resta a terra." % [carrier.id, carrier.name, pile.id])
 		return
 	var resource_names := pile.get_resource_names()
+	# Massimo delle scorte (2026-12-07): le risorse al massimo restano a terra, come se non avessero destinazione, ma senza
+	# l'avviso "nessun deposito" (HumanIndividualActionService.split_at_max).
+	var at_max := VillageStockService.names_at_max(game_data, ctx.world)
 	var with_destination: Array[String] = []
 	for resource_name in resource_names:
-		if pile.get_quantity(resource_name) > 0 and WarehouseSelectionService.find_best(
+		if pile.get_quantity(resource_name) > 0 and not at_max.has(resource_name) and WarehouseSelectionService.find_best(
 			ctx.world, carrier.position, carrier.home_macro_coords, resource_name, 1, [],
 			PathfindingService.reachability_for(carrier)
 		) != null:
@@ -190,10 +193,14 @@ static func ground_pile_haul(ctx: GameContext, carrier: HumanIndividual, pile_re
 				carrier.id, carrier.name, pile.id
 			])
 		if bool(pile_ref.get("until_empty", false)):
-			var no_storage_reason := HumanIndividualActionService.series_stop_reason_no_storage(resource_names)
+			var split := HumanIndividualActionService.split_at_max(resource_names)
+			var no_storage: Array[String] = split["no_storage"]
+			var no_storage_reason := HumanIndividualActionService.series_stop_reason_no_storage(no_storage) if not no_storage.is_empty() \
+				else HumanIndividualActionService.series_stop_reason_stock_at_max(split["at_max"])
 			if not quarry_pile_series_stopped(game_data, carrier, pile_ref, no_storage_reason, effects) \
-					and not cut_pile_series_stopped(game_data, carrier, pile_ref, no_storage_reason, effects):
-				CommandFeedback.reject(carrier, HumanIndividualActionService.no_storage_message(carrier, resource_names), effects)
+					and not cut_pile_series_stopped(game_data, carrier, pile_ref, no_storage_reason, effects) \
+					and not no_storage.is_empty():
+				CommandFeedback.reject(carrier, HumanIndividualActionService.no_storage_message(carrier, no_storage), effects)
 		return
 	if bool(pile_ref.get("until_empty", false)):
 		var carriable := false

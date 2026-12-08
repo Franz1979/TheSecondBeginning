@@ -764,8 +764,8 @@ static func start_fetch(ctx: GameContext, worker: HumanIndividual, plan: Array[D
 
 # Prelievo ritentato (2026-10-23, richiesta utente — Ashi ferma al focolare con "Attrezzi mancanti: taglio" e 5 coltelli
 # in deposito; dal 2026-11-12 anche montaggio/svuotamento delle trappole e macellazione): il prelievo si decideva solo alla presa del lavoro, e chi poi aspettava guardava solo cintura e zaino. Una
-# volta al secondo, chi è fermo su una produzione per attrezzi mancanti (MISSING_TOOLS, categorie già senza quelle
-# coperte dall'Attrezzeria dell'edificio) riprova plan_fetch: le categorie che sta già andando a prendere sono escluse da
+# volta al secondo, chi è fermo su un qualunque lavoro per attrezzi mancanti (MISSING_TOOLS, regola unica dal 2026-12-06,
+# categorie già senza quelle coperte dall'Attrezzeria dell'edificio) riprova plan_fetch: le categorie che sta già andando a prendere sono escluse da
 # member_missing_categories, quindi mai due prelievi per la stessa. Ritorna {"member", "task"} per ogni task creata
 # (chi chiama ne collega i segnali).
 static func retry_waiting_fetches(ctx: GameContext) -> Array[Dictionary]:
@@ -776,26 +776,20 @@ static func retry_waiting_fetches(ctx: GameContext) -> Array[Dictionary]:
 		var task := member.current_task
 		if task == null or task.is_finished():
 			continue
+		# Regola unica (2026-12-06, richiesta utente — Tarn fermo all'Orto dell'addomesticazione con "Attrezzi mancanti:
+		# scavo" e 3 picconi in deposito: la costruzione non era nell'elenco dei lavori ripescati). Prima c'era un elenco di
+		# step (produzione, trappole, macellazione, semina, mietitura, rinnovo) allargato a ogni blocco; ora vale per
+		# qualunque step fermo per attrezzi mancanti: lo stato tool_wait_* lo scrive Action.ensure_required_tools per tutti
+		# (lo stesso che il pannello mostra come "Attrezzi mancanti"), con le categorie già al netto di quelle coperte
+		# altrove (Attrezzeria dell'edificio per la produzione, override di get_tool_categories_for_individual).
 		var action := task.get_current_action()
-		var waiting: Array = []
-		var label := ""
-		var produce := action as ProduceAction
-		if produce != null:
-			if produce.tool_wait_result != ToolGateService.Result.MISSING_TOOLS:
-				continue
-			waiting = produce.tool_wait_missing_categories
-			label = "produrre %s (ritentato)" % produce.resource_name
-		elif action is SetTrapAction or action is EmptyTrapAction or action is ButcherAction or action is SowAction or action is ReapAction \
-				or action is RetillAction:
-			# Montaggio e svuotamento delle trappole, macellazione (2026-11-12, richiesta utente — Nessa ferma sullo scavo
-			# col piccone in magazzino): aspettano allo stesso modo (ensure_required_tools), stesso ripescaggio.
-			var required := ToolGateService.get_action_required_categories(action)
-			if action is SetTrapAction:
-				required = TrapService.setup_tool_categories(String(task.context.get(TrapService.CONTEXT_TRAP_NAME, "")))
-			waiting = member_missing_categories(member, required)
-			label = "%s (ritentato)" % task.task_name
+		if action == null or action.tool_wait_result != ToolGateService.Result.MISSING_TOOLS:
+			continue
+		var waiting := member_missing_categories(member, action.tool_wait_missing_categories)
 		if waiting.is_empty():
 			continue
+		var produce := action as ProduceAction
+		var label := ("produrre %s (ritentato)" % produce.resource_name) if produce != null else ("%s (ritentato)" % task.task_name)
 		var plan := plan_fetch(ctx.world, member, waiting)
 		if plan.is_empty():
 			continue

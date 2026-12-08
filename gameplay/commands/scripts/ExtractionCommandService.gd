@@ -222,7 +222,7 @@ static func cut_pick_area_ids(ctx: GameContext, workers: Array[HumanIndividual])
 	var valid_ids: Array[int] = []
 	for area in CutZoneService.list_cut_work_areas(ctx.game_data):
 		for worker in workers:
-			if not CutZoneService.list_available_plants(area, ctx.live_cells, worker, reserved, "", true).is_empty():
+			if not CutZoneService.list_available_plants(area, ctx.live_cells, worker, reserved, "", 1).is_empty():
 				valid_ids.append(area.id)
 				break
 	return valid_ids

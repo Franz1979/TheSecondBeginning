@@ -32,6 +32,14 @@ const NON_FOOD_CATEGORIES := [
 # Corsa verso i magazzini e fuga, rispetto al passo di marcia (VisitorService.MOVE_SPEED).
 const RAID_RUN_FACTOR: float = 1.6
 const RAID_FLEE_FACTOR: float = 1.6
+# Razzia più lunga (2026-12-06, richiesta utente: "la razzia dura davvero poco"):
+#   - saccheggio: arrivato all'edificio, ognuno resta a riempire il carico per LOOT_HOURS_FULL_LOAD ore di gioco per un
+#     carico intero (RAID_LOAD_SPACE), in proporzione a quanto vuole prendere (LOAD_FRACTION_BY_HUNGER: sazi 1 ora,
+#     affamati 1,6, disperati 2); il carico si preleva alla fine ("loot_hours" nel membro, salvato);
+#   - fuga carica: la banda fugge in gruppo al passo dei suoi carichi, da RAID_FLEE_FACTOR a mani vuote fino a
+#     LOADED_FLEE_FACTOR con tutti a carico pieno (flee_factor, media degli uomini).
+const LOOT_HOURS_FULL_LOAD: float = 2.0
+const LOADED_FLEE_FACTOR: float = 1.0
 # Distanza dall'ingombro dell'edificio a cui si prende il carico (microcelle).
 const RAID_REACH_DISTANCE: float = 1.0
 const NO_BUILDING: int = -1
@@ -50,6 +58,7 @@ static func start_raid(party: VisitorParty, world: World) -> bool:
 		member["raid_building"] = (targets[i % targets.size()] as Building).id if not targets.is_empty() else NO_BUILDING
 		member["raid_done"] = targets.is_empty()
 		member["loot"] = {}
+		member["loot_hours"] = 0.0
 		member.erase("raid_path")
 	BandBreachService.clear(party)
 	# Niente a portata ma bottino dietro le mura (2026-12-06, passo 2a): la razzia parte dal varco.
@@ -81,17 +90,39 @@ static func step(party: VisitorParty, game_delta: float, world: World) -> void:
 	var step_length := VisitorService.MOVE_SPEED * game_delta * RAID_RUN_FACTOR
 	for i in range(party.members.size()):
 		var member: Dictionary = party.members[i]
+		# Scontro (2026-12-07, BandFightService): chi combatte sta fermo; il ferito torna dove la banda si era fermata, al
+		# passo dei feriti.
+		# Chi si è unito a uno scontro (2b.1) corre accanto al suo bersaglio; a portata sta fermo.
+		# Arciere (2b.2): a distanza di tiro, arretra se raggiunto (BandFightService.raider_fight_goal).
+		if BandFightService.is_fighting(member):
+			var spot := BandFightService.raider_fight_goal(party, member)
+			if spot != Vector2.INF:
+				if (member.get("raid_goal", spot) as Vector2).distance_to(spot) > 1.0:
+					member.erase("raid_path")
+				run_to_point(party, i, spot, step_length)
+			continue
+		if bool(member.get(BandFightService.MEMBER_WOUNDED, false)):
+			run_to_point(party, i, party.position,
+				step_length * CombatService.speed_factor(Combatant.of_enemy(party, member, null)))
+			continue
 		if bool(member.get("raid_done", true)):
 			continue
 		var building := _find_building(world, int(member.get("raid_building", NO_BUILDING)))
 		if building == null or not _has_loot(building):
+			member["loot_hours"] = 0.0
 			building = _retarget(party, member, world)
 			if building == null:
 				member["raid_done"] = true
 				continue
 		var from: Vector2 = member.get("pos", party.position)
 		if _distance_to_building(from, building) <= RAID_REACH_DISTANCE:
+			# Saccheggio (2026-12-06): fermo a riempire il carico, poi lo preleva.
+			member["face"] = (BuildingFootprint.center_micro(building) - from).normalized()
+			member["loot_hours"] = float(member.get("loot_hours", 0.0)) + game_delta * 24.0
+			if float(member["loot_hours"]) < loot_hours(party.band_hunger):
+				continue
 			member["loot"] = take_load(building, party.band_hunger)
+			member["loot_hours"] = 0.0
 			_record_building_loot(party, building, member["loot"])
 			member["raid_done"] = true
 			member["face"] = (BuildingFootprint.center_micro(building) - from).normalized()
@@ -110,7 +141,8 @@ static func step(party: VisitorParty, game_delta: float, world: World) -> void:
 # tutti riprendono il lavoro.
 const RAID_DANGER_PROFILE := "band_raid"
 const RAID_DANGER_ID_BASE: int = -2000000
-const RAID_SIGHT_RADIUS: float = 22.0
+# 22 -> 12 -> 10 il 2026-12-07 (richiesta utente: con 22 scappava quasi tutto il villaggio, armati compresi).
+const RAID_SIGHT_RADIUS: float = 10.0
 # Urlo di panico di chi comincia a scappare (2026-12-04, richiesta utente — panic_scream_1, senza reazione del villaggio):
 # GameScene, Callable(HumanIndividual). Una volta per persona, non quando sceglie di nuovo dove scappare.
 static var panic_emitter: Callable = Callable()
@@ -120,7 +152,10 @@ static func danger_id(party: VisitorParty) -> int:
 	return RAID_DANGER_ID_BASE - party.id
 
 
-static func scare_villagers(party: VisitorParty, individuals: Array[HumanIndividual], world: World, game_data: GameData) -> void:
+# Scontro (2026-12-07, passo 2a — BandFightService): chi è armato e ha un razziatore libero a tiro lo affronta invece di
+# scappare; chi sta già combattendo non scappa.
+static func scare_villagers(party: VisitorParty, individuals: Array[HumanIndividual], world: World, game_data: GameData,
+		now: float = 0.0) -> void:
 	if party.members.is_empty():
 		return
 	var id := danger_id(party)
@@ -131,15 +166,201 @@ static func scare_villagers(party: VisitorParty, individuals: Array[HumanIndivid
 		var nearest := _nearest_raider(party, member.position)
 		if nearest.distance_to(member.position) > RAID_SIGHT_RADIUS:
 			continue
+		if BandFightService.is_dueling(member):
+			continue
 		var fleeing := DangerFleeService.is_fleeing_from(member, id)
+		# Chi sta già scappando continua a scappare (2026-12-07, decisione utente): non affronta né si unisce.
+		if not fleeing and BandFightService.try_engage(party, member, game_data, now):
+			continue
 		if fleeing and not DangerFleeService.needs_new_escape(member, id):
 			continue
+		if not fleeing:
+			BandFightService.log_flee_without_fight(party, member, game_data)
 		if not fleeing and not member.carried_resources.is_empty():
 			DebugLogging.print_event("[BAND] #%d %s molla a terra %s e scappa dai razziatori." % [member.id, member.name,
 				str(member.carried_resources.keys())])
 			member.stop()
 		if DangerFleeService.start_flee(member, RAID_DANGER_PROFILE, id, nearest, no_safe_points, world, game_data, fleeing) 				and not fleeing and panic_emitter.is_valid():
 			panic_emitter.call(member)
+
+
+# Banda che se ne va (2026-12-07, richiesta utente: tornare quando la razzia è finita, non quando escono dalla mappa).
+# A razzia finita la fuga dai razziatori si chiude (BandVisitService.tick, end_danger) e tutti riprendono il lavoro, ma
+# finché la banda è sulla mappa nessuno sta entro PASSING_CLEAR_RADIUS da un razziatore (keep_clear, ogni fotogramma):
+#   - chi è dentro (lavora lì, ci passava) esce dalla zona, dalla parte opposta al razziatore più vicino, e lì aspetta;
+#   - chi ha la meta o il percorso che entra nella zona si ferma dov'è e aspetta;
+#   - riparte quando la banda è lontana PASSING_CLEAR_RADIUS + PASSING_RELEASE_MARGIN sia da lui sia dal punto che lo
+#     bloccava (il suo posto di lavoro, o il punto del percorso dentro la zona). Se il nuovo percorso ci rientra, si
+#     riferma.
+# Usa il compito della fuga (flee.tres: cammina e aspetta) con un pericolo suo (passing_danger_id); all'uscita della banda
+# dalla mappa il pericolo si chiude per tutti (GameSimulation).
+const PASSING_CLEAR_RADIUS: float = 10.0
+const PASSING_RELEASE_MARGIN: float = 2.0
+const PASSING_DANGER_ID_BASE: int = -3000000
+const CONTEXT_PASS_BLOCKED_X := "pass_blocked_x"
+const CONTEXT_PASS_BLOCKED_Y := "pass_blocked_y"
+
+
+static func passing_danger_id(party: VisitorParty) -> int:
+	return PASSING_DANGER_ID_BASE - party.id
+
+
+static func keep_clear(party: VisitorParty, individuals: Array[HumanIndividual], world: World, game_data: GameData) -> void:
+	if party.members.is_empty() or game_data == null:
+		return
+	var id := passing_danger_id(party)
+	for person in individuals:
+		if person == null or person.home_macro_coords != party.macro_coords or person.is_captive() \
+				or BandFightService.is_dueling(person):
+			continue
+		var waiting := DangerFleeService.is_fleeing_from(person, id)
+		var nearest := _nearest_raider(party, person.position)
+		if nearest.distance_to(person.position) < PASSING_CLEAR_RADIUS:
+			# Dentro la zona: esce (se sta già uscendo, lo lascia correre).
+			if waiting and person.current_task.current_step_index < 1:
+				continue
+			var blocked := person.position
+			if waiting:
+				blocked = _blocked_point(person.current_task.context, person.position)
+			var away := person.position - nearest
+			var direction := away.normalized() if away.length() > 0.001 else Vector2.RIGHT
+			var target := (nearest + direction * (PASSING_CLEAR_RADIUS + 1.0)).clamp(
+				Vector2(DangerFleeService.RUN_AWAY_BORDER_MARGIN, DangerFleeService.RUN_AWAY_BORDER_MARGIN),
+				Vector2(float(World.WIDTH) - DangerFleeService.RUN_AWAY_BORDER_MARGIN,
+					float(World.HEIGHT) - DangerFleeService.RUN_AWAY_BORDER_MARGIN))
+			_start_passing_wait(person, id, target, blocked, game_data, "esce dalla zona della banda")
+			continue
+		if waiting:
+			# Fuori: riparte quando la banda è lontana da lui e dal punto che lo bloccava.
+			var blocked := _blocked_point(person.current_task.context, person.position)
+			var clear := PASSING_CLEAR_RADIUS + PASSING_RELEASE_MARGIN
+			if nearest.distance_to(person.position) > clear and _nearest_raider(party, blocked).distance_to(blocked) > clear \
+					and not bool(person.current_task.context.get(DangerFleeService.CONTEXT_DANGER_OVER, false)):
+				person.current_task.context[DangerFleeService.CONTEXT_DANGER_OVER] = true
+				DebugLogging.print_event("[BAND] #%d %s: la banda è passata, riprende il lavoro." % [person.id, person.name])
+			continue
+		# Fuori e in cammino: si ferma se la meta o il percorso entrano nella zona.
+		var crossing := _route_point_in_zone(party, person)
+		if crossing != Vector2.INF:
+			_start_passing_wait(person, id, person.position, crossing, game_data, "si ferma: il suo cammino passa vicino alla banda")
+
+
+# Banda in sosta fuori dal villaggio (2026-12-07, richiesta utente: i pipottini le andavano vicino senza problemi; a
+# distanza, quando parte all'attacco c'è il tempo di scappare). Finché la banda aspetta (fase STAYING, non in fuga, non
+# pagata con Accettiamo) nessuno sta entro CAMP_CLEAR_RADIUS da un suo uomo (keep_clear_of_camp, da GameSimulation):
+#   1. chi è dentro esce dalla zona, dalla parte opposta all'uomo più vicino, e poi riprende quello che faceva;
+#   2. chi va a un lavoro (compito della lista, interrupt_priority -1) con la meta dentro la zona lo lascia come col tasto
+#      H; la lista dei lavori non dà lavori il cui punto è nella zona (JobBoardService.find_takeable_jobs, in_camp_zone)
+#      finché la banda è lì;
+#   3. chi ci passa soltanto non si ferma (per ora, scelta dell'utente: niente giro attorno alla zona); se entra, regola 1.
+# Esclusi chi va a parlarci (Parlaci), chi combatte, i rapiti e chi sta già scappando da qualcosa.
+# 8 -> 5 il 2026-12-07 (richiesta utente: con 8 nessuno era più abbastanza vicino da combattere).
+const CAMP_CLEAR_RADIUS: float = 5.0
+const CAMP_DANGER_ID_BASE: int = -4000000
+const WORK_TASK_PRIORITY: int = -1
+
+
+static func camp_danger_id(party: VisitorParty) -> int:
+	return CAMP_DANGER_ID_BASE - party.id
+
+
+static func camp_zone_active(party: VisitorParty) -> bool:
+	return party.party_type == VisitorTypes.PartyType.BAND and party.phase == VisitorTypes.Phase.STAYING 		and not party.band_fleeing and not party.members.is_empty() 		and not bool(party.band_talk.get(BandTalkService.ACCEPTED, false))
+
+
+# true se `point` (microcelle locali della macrocella `macro_coords`) è entro CAMP_CLEAR_RADIUS da un uomo di una banda in
+# sosta.
+static func in_camp_zone(game_data: GameData, macro_coords: Vector2i, point: Vector2) -> bool:
+	if game_data == null:
+		return false
+	for party in game_data.visitor_parties:
+		if party.macro_coords == macro_coords and camp_zone_active(party) 				and _nearest_raider(party, point).distance_to(point) < CAMP_CLEAR_RADIUS:
+			return true
+	return false
+
+
+# Punto di un bersaglio della lista dei lavori (edificio o altro con macro_x/y e micro_x/y): dentro la zona?
+static func job_target_in_camp_zone(game_data: GameData, target: Variant) -> bool:
+	if target == null or not (target is Object) or game_data == null or game_data.visitor_parties.is_empty():
+		return false
+	var macro_coords := Vector2i(int(target.macro_x), int(target.macro_y))
+	return in_camp_zone(game_data, macro_coords, Vector2(float(target.micro_x) + 0.5, float(target.micro_y) + 0.5))
+
+
+static func keep_clear_of_camp(ctx: GameContext, effects: GameEffects) -> void:
+	if ctx == null or ctx.game_data == null:
+		return
+	for party in ctx.game_data.visitor_parties:
+		if not camp_zone_active(party):
+			continue
+		var id := camp_danger_id(party)
+		for person in ctx.individuals.duplicate():
+			if person == null or person.home_macro_coords != party.macro_coords or person.is_captive() 					or BandFightService.is_dueling(person):
+				continue
+			var task: Task = person.current_task
+			if task != null and not task.is_finished() and (task.task_name == BandTalkService.TASK_NAME 					or task.context.has(DangerFleeService.CONTEXT_DANGER_ID)):
+				continue
+			var nearest := _nearest_raider(party, person.position)
+			if nearest.distance_to(person.position) < CAMP_CLEAR_RADIUS:
+				_step_out_of_camp(person, party, id, nearest, ctx.game_data)
+				continue
+			if task != null and not task.is_finished() and task.interrupt_priority == WORK_TASK_PRIORITY and person.is_moving 					and _nearest_raider(party, person.target_position).distance_to(person.target_position) < CAMP_CLEAR_RADIUS:
+				DebugLogging.print_event("[BAND] #%d %s lascia '%s': il lavoro è troppo vicino alla banda #%d." % [person.id,
+					person.name, task.task_name, party.id])
+				TaskCancelService.stop_current_task(ctx, person, effects, "lavoro troppo vicino alla banda")
+
+
+# Esce dalla zona e poi riprende quello che faceva (attesa zero).
+static func _step_out_of_camp(person: HumanIndividual, party: VisitorParty, id: int, nearest: Vector2, game_data: GameData) -> void:
+	var away := person.position - nearest
+	var direction := away.normalized() if away.length() > 0.001 else Vector2.RIGHT
+	var target := (nearest + direction * (CAMP_CLEAR_RADIUS + 1.0)).clamp(
+		Vector2(DangerFleeService.RUN_AWAY_BORDER_MARGIN, DangerFleeService.RUN_AWAY_BORDER_MARGIN),
+		Vector2(float(World.WIDTH) - DangerFleeService.RUN_AWAY_BORDER_MARGIN,
+			float(World.HEIGHT) - DangerFleeService.RUN_AWAY_BORDER_MARGIN))
+	var task := TaskFactory.build_task(TaskDefinitionCache.get_definition(DangerFleeService.FLEE_TASK_DEFINITION_PATH), {
+		"flee_target": target,
+		"flee_max_wait_days": 0.0,
+		DangerFleeService.CONTEXT_DANGER_ID: id,
+		DangerFleeService.CONTEXT_SHELTERED: true,
+	})
+	if task != null and person.assign_task(task, GameContext.age_band_for(person, game_data), true):
+		DebugLogging.print_event("[BAND] #%d %s si allontana dalla banda #%d in sosta." % [person.id, person.name, party.id])
+
+
+static func _blocked_point(context: Dictionary, fallback: Vector2) -> Vector2:
+	if not context.has(CONTEXT_PASS_BLOCKED_X):
+		return fallback
+	return Vector2(float(context[CONTEXT_PASS_BLOCKED_X]), float(context[CONTEXT_PASS_BLOCKED_Y]))
+
+
+# Primo punto del cammino di `person` (waypoint del percorso, poi la meta) entro PASSING_CLEAR_RADIUS da un razziatore;
+# Vector2.INF se nessuno o se non cammina.
+static func _route_point_in_zone(party: VisitorParty, person: HumanIndividual) -> Vector2:
+	if not person.is_moving:
+		return Vector2.INF
+	var points: Array[Vector2] = []
+	if person.path_active and person.path_target == person.target_position:
+		points.append_array(person.path)
+	points.append(person.target_position)
+	for point in points:
+		if _nearest_raider(party, point).distance_to(point) < PASSING_CLEAR_RADIUS:
+			return point
+	return Vector2.INF
+
+
+static func _start_passing_wait(person: HumanIndividual, id: int, target: Vector2, blocked: Vector2, game_data: GameData,
+		reason: String) -> void:
+	var task := TaskFactory.build_task(TaskDefinitionCache.get_definition(DangerFleeService.FLEE_TASK_DEFINITION_PATH), {
+		"flee_target": target,
+		"flee_max_wait_days": DangerFleeService.DEFAULT_MAX_WAIT_DAYS,
+		DangerFleeService.CONTEXT_DANGER_ID: id,
+		DangerFleeService.CONTEXT_SHELTERED: true,
+		CONTEXT_PASS_BLOCKED_X: blocked.x,
+		CONTEXT_PASS_BLOCKED_Y: blocked.y,
+	})
+	if task != null and person.assign_task(task, GameContext.age_band_for(person, game_data), true):
+		DebugLogging.print_event("[BAND] #%d %s %s." % [person.id, person.name, reason])
 
 
 static func _nearest_raider(party: VisitorParty, from: Vector2) -> Vector2:
@@ -155,7 +376,8 @@ static func all_done(party: VisitorParty) -> bool:
 	for member in party.members:
 		if not bool(member.get("raid_done", true)):
 			return false
-	return true
+	# Nessuno se ne va a scontro in corso (2026-12-07, BandFightService).
+	return not BandFightService.any_fight(party)
 
 
 # Fine razzia: la banda si riunisce dov'è il grosso e fugge verso il bordo. Ritorna il bottino (nome -> quantità).
@@ -167,6 +389,10 @@ static func finish_raid(party: VisitorParty, world: World) -> Dictionary:
 		for resource_name in carried:
 			loot[resource_name] = int(loot.get(resource_name, 0)) + int(carried[resource_name])
 		center += member.get("pos", party.position)
+	# Quanto il villaggio aveva già consegnato senza finire in tempo (2026-12-06, Accettiamo): se lo portano via anche quello.
+	var tribute: Dictionary = party.band_talk.get(BandTalkService.TRIBUTE, {})
+	for resource_name in tribute:
+		loot[resource_name] = int(loot.get(resource_name, 0)) + int(tribute[resource_name])
 	# La testa riparte dal razziatore più vicino al grosso (2026-12-05): un punto dove c'è davvero qualcuno, non la media,
 	# che può cadere sopra un edificio o dall'altra parte di un ostacolo.
 	if not party.members.is_empty():
@@ -197,9 +423,285 @@ static func raid_left(party: VisitorParty) -> void:
 		music_stop.call()
 	var attacked := party.band_outcome == VisitorTypes.BandOutcome.RAID_SUCCESS \
 		or party.band_outcome == VisitorTypes.BandOutcome.RAID_EMPTY or party.band_outcome == VisitorTypes.BandOutcome.NOTHING_TO_TAKE \
-		or party.band_outcome == VisitorTypes.BandOutcome.REPELLED_BY_WALLS
+		or party.band_outcome == VisitorTypes.BandOutcome.REPELLED_BY_WALLS 		or party.band_outcome == VisitorTypes.BandOutcome.REPELLED_BY_FIGHT
 	if attacked and BandVisitService.raid_emitter.is_valid():
 		BandVisitService.raid_emitter.call(party)
+
+
+# Incendio alla partenza (2026-12-06, richiesta utente — razzia più dannosa, pezzo 1): finita una razzia riuscita (non
+# respinta dalle mura), la banda dà fuoco agli edifici che ha razziato, col fuoco degli incendi (BuildingFireService.ignite:
+# cresce, si propaga, si spegne con l'acqua, lascia l'annerito). Quanti secondo l'atteggiamento: curiosi nessuno,
+# diffidenti (e sconosciuto) ognuno con BURN_WARY_CHANCE, ostili da BURN_HOSTILE_MIN a BURN_HOSTILE_MAX, i più grossi.
+# Mai gli edifici non infiammabili (BuildingRules.non_flammable). I tipi bruciati vanno in VisitorParty.band_burned.
+const BURN_WARY_CHANCE: float = 1.0 / 3.0
+const BURN_HOSTILE_MIN: int = 1
+const BURN_HOSTILE_MAX: int = 2
+# Edifici con animali (2026-12-06, richiesta utente: "se passano vicino a un edificio con animali lo incendiano e gli
+# animali scappano"): quelli con animali tenuti dentro entro BURN_ANIMALS_DISTANCE microcelle da un edificio razziato,
+# anche non razziati, prendono fuoco con BURN_ANIMALS_CHANCE ciascuno (non curiosi; a parte dalla scelta degli ostili, che
+# prenderebbe sempre il recinto, enorme). Gli animali scappano da soli all'allarme (DomesticAnimalLifeService.flee_from_fire).
+const BURN_ANIMALS_DISTANCE: float = 5.0
+const BURN_ANIMALS_CHANCE: float = 1.0 / 3.0
+
+
+static func burn_on_leave(party: VisitorParty, world: World, game_data: GameData, now: float, effects: GameEffects) -> void:
+	if effects == null or world == null:
+		return
+	var tier := BandVisitService.attitude_tier(party)
+	if tier == VisitorTypes.BandAttitude.CURIOUS:
+		return
+	var candidates: Array[Building] = []
+	for key in party.band_loot_by_building:
+		var building := _find_building(world, int(key))
+		if building != null and _can_burn(building):
+			candidates.append(building)
+	var animal_buildings := _animal_buildings_near(world, game_data, candidates)
+	var chosen: Array[Building] = []
+	if tier == VisitorTypes.BandAttitude.HOSTILE:
+		candidates.sort_custom(func(a: Building, b: Building) -> bool:
+			var size_a := BuildingFootprint.size_of(a)
+			var size_b := BuildingFootprint.size_of(b)
+			return size_a.x * size_a.y > size_b.x * size_b.y)
+		chosen = candidates.slice(0, randi_range(BURN_HOSTILE_MIN, BURN_HOSTILE_MAX))
+	else:
+		for building in candidates:
+			if randf() < BURN_WARY_CHANCE:
+				chosen.append(building)
+	for building in animal_buildings:
+		if not chosen.has(building) and randf() < BURN_ANIMALS_CHANCE:
+			chosen.append(building)
+	for building in chosen:
+		if BuildingFireService.ignite(null, building, now, effects, "razzia della banda #%d" % party.id, party.id):
+			party.band_burned.append(building.building_type_name)
+	if DebugLogging.ENABLED:
+		print("[BAND] Banda #%d andandosene incendia: %s (candidati %d)." % [party.id, str(party.band_burned), candidates.size()])
+
+
+static func _can_burn(building: Building) -> bool:
+	return not building.is_demolished and building.is_complete and not building.is_rubble() and building.fire_level <= 0.0 \
+		and not (building.rules != null and building.rules.non_flammable)
+
+
+# Edifici con animali tenuti dentro, che possono bruciare, entro BURN_ANIMALS_DISTANCE da uno di `raided` (anche razziati).
+static func _animal_buildings_near(world: World, game_data: GameData, raided: Array[Building]) -> Array[Building]:
+	var result: Array[Building] = []
+	if game_data == null or raided.is_empty():
+		return result
+	var with_animals: Dictionary = {}
+	for animal in game_data.domestic_animals:
+		if animal.building_id >= 0:
+			with_animals[animal.building_id] = true
+	for building in world.buildings:
+		if not with_animals.has(building.id) or not _can_burn(building):
+			continue
+		var rect := BuildingFireService.world_rect(building)
+		for other in raided:
+			if other == building or BuildingFireService.rect_distance(rect, BuildingFireService.world_rect(other)) <= BURN_ANIMALS_DISTANCE:
+				result.append(building)
+				break
+	return result
+
+
+# Rapimenti (2026-12-06, richiesta utente — razzia più dannosa): durante la razzia chi si trova entro KIDNAP_DISTANCE
+# microcelle da un razziatore che non ha ancora un rapito viene preso (chi capita a tiro: niente caccia alle persone).
+# Tetto secondo l'atteggiamento: curiosi nessuno, diffidenti (e sconosciuto) KIDNAP_SHARE_WARY della banda, ostili
+# KIDNAP_SHARE_HOSTILE (almeno 1). Preferenza (_kidnap_priority): donne nella prima metà dell'età fertile, poi ragazzi,
+# bambini, uomini nella prima metà dell'età fertile; mai neonati, adulti maturi e anziani. Il razziatore tiene il suo
+# carico (richiesta utente: "carico più rapito"). Stato "rapito" (2026-12-07, richiesta utente): la persona resta un
+# abitante con il compito del rapito (captive.tres, CaptiveAction) che la tiene dietro il razziatore (member["captive"]
+# con "individual_id"; la disegnano le viste degli abitanti, non quelle della banda). Esce dal villaggio solo quando la
+# banda esce dalla mappa (lose_captives -> kidnap_emitter -> GameTimeService, DeathCause.KIDNAPPED, morte senza corpo);
+# se il suo razziatore cade prima (release_captive) torna libera e riprende il lavoro. Niente riscatto.
+# Lotta del rapito (2026-12-08, richiesta utente): l'adulto (non malato, sopra il 40%) afferrato non viene portato via
+# subito ma lotta col razziatore (BandFightService.start_struggle, vedi lì); bambini e ragazzi presi subito. Chi lotta
+# conta nel tetto dei rapiti.
+const KIDNAP_DISTANCE: float = 3.0
+const KIDNAP_SHARE_WARY: float = 0.25
+const KIDNAP_SHARE_HOSTILE: float = 0.5
+# Distanza del rapito dietro il suo razziatore (microcelle).
+const CAPTIVE_BEHIND: float = 0.9
+
+# Compito del rapito (captive.tres): priorità 1, più urgente della fuga (5), così nessun bisogno lo interrompe.
+const CAPTIVE_TASK_DEFINITION_PATH := "res://gameplay/scripts/tasks/definitions/captive.tres"
+const CAPTIVE_TASK_NAME := "task_captive_name"
+# Nel context del compito del rapito: liberato (letto da CaptiveAction.is_complete).
+const CONTEXT_RELEASED := "captive_released"
+
+# Toglie il rapito dal villaggio quando la banda esce dalla mappa (GameScene -> GameTimeService.kill_individual_now con
+# DeathCause.KIDNAPPED).
+static var kidnap_emitter: Callable = Callable()
+
+
+static func max_captives(party: VisitorParty) -> int:
+	var tier := BandVisitService.attitude_tier(party)
+	if tier == VisitorTypes.BandAttitude.CURIOUS:
+		return 0
+	var share := KIDNAP_SHARE_HOSTILE if tier == VisitorTypes.BandAttitude.HOSTILE else KIDNAP_SHARE_WARY
+	return maxi(1, floori(float(party.members.size()) * share))
+
+
+static func try_kidnap(party: VisitorParty, individuals: Array[HumanIndividual], game_data: GameData, now: float = 0.0) -> void:
+	if party.phase != VisitorTypes.Phase.RAIDING or game_data == null or not kidnap_emitter.is_valid():
+		return
+	var room := max_captives(party) - party.band_kidnapped.size() - BandFightService.struggling_count(party, individuals)
+	if room <= 0:
+		return
+	var today := game_data.get_absolute_day()
+	var candidates: Array = []  # [priorità, distanza, persona, indice del razziatore]
+	for person in individuals:
+		if person == null or person.home_macro_coords != party.macro_coords:
+			continue
+		if person.is_captive() or BandFightService.is_dueling(person):
+			continue
+		var priority := _kidnap_priority(person, game_data, today)
+		if priority < 0:
+			continue
+		var best_index := -1
+		var best_distance := KIDNAP_DISTANCE
+		for i in range(party.members.size()):
+			if party.members[i].has("captive") or BandFightService.is_fighting(party.members[i]) 					or bool(party.members[i].get(BandFightService.MEMBER_WOUNDED, false)):
+				continue
+			var distance := VisitorService.get_member_position(party, i).distance_to(person.position)
+			if distance <= best_distance:
+				best_distance = distance
+				best_index = i
+		if best_index >= 0:
+			candidates.append([priority, best_distance, person, best_index])
+	if candidates.is_empty():
+		return
+	candidates.sort_custom(func(a: Array, b: Array) -> bool:
+		return a[0] < b[0] if a[0] != b[0] else a[1] < b[1])
+	var taken: Array[HumanIndividual] = []
+	for candidate in candidates:
+		if taken.size() >= room:
+			break
+		var raider: Dictionary = party.members[int(candidate[3])]
+		if raider.has("captive"):
+			continue
+		var person: HumanIndividual = candidate[2]
+		if taken.has(person):
+			continue
+		if BandFightService.would_struggle(person, game_data):
+			if BandFightService.start_struggle(party, raider, person, game_data, now):
+				taken.append(person)
+			continue
+		if take_captive(party, raider, person, game_data):
+			taken.append(person)
+
+
+# Il razziatore `raider` porta via `person` (compito del rapito). false se il compito non parte.
+static func take_captive(party: VisitorParty, raider: Dictionary, person: HumanIndividual, game_data: GameData) -> bool:
+	var task := TaskFactory.build_task(TaskDefinitionCache.get_definition(CAPTIVE_TASK_DEFINITION_PATH), {})
+	if task == null or not person.assign_task(task, GameContext.age_band_for(person, game_data), true):
+		return false
+	var age := person.get_age_years(game_data.get_absolute_day())
+	raider["captive"] = {"individual_id": person.id, "name": person.name, "sex": int(person.sex), "age": age,
+		"hair_color": int(person.hair_color), "body_color": HumanIndividualView.body_draw_color_now(person, game_data).to_html()}
+	party.band_kidnapped.append({"name": person.name, "age": age, "individual_id": person.id})
+	if DebugLogging.ENABLED:
+		print("[BAND] Banda #%d rapisce #%d %s (%d anni), %d/%d." % [party.id, person.id, person.name, age,
+			party.band_kidnapped.size(), max_captives(party)])
+	return true
+
+
+# Preferenza del rapimento (più basso = prima), -1 = non lo prendono (vedi sopra).
+static func _kidnap_priority(person: HumanIndividual, game_data: GameData, today: int) -> int:
+	var age := float(person.get_age_years(today))
+	var band := HumanCalculator.get_age_band(game_data.era_effective_age_band_durations_male,
+		game_data.era_effective_age_band_durations_female, person.sex, age)
+	match band:
+		HumanTypes.AgeBand.TEENAGER:
+			return 1
+		HumanTypes.AgeBand.CHILD:
+			return 2
+		HumanTypes.AgeBand.FERTILE_ADULT:
+			var durations: Array[float] = game_data.era_effective_age_band_durations_female 				if person.sex == HumanTypes.Sex.FEMALE else game_data.era_effective_age_band_durations_male
+			var start := HumanCalculator.get_age_band_start_age(durations, HumanTypes.AgeBand.FERTILE_ADULT)
+			var half := start + float(durations[HumanTypes.AgeBand.FERTILE_ADULT]) * 0.5 				if durations.size() > int(HumanTypes.AgeBand.FERTILE_ADULT) else start
+			if age >= half:
+				return -1
+			return 0 if person.sex == HumanTypes.Sex.FEMALE else 3
+	return -1
+
+
+# Chi tiene il rapito `individual_id`: {"party", "index"} della banda e del razziatore, {} se nessuno (liberato, o il
+# razziatore non c'è più).
+static func find_captive_holder(game_data: GameData, individual_id: int) -> Dictionary:
+	if game_data == null:
+		return {}
+	for party in game_data.visitor_parties:
+		if party.party_type != VisitorTypes.PartyType.BAND:
+			continue
+		for i in range(party.members.size()):
+			var captive: Dictionary = party.members[i].get("captive", {})
+			if int(captive.get("individual_id", -1)) == individual_id:
+				return {"party": party, "index": i}
+	return {}
+
+
+# Il razziatore `member` molla il suo rapito (ferito o ucciso): la persona torna libera e riprende il lavoro sospeso, e
+# non conta più tra i rapiti della banda. Nessun effetto su un rapito dei salvataggi precedenti (già fuori dal villaggio).
+static func release_captive(party: VisitorParty, member: Dictionary, individuals: Array) -> void:
+	var captive: Dictionary = member.get("captive", {})
+	member.erase("captive")
+	var individual_id := int(captive.get("individual_id", -1))
+	if individual_id == -1:
+		return
+	for i in range(party.band_kidnapped.size() - 1, -1, -1):
+		if int(party.band_kidnapped[i].get("individual_id", -1)) == individual_id:
+			# Nel resoconto tra i liberati (2026-12-07, BandFightService).
+			BandFightService.record_freed(party, party.band_kidnapped[i])
+			party.band_kidnapped.remove_at(i)
+	for person in individuals:
+		if person != null and person.id == individual_id:
+			if person.is_captive():
+				person.current_task.context[CONTEXT_RELEASED] = true
+			if DebugLogging.ENABLED:
+				print("[BAND] Banda #%d: #%d %s liberato." % [party.id, person.id, person.name])
+			return
+
+
+# La banda esce dalla mappa: i rapiti che si porta dietro escono dal villaggio (kidnap_emitter, causa "rapimento").
+static func lose_captives(party: VisitorParty, individuals: Array) -> void:
+	if not kidnap_emitter.is_valid():
+		return
+	var lost: Array[HumanIndividual] = []
+	for member in party.members:
+		var individual_id := int((member.get("captive", {}) as Dictionary).get("individual_id", -1))
+		if individual_id == -1:
+			continue
+		for person in individuals:
+			# Solo chi è ancora davvero rapito (non chi il giocatore ha fermato a mano).
+			if person != null and person.id == individual_id and person.is_captive():
+				lost.append(person)
+				break
+	for person in lost:
+		if DebugLogging.ENABLED:
+			print("[BAND] Banda #%d esce dalla mappa: #%d %s è perso." % [party.id, person.id, person.name])
+		kidnap_emitter.call(person)
+
+
+# Posizione e direzione del rapito al seguito del razziatore `index`.
+static func captive_position(party: VisitorParty, index: int) -> Vector2:
+	var face := VisitorService.get_member_facing(party, index)
+	return VisitorService.get_member_position(party, index) - face.normalized() * CAPTIVE_BEHIND
+
+
+# Rapiti a parole: "Zora (16 anni), Ruskan (9 anni)".
+static func kidnapped_text(people: Array) -> String:
+	var parts: Array[String] = []
+	for person in people:
+		parts.append(GameContext.tr_text("band_kidnapped_person").format({"name": String(person.get("name", "")),
+			"age": int(person.get("age", 0))}))
+	return ", ".join(parts)
+
+
+# Edifici incendiati a parole: "Capanna, Legnaia".
+static func burned_text(types: Array) -> String:
+	var parts: Array[String] = []
+	for type_name in types:
+		parts.append(GameContext.tr_text("building_" + String(type_name)))
+	return ", ".join(parts)
 
 
 # Resoconto per edificio (VisitorParty.band_loot_by_building).
@@ -220,6 +722,32 @@ static func loot_text(loot: Dictionary) -> String:
 	for resource_name in loot:
 		parts.append("%d %s" % [int(loot[resource_name]), IconRegistry.get_resource_display_name(String(resource_name))])
 	return ", ".join(parts)
+
+
+# Ore di gioco per riempire il carico (vedi LOOT_HOURS_FULL_LOAD).
+static func loot_hours(hunger: int) -> float:
+	return LOOT_HOURS_FULL_LOAD * _load_fraction(hunger)
+
+
+static func _load_fraction(hunger: int) -> float:
+	return LOAD_FRACTION_BY_HUNGER[hunger] if hunger >= 0 and hunger < LOAD_FRACTION_BY_HUNGER.size() 		else LOAD_FRACTION_BY_HUNGER[VisitorTypes.BandHunger.HUNGRY]
+
+
+# Passo della fuga rispetto alla marcia (vedi LOADED_FLEE_FACTOR): media dei carichi degli uomini, ognuno da 0 (mani
+# vuote) a 1 (RAID_LOAD_SPACE pieno).
+static func flee_factor(party: VisitorParty) -> float:
+	if party.members.is_empty():
+		return RAID_FLEE_FACTOR
+	var total := 0.0
+	for member in party.members:
+		var space := 0.0
+		var carried: Dictionary = member.get("loot", {})
+		for resource_name in carried:
+			var rules := CaloricCalculator.get_caloric_source_rules(String(resource_name))
+			if rules != null:
+				space += float(carried[resource_name]) * rules.space_per_unit
+		total += clampf(space / RAID_LOAD_SPACE, 0.0, 1.0)
+	return lerpf(RAID_FLEE_FACTOR, LOADED_FLEE_FACTOR, total / float(party.members.size()))
 
 
 # Carico di un uomo da `building`: preleva davvero (BuildingStorageService.withdraw) e ritorna nome -> quantità.
@@ -272,7 +800,17 @@ static func _value_per_space(resource_name: String) -> float:
 	return rules.trade_base_value / maxf(rules.space_per_unit, 0.001) if rules != null else 0.0
 
 
-# Versioni pubbliche per BandBreachService (2026-12-06).
+# Versioni pubbliche per BandBreachService e BandTalkService (2026-12-06).
+# La banda vorrebbe `resource_name` nel gruppo cibo (`food` true) o in quello delle cose di valore?
+static func is_wanted(resource_name: String, food: bool) -> bool:
+	var rules := CaloricCalculator.get_caloric_source_rules(resource_name)
+	return rules != null and _is_food(rules) == food and (food or NON_FOOD_CATEGORIES.has(rules.category))
+
+
+static func value_per_space(resource_name: String) -> float:
+	return _value_per_space(resource_name)
+
+
 static func has_loot(building: Building) -> bool:
 	return _has_loot(building)
 

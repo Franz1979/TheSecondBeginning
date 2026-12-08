@@ -192,14 +192,16 @@ static func collect_reserved_plants(individuals: Array) -> Dictionary:
 # non prenotate. Macrocella non viva = nessuna pianta (il taglio richiede la cella viva, come il clic destro).
 # Array di {"macro_coords": Vector2i, "object_type": WorldObjectType, "individual_key": Vector3i, "subtype": String}.
 # `yield_resource` (facoltativo, SERIES_YIELD_KEY): solo le piante il cui taglio dà quella risorsa.
-# `first_only` (2026-10-22, scatti: la coda chiedeva solo "ce n'è almeno una?" costruendo l'elenco intero): si ferma
-# alla prima pianta trovata.
+# `limit` (2026-10-22 come first_only, scatti: la coda chiedeva solo "ce n'è almeno una?" costruendo l'elenco intero;
+# 2026-12-07 limite generico per il conto con tetto delle zone): si ferma a `limit` piante trovate (0 = tutte).
+# Giro alleggerito (2026-12-07, scatti della scelta del bersaglio di taglio, 60-80 ms in macrocelle boscose): sblocco e
+# zona controllati una volta, filtro della zona e resa ricordati per sottotipo, chiave di prenotazione costruita per ultima.
 static func list_available_plants(
 	area: WorkArea, live_cells: Dictionary, individual: HumanIndividual, reserved: Dictionary, yield_resource: String = "",
-	first_only: bool = false
+	limit: int = 0
 ) -> Array[Dictionary]:
 	var plants: Array[Dictionary] = []
-	if area == null:
+	if area == null or not area.enabled_jobs.has(CUT_JOB) or not is_cut_job_unlocked():
 		return plants
 	var cell: LiveMacroCell = live_cells.get(area.macro_coords)
 	if cell == null or cell.macro_state == null:
@@ -207,20 +209,26 @@ static func list_available_plants(
 	var reachable_by_lot: Dictionary = {}
 	# Microcelle con una trappola montata (2026-11-07): le loro piante non si tagliano.
 	var trap_lots := TrapService.trap_lots(GameSettings.active_game_data, area.macro_coords)
+	var check_reserved := not reserved.is_empty()
 	for object_type in PLANT_OBJECT_TYPES:
+		# sottotipo -> true se filtro della zona e resa voluta lo ammettono
+		var accepted_by_subtype: Dictionary = {}
 		for key in cell.cached_vegetation_positions.get(object_type, []):
 			var individual_key: Vector3i = key
 			var lot := Vector2i(individual_key.x, individual_key.y)
 			if not area.rect.has_point(lot) or trap_lots.has(lot):
 				continue
-			if reserved.has(_plant_reservation_key(area.macro_coords, object_type, individual_key)):
-				continue
 			if not PlantCutService.is_individual_alive(cell.macro_state, object_type, individual_key):
 				continue
 			var subtype_name := PlantCutService.get_subtype_name(cell.macro_state, object_type, individual_key)
-			if not work_area_accepts_plant(area, object_type, subtype_name):
+			var accepted: Variant = accepted_by_subtype.get(subtype_name)
+			if accepted == null:
+				accepted = work_area_accepts_plant(area, object_type, subtype_name) \
+					and (yield_resource == "" or plant_yields(object_type, subtype_name, yield_resource))
+				accepted_by_subtype[subtype_name] = accepted
+			if not bool(accepted):
 				continue
-			if yield_resource != "" and not plant_yields(object_type, subtype_name, yield_resource):
+			if check_reserved and reserved.has(_plant_reservation_key(area.macro_coords, object_type, individual_key)):
 				continue
 			if individual != null:
 				# Una volta per microcella (2026-10-22, scatti: più piante sullo stesso lotto rifacevano la stessa ricerca).
@@ -232,7 +240,7 @@ static func list_available_plants(
 				"macro_coords": area.macro_coords, "object_type": object_type,
 				"individual_key": individual_key, "subtype": subtype_name,
 			})
-			if first_only:
+			if limit > 0 and plants.size() >= limit:
 				return plants
 	return plants
 
@@ -306,21 +314,37 @@ static func choose_work_area(
 # Come choose_work_area, ma la distanza si misura da `origin_pos` (locale a `origin_macro`) e senza memoria (2026-10-23,
 # bersaglio scelto dall'ordine). `individual` solo per raggiungibilità e affollamento (null = nessun controllo, tutti
 # contano per l'affollamento).
+# Conteggio con tetto come la raccolta (2026-12-07, scatti: ogni zona contava tutte le sue piante): zone guardate dalla
+# più vicina e meno affollata, piante contate fino a ZONE_CHOICE_AVAILABLE_CAP (oltre, due zone valgono uguale e vince la
+# più vicina), e ci si ferma quando nessuna zona rimasta, neanche col tetto, batterebbe la migliore trovata.
+const ZONE_CHOICE_AVAILABLE_CAP := HaulZoneService.ZONE_CHOICE_AVAILABLE_CAP
+
+
 static func choose_work_area_from(
 	game_data: GameData, live_cells: Dictionary, origin_macro: Vector2i, origin_pos: Vector2, individual: HumanIndividual,
 	reserved: Dictionary, yield_resource: String = ""
 ) -> WorkArea:
-	var best: WorkArea = null
-	var best_score := -1.0
+	var candidates: Array = []
+	var cutters := cutters_by_area(individual)
 	for area in list_cut_work_areas(game_data):
-		var available := list_available_plants(area, live_cells, individual, reserved, yield_resource).size()
-		if available <= 0:
+		if not live_cells.has(area.macro_coords):
 			continue
 		var center := Vector2(area.rect.position) + Vector2(area.rect.size) * 0.5 + Vector2(area.macro_coords - origin_macro) * World.WIDTH
-		var score := float(available) / (origin_pos.distance_to(center) + ZONE_DISTANCE_OFFSET)
-		for other in GameSettings.active_human_individuals:
-			if other != individual and is_cutting_in(other, area.id):
-				score *= ZONE_CROWDING_FACTOR
+		var factor := 1.0 / (origin_pos.distance_to(center) + ZONE_DISTANCE_OFFSET)
+		factor *= pow(ZONE_CROWDING_FACTOR, int(cutters.get(area.id, 0)))
+		candidates.append({"area": area, "factor": factor})
+	candidates.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return float(a["factor"]) > float(b["factor"]))
+	var best: WorkArea = null
+	var best_score := -1.0
+	for candidate in candidates:
+		var factor := float(candidate["factor"])
+		if ZONE_CHOICE_AVAILABLE_CAP * factor <= best_score:
+			break
+		var area: WorkArea = candidate["area"]
+		var available := list_available_plants(area, live_cells, individual, reserved, yield_resource, ZONE_CHOICE_AVAILABLE_CAP).size()
+		if available <= 0:
+			continue
+		var score := available * factor
 		if score > best_score:
 			best_score = score
 			best = area
@@ -332,6 +356,18 @@ static func choose_work_area_from(
 static func plant_yields(object_type: GameTypes.WorldObjectType, subtype_name: String, resource_name: String) -> bool:
 	var rule := ResourceCalculator.get_subtype_rule(object_type, subtype_name)
 	return rule != null and rule.cut_yield_resource_name == resource_name and rule.cut_yield_base > 0
+
+
+# Quanti pipottini hanno un taglio in corso in ciascuna zona: {area_id: conteggio}, `exclude` escluso. Un solo giro sui
+# pipottini per tutta la scelta della zona (2026-12-06, stessa regola di HaulZoneService.gatherers_by_area).
+static func cutters_by_area(exclude: HumanIndividual = null) -> Dictionary:
+	var counts: Dictionary = {}
+	for other in GameSettings.active_human_individuals:
+		if other == null or other == exclude or other.current_task == null or other.current_task.is_finished():
+			continue
+		var area_id := int(other.current_task.context.get(CONTEXT_WORK_AREA_ID, -1))
+		counts[area_id] = int(counts.get(area_id, 0)) + 1
+	return counts
 
 
 static func is_cutting_in(individual: HumanIndividual, area_id: int) -> bool:

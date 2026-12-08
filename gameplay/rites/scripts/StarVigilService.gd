@@ -16,7 +16,7 @@ extends RefCounted
 #   - inizio, dall'alba del giorno della veglia per start_window_days (appena le condizioni ci sono): servono almeno min_village_adults abitanti nelle fasce counted_age_bands
 #     (malati esclusi), almeno min_present_ratio di loro al cerchio e la guida al cerchio; se a fine finestra mancano ancora, la veglia salta;
 #   - fine, feast_days dopo l'inizio vero (RECORD_START_KEY) (SocialRiteService.finish_scheduled -> on_finished).
-# Tiro sul cielo ed effetti (sereno, coperto, saltata) arrivano al passo 2c. Mai nell'elenco dei riti ordinabili
+# Passo 2c.1 — tiro sul cielo ed effetti alla fine (on_finished); veglia saltata al passo 2c.2. Mai nell'elenco dei riti ordinabili
 # (RiteService.is_scheduled_only).
 
 const RITE_ID := "star_vigil"
@@ -30,6 +30,9 @@ const RECORD_START_KEY := "vigil_start"
 static var call_sound_emitter: Callable = Callable()
 # Callable(Building): inizio della veglia, icona e coro (GameScene._spawn_social_rite_started_effect, start_sound_id).
 static var start_effect_emitter: Callable = Callable()
+# Callable(Building, stars_seen: bool, seen_by_guide: bool): esito del cielo a fine veglia, avviso al giocatore
+# (GameScene._on_star_vigil_sky_outcome).
+static var sky_outcome_emitter: Callable = Callable()
 
 
 static func log_event(text: String) -> void:
@@ -237,16 +240,100 @@ static func _try_begin(
 	])
 
 
-# Fine della veglia (SocialRiteService._finish, presenti già contati). Passo 2b: solo il log; tiro sul cielo ed effetti
-# al passo 2c.
+# Fine della veglia (SocialRiteService._finish, presenti già contati). Passo 2c.1 (2026-12-07, richiesta utente): tiro
+# sul cielo ed effetti.
+#   - Un solo tiro. Stelle viste con probabilità = base della stagione che finisce (quella del giorno della veglia, non di
+#     oggi: la veglia finisce all'alba della stagione nuova) + (1 − base) × max_cloud_break_chance × skill_ritual della
+#     guida / SKILL_MAX. Il cielo non cambia per la guida: una guida esperta scorge una stella anche tra le nuvole. Un numero
+#     caduto oltre la base ma sotto il totale è questo caso (riga del log e testo dell'avviso apposta).
+#   - Stelle viste: fede alla guida, ai presenti e agli altri abitanti del villaggio (questi ultimi due × il fattore della
+#     skill della guida, come i riti religiosi), felicità e socialità ai presenti, coesione del raduno, punti di influenza
+#     RELIGIOUS dell'edificio e valore religioso del villaggio.
+#   - Cielo coperto: piccolo calo di fede ai presenti e di coesione; la felicità del raduno resta (richiesta utente), niente
+#     socialità, influenza né valore religioso.
+#   - In tutti e due i casi la guida guadagna ritual_gain_organizer di skill_ritual.
 static func on_finished(
 	record: Dictionary, building: Building, rules: StarVigilRiteRules, present: Array[HumanIndividual], individuals: Array,
 	game_data: GameData
 ) -> void:
-	log_event("finisce all'edificio #%d: %d presenti, guida #%d (esito del cielo non ancora in gioco)." % [
-		building.id, present.size(), int(record.get("organizer_id", -1))
+	var guide := _find(individuals, int(record.get("organizer_id", -1)))
+	var vigil_day := int(record.get(RECORD_VIGIL_DAY_KEY, game_data.get_absolute_day()))
+	var season := SeasonCalculator.get_season_for_day(posmod(vigil_day, GameData.DAYS_PER_YEAR))
+	var base := rules.clear_sky_chance_by_season[season] if season < rules.clear_sky_chance_by_season.size() else 0.5
+	var guide_skill := guide.skill_ritual if guide != null else 0.0
+	var chance := base + (1.0 - base) * rules.max_cloud_break_chance * guide_skill / HumanIndividual.SKILL_MAX
+	var roll := randf()
+	var stars_seen := roll < chance
+	var seen_by_guide := stars_seen and roll >= base
+	log_event("finisce all'edificio #%d: %d presenti, guida #%d (rito %d); tiro %.2f, sereno %.2f, con l'occhio della guida %.2f." % [
+		building.id, present.size(), int(record.get("organizer_id", -1)), int(guide_skill), roll, base, chance
 	])
+	if seen_by_guide:
+		log_event("il cielo era coperto, ma la guida, esperta, ha scorto una stella tra le nuvole.")
+	elif stars_seen:
+		log_event("cielo sereno, stelle viste da tutti.")
+	else:
+		log_event("cielo coperto, nessuna stella.")
+	var village := SocialRiteService._village_of(building)
+	var cohesion_before := village.cohesion if village != null else 0.0
+	if stars_seen:
+		_apply_stars_seen(building, rules, guide, present, individuals, game_data)
+		VillageCohesionService.add(village, rules.cohesion_gain, "veglia delle stelle, stelle viste")
+	else:
+		_apply_cloudy(rules, present)
+		VillageCohesionService.add(village, -rules.cloudy_cohesion_loss, "veglia delle stelle, cielo coperto")
+	if village != null:
+		log_event("coesione %.2f -> %.2f." % [cohesion_before, village.cohesion])
+	if guide != null:
+		var ritual_before := guide.skill_ritual
+		guide.skill_ritual = minf(guide.skill_ritual + rules.ritual_gain_organizer, HumanIndividual.SKILL_MAX)
+		log_event("guida #%d %s: rito %d -> %d." % [guide.id, guide.name, int(ritual_before), int(guide.skill_ritual)])
+	if sky_outcome_emitter.is_valid():
+		sky_outcome_emitter.call(building, stars_seen, seen_by_guide)
 	clear_announcement(building)
+
+
+static func _apply_stars_seen(
+	building: Building, rules: StarVigilRiteRules, guide: HumanIndividual, present: Array[HumanIndividual], individuals: Array,
+	game_data: GameData
+) -> void:
+	var skill_factor := SkillEffectService.get_factor(RiteAction.SKILL_EFFECT_KEY, guide) if guide != null else 1.0
+	var present_ids := {}
+	for member in present:
+		present_ids[member.id] = true
+		member.current_happiness = clampf(member.current_happiness + rules.happiness_gain, 0.0, maxf(member.max_happiness, member.current_happiness))
+		var is_guide := guide != null and member.id == guide.id
+		var social_gain := rules.social_gain_organizer if is_guide else rules.social_gain_participant
+		member.skill_social = minf(member.skill_social + social_gain, HumanIndividual.SKILL_MAX)
+		var faith := rules.faith_celebrant if is_guide else rules.faith_present * skill_factor
+		member.current_faith = ReligiousRiteEffectService._clamp_faith(member, member.current_faith + faith)
+	if guide != null and not present_ids.has(guide.id):
+		present_ids[guide.id] = true
+		guide.current_faith = ReligiousRiteEffectService._clamp_faith(guide, guide.current_faith + rules.faith_celebrant)
+	var others := 0
+	for member in SocialRiteService._village_members(building, individuals):
+		if present_ids.has(member.id):
+			continue
+		member.current_faith = ReligiousRiteEffectService._clamp_faith(member, member.current_faith + rules.faith_population * skill_factor)
+		others += 1
+	var influence_amount := rules.influence_gain * skill_factor
+	InfluenceService.add_points(building, InfluenceService.InfluenceType.RELIGIOUS, influence_amount, game_data)
+	var village := SocialRiteService._village_of(building)
+	var village_amount := 0.0
+	if village != null and village.center_building_id != -1 and rules.village_religion_gain != 0.0:
+		village_amount = rules.village_religion_gain * skill_factor
+		village.add_influence_value(InfluenceService.InfluenceType.RELIGIOUS, village_amount)
+	log_event("fede: guida +%.0f, %d presenti +%.0f, %d altri abitanti +%.0f (fattore skill x%.2f); influenza religiosa +%.1f, valore religioso del villaggio +%.2f." % [
+		rules.faith_celebrant, present.size(), rules.faith_present * skill_factor, others, rules.faith_population * skill_factor,
+		skill_factor, influence_amount, village_amount
+	])
+
+
+static func _apply_cloudy(rules: StarVigilRiteRules, present: Array[HumanIndividual]) -> void:
+	for member in present:
+		member.current_happiness = clampf(member.current_happiness + rules.happiness_gain, 0.0, maxf(member.max_happiness, member.current_happiness))
+		member.current_faith = ReligiousRiteEffectService._clamp_faith(member, member.current_faith - rules.cloudy_faith_loss_present)
+	log_event("fede: %d presenti -%.0f; felicità +%.0f ai presenti." % [present.size(), rules.cloudy_faith_loss_present, rules.happiness_gain])
 
 
 static func _skip_without_call(building: Building, vigil_day: int, reason: String) -> void:

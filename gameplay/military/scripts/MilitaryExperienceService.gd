@@ -12,6 +12,10 @@ extends RefCounted
 const RAID_SUFFERED_GAIN: float = 10.0
 # Razzia fermata dalle mura (2026-12-06, passo 2c, valore deciso dall'utente: come "Mostrati in forze" riuscito).
 const WALLS_HELD_GAIN: float = 8.0
+# Scontro (2026-12-07, passo 2a, valori decisi dall'utente; al posto del +10, non in aggiunta): razzia con combattimento
+# +15, razzia respinta combattendo (a mani vuote e senza rapiti) +20.
+const RAID_FOUGHT_GAIN: float = 15.0
+const REPELLED_BY_FIGHT_GAIN: float = 20.0
 # Chiave della serie nella storia delle statistiche (GameData.village_influence_snapshots, accanto ai tipi di influenza):
 # un int fuori dai valori di InfluenceService.InfluenceType.
 const SNAPSHOT_KEY: int = 100
@@ -27,6 +31,14 @@ static func add_raid_suffered(world: World) -> void:
 # Le mura hanno fermato la banda (BandVisitService.tick, pazienza finita davanti al varco).
 static func add_walls_held(world: World) -> void:
 	_add(world, WALLS_HELD_GAIN, "le mura che hanno tenuto")
+
+
+static func add_raid_fought(world: World) -> void:
+	_add(world, RAID_FOUGHT_GAIN, "la razzia combattuta")
+
+
+static func add_repelled_by_fight(world: World) -> void:
+	_add(world, REPELLED_BY_FIGHT_GAIN, "la razzia respinta combattendo")
 
 
 static func _add(world: World, amount: float, reason: String) -> void:

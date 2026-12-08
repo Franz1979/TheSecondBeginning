@@ -139,6 +139,9 @@ signal field_care_threshold_changed(building: Building, threshold: int)
 signal slaughter_above_changed(building: Building, value: int)
 # 🔪 sulla riga di un animale in tettoia (2026-11-14, pezzo 3): ordina o annulla la macellazione.
 signal kept_animal_slaughter_toggled(animal_id: int)
+# "Sposta" (2026-12-06): ➜ sulla riga di un animale, e "Sposta tutti"/"Annulla" sopra l'elenco.
+signal kept_animal_move_toggled(animal_id: int)
+signal kept_animals_move_all(building: Building, on: bool)
 # Pulsante "Addomesticazioni" della tettoia delle gabbie (2026-11-12): GameScene apre il pannello delle Addomesticazioni.
 signal domestication_panel_requested
 # Cancello (2026-10-23): Apri/Chiudi.
@@ -2118,6 +2121,13 @@ func _refresh_kept_animals(building: Building) -> void:
 		_add_slaughter_above_row(building)
 	if not animals.is_empty():
 		_kept_box.add_child(DashedSeparator.new())
+	# "Sposta" (2026-12-06, richiesta utente: svuotare l'edificio senza demolirlo): pulsante per tutti sopra l'elenco, ➜ per
+	# riga. Acceso solo se un altro edificio dello stesso tipo ha posto; spento, il tooltip dice perché.
+	var move_reserved := KeptAnimalService.reservations(GameSettings.active_human_individuals)
+	var move_candidates := DomesticTransferService.move_candidates(game_data, building)
+	var building_kind := tr("building_" + building.building_type_name)
+	if not move_candidates.is_empty():
+		_add_move_all_row(game_data, building, move_candidates, move_reserved, building_kind)
 	# Pulsante "Addomesticazioni" (2026-11-13, richiesta utente): sulla riga di "Costruito", a fianco del menu non ci stava.
 	_ensure_domestication_button()
 	_domestication_button.visible = true
@@ -2125,7 +2135,8 @@ func _refresh_kept_animals(building: Building) -> void:
 	for animal in animals:
 		var animal_text := tr("building_kept_animal_row").format({
 			"name": KeptAnimalService.display_name(animal),
-			"sex": tr("domestic_animal_male" if animal.is_male else "domestic_animal_female"),
+			# Simbolo invece della parola (2026-12-06, richiesta utente: la riga era troppo lunga).
+			"sex": "♂" if animal.is_male else "♀",
 			"age": animal.get_age_years(today),
 		})
 		# Fame (2026-11-14): digiuno da N giorni, in rosso.
@@ -2140,6 +2151,8 @@ func _refresh_kept_animals(building: Building) -> void:
 			animal_text += " · " + tr(slaughter_key)
 		if animal.carried_by >= 0:
 			animal_text += " · " + tr("building_kept_animal_in_transit")
+		elif animal.move_requested and not animal.slaughter_requested:
+			animal_text += " · " + tr("building_kept_animal_to_move")
 		var animal_row := _build_buried_label(animal_text, BURIED_ROW_INDENT)
 		var animal_label: Label = animal_row if animal_row is Label else animal_row.get_child(0)
 		if animal.days_without_food > 0:
@@ -2159,8 +2172,70 @@ func _refresh_kept_animals(building: Building) -> void:
 			else tr("building_kept_animal_slaughter_tooltip"))
 		var animal_id := animal.id
 		slaughter_button.pressed.connect(func() -> void: kept_animal_slaughter_toggled.emit(animal_id))
+		if not KeptAnimalService.is_big_species(animal.species):
+			line.add_child(_build_move_button(game_data, building, animal, move_reserved, building_kind))
 		line.add_child(slaughter_button)
 		_kept_box.add_child(line)
+
+
+# ➜ Sposta / ↩ Annulla sulla riga di un animale (2026-12-06). Spento se è in braccio a qualcuno, se è da macellare o se
+# nessun altro edificio dello stesso tipo ha posto per lui.
+func _build_move_button(game_data: GameData, building: Building, animal: DomesticAnimal, reserved: Array,
+		building_kind: String) -> Button:
+	var button := Button.new()
+	button.text = "↩" if animal.move_requested else "➜"
+	button.focus_mode = Control.FOCUS_NONE
+	button.add_theme_font_size_override("font_size", 11)
+	button.custom_minimum_size = Vector2(22.0, 20.0)
+	button.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	var tooltip := tr("building_kept_animal_move_cancel_tooltip") if animal.move_requested \
+		else tr("building_kept_animal_move_tooltip").format({"building": building_kind})
+	if animal.carried_by >= 0:
+		button.disabled = true
+		tooltip = tr("building_kept_animal_move_in_transit_tooltip")
+	elif animal.slaughter_requested:
+		button.disabled = true
+		tooltip = tr("building_kept_animal_move_slaughter_tooltip")
+	elif not animal.move_requested:
+		var single: Array[DomesticAnimal] = [animal]
+		if DomesticTransferService.movable_count(game_data, GameSettings.active_world, single, building, reserved) == 0:
+			button.disabled = true
+			tooltip = tr("building_kept_move_no_room_tooltip").format({"building": building_kind})
+	button.tooltip_text = TooltipText.wrap(tooltip)
+	var animal_id := animal.id
+	button.pressed.connect(func() -> void: kept_animal_move_toggled.emit(animal_id))
+	return button
+
+
+# "Sposta tutti" (o "Annulla spostamento" se l'ordine ce l'hanno già tutti), a destra sopra l'elenco degli animali, col
+# tooltip che dice quanti trovano posto adesso.
+func _add_move_all_row(game_data: GameData, building: Building, candidates: Array[DomesticAnimal], reserved: Array,
+		building_kind: String) -> void:
+	var all_on := true
+	for animal in candidates:
+		if not animal.move_requested:
+			all_on = false
+			break
+	var fits := DomesticTransferService.movable_count(game_data, GameSettings.active_world, candidates, building, reserved)
+	var row := HBoxContainer.new()
+	row.alignment = BoxContainer.ALIGNMENT_END
+	var button := Button.new()
+	button.text = tr("building_kept_move_all_cancel") if all_on else tr("building_kept_move_all")
+	button.focus_mode = Control.FOCUS_NONE
+	button.add_theme_font_size_override("font_size", BURIED_FONT_SIZE)
+	var tooltip := tr("building_kept_move_all_cancel_tooltip")
+	if not all_on:
+		if fits == 0:
+			button.disabled = true
+			tooltip = tr("building_kept_move_no_room_tooltip").format({"building": building_kind})
+		else:
+			tooltip = tr("building_kept_move_all_tooltip").format({"fits": fits, "count": candidates.size(),
+				"building": building_kind})
+	button.tooltip_text = TooltipText.wrap(tooltip)
+	var target := building
+	button.pressed.connect(func() -> void: kept_animals_move_all.emit(target, not all_on))
+	row.add_child(button)
+	_kept_box.add_child(row)
 
 
 # Sezione Mangiatoia (2026-11-16, semplificata su richiesta dell'utente): "Mangiatoia: 34 / 200 spazio · 340 calorie" e

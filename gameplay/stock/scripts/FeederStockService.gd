@@ -81,6 +81,15 @@ static func traveling(individuals: Array) -> Dictionary:
 static func plan_orders(world: World, game_data: GameData, open_orders: Array, in_transit: Dictionary, stock: Dictionary,
 		load_space: float) -> Dictionary:
 	var result := {"remove": [], "create": [], "warnings": []}
+	# Ordini aperti per un cibo che non c'è più nella scorta (2026-12-06): si tolgono e la mangiatoia si ripianifica qui
+	# sotto, invece di restare ferma dietro a un ordine che nessuno può fare.
+	var valid_orders: Array = []
+	for order in open_orders:
+		if int(stock.get(String(order.get(FEEDER_FOOD_KEY, "")), 0)) <= 0:
+			(result["remove"] as Array).append(int(order["id"]))
+		else:
+			valid_orders.append(order)
+	open_orders = valid_orders
 	var open_by_target: Dictionary = {}
 	for order in open_orders:
 		var target_id := int(order.get(FEEDER_TARGET_KEY, -1))
@@ -165,6 +174,46 @@ static func _plan_loads(building: Building, game_data: GameData, missing: float,
 		load_left -= float(units) * space
 		room -= float(units) * space
 	return created
+
+
+# Cibo da portare per un ordine verso la mangiatoia `feeder` (2026-12-06, richiesta utente — un ordine fermo su un cibo
+# sparito dai magazzini bloccava la tettoia finché i conigli morivano di fame): il cibo dell'ordine se c'è ancora in un
+# magazzino e ci sta, altrimenti il primo della dieta che c'è e ci sta, con le stesse calorie (quantità ricalcolata).
+# {"food", "source", "room", "quantity"}; {} se nessun cibo. `order_food`/`order_quantity`: quelli scritti nell'ordine.
+static func pick_food(world: World, game_data: GameData, feeder: Building, order_food: String, order_quantity: int,
+		worker: HumanIndividual) -> Dictionary:
+	var accepted := AnimalFeederService.accepted_foods(game_data, feeder)
+	var foods: Array[String] = []
+	if accepted.has(order_food):
+		foods.append(order_food)
+	for food in accepted:
+		if food != order_food:
+			foods.append(food)
+	var order_calories := float(order_quantity) * AnimalFeederService.food_calories(order_food)
+	for food in foods:
+		var calories := AnimalFeederService.food_calories(food)
+		if calories <= 0.0:
+			continue
+		var room := AnimalFeederService.max_depositable(game_data, feeder, food)
+		if room <= 0:
+			continue
+		var source := pick_source(world, feeder, food, worker)
+		if source == null:
+			continue
+		var quantity := order_quantity if food == order_food else maxi(ceili(order_calories / calories - 0.000001), 1)
+		return {"food": food, "source": source, "room": room, "quantity": quantity}
+	return {}
+
+
+# Motivo del blocco di un ordine verso `feeder` (2026-12-06): "piena" se nessun cibo della dieta ci sta più, altrimenti
+# nessun magazzino ne ha. Chiave di traduzione.
+static func blocked_reason_key(game_data: GameData, feeder: Building) -> String:
+	if feeder == null:
+		return "pending_stock_feeder_blocked_no_food"
+	for food in AnimalFeederService.accepted_foods(game_data, feeder):
+		if AnimalFeederService.food_calories(food) > 0.0 and AnimalFeederService.max_depositable(game_data, feeder, food) > 0:
+			return "pending_stock_feeder_blocked_no_food"
+	return "pending_stock_feeder_blocked_full"
 
 
 # Sorgente per portare `food` alla mangiatoia `target`: il magazzino più vicino a `worker` (null = chiunque) che lo ha.

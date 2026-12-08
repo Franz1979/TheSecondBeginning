@@ -49,12 +49,27 @@ var band_loot: Dictionary = {}
 # "band_loot_by_building").
 var band_outcome: int = VisitorTypes.BandOutcome.NONE
 var band_loot_by_building: Dictionary = {}
+# Edifici incendiati andandosene (2026-12-06, BandRaidService.burn_on_leave): tipi (building_type_name). Salvato ("band_burned").
+var band_burned: Array[String] = []
+# Rapiti (2026-12-06, BandRaidService.try_kidnap): {"name", "age", "individual_id" (2026-12-07)} per ognuno; chi viene
+# liberato ne esce (BandRaidService.release_captive). Salvato ("band_kidnapped"). Nel membro che
+# l'ha preso, "captive" = {"name", "sex", "age", "hair_color", "body_color" (html)} per il disegno (salvato).
+var band_kidnapped: Array[Dictionary] = []
 # Varco nelle mura durante la razzia (2026-12-06, passo 2a — BandBreachService): chiavi BandBreachService.BUILDING_ID,
 # CELL_X/Y, KIND, ARRIVED_DAY, NOTIFIED, GIVEN_UP; {} = nessuno. Nei membri "siege_post", "siege_arrived",
 # "siege_worker". Salvati ("band_breach" e nei membri).
 var band_breach: Dictionary = {}
 # Uomini della banda caduti (2026-12-06, passo 2c — BandBreachService.register_loss; oggi nessuno muore). Salvato.
 var band_losses: int = 0
+# Scontro della razzia (2026-12-07, passo 2a — BandFightService, chiavi REPORT_*): scontri, uccisi/feriti/liberati
+# ({"name", "age"}), nemici caduti e scappati feriti. Salvato ("band_combat").
+var band_combat: Dictionary = {}
+# Prossimo giro di colpi dello scontro (2026-12-07, BandFightService.tick, giorno di gioco). Non salvato: dopo un
+# caricamento il primo giro è subito.
+var band_fight_next: float = -1.0
+# Parlaci (2026-12-06 — BandTalkService): "talker_id", "talked", "demand" (nome -> quantità), "refused"; {} = nessuno
+# ci ha parlato. Salvato ("band_talk").
+var band_talk: Dictionary = {}
 # Merci della carovana dei mercanti (2026-11-29, MerchantVisitService.roll_goods all'arrivo): nome risorsa -> quantità
 # (int). Vuoto per gli altri gruppi. Salvato ("goods"); calerà con gli scambi.
 var goods: Dictionary = {}
@@ -76,7 +91,8 @@ var unwanted_goods: Array[String] = []
 #   accolto si somigliano, "offset": Vector2 (posto nella formazione, microcelle, nel riferimento della
 #   direzione di marcia: x in avanti, y di lato), "partner_index"/"mother_index"/"father_index": indici
 #   in questo stesso array (-1 = nessuno), trasformati in id veri all'accoglienza, "weapon": String (2026-12-01, solo
-#   la banda: nome della risorsa dell'arma, "" = nessuna).
+#   la banda: nome della risorsa dell'arma, "" = nessuna), "health": float (2026-12-06, solo i nemici, cioè la banda:
+#   salute sulla scala degli abitanti, VisitorService.enemy_max_health; 0 per gli altri).
 var members: Array[Dictionary] = []
 
 # Percorso del punto centrale (2026-09-27, pathfinding step 5 — VisitorService.advance): waypoint (centri di microcella)
@@ -129,9 +145,14 @@ func to_save_data() -> Dictionary:
 			"mother_index": int(member.get("mother_index", -1)),
 			"father_index": int(member.get("father_index", -1)),
 			"weapon": String(member.get("weapon", "")),
+			"health": float(member.get("health", 0.0)),
+			"ammo": String(member.get("ammo", "")),
+			"ammo_uses": int(member.get("ammo_uses", 0)),
+			"combat": (member.get("combat", {}) as Dictionary).duplicate(),
 			"raid_building": int(member.get("raid_building", -1)),
 			"raid_done": bool(member.get("raid_done", true)),
 			"loot": (member.get("loot", {}) as Dictionary).duplicate(),
+			"loot_hours": float(member.get("loot_hours", 0.0)),
 			"has_siege_post": member.has("siege_post"),
 			"siege_x": (member.get("siege_post", Vector2.ZERO) as Vector2).x,
 			"siege_y": (member.get("siege_post", Vector2.ZERO) as Vector2).y,
@@ -139,6 +160,14 @@ func to_save_data() -> Dictionary:
 			"siege_worker": bool(member.get("siege_worker", false)),
 			"siege_crossed": bool(member.get("siege_crossed", false)),
 			"siege_on_top": bool(member.get("siege_on_top", false)),
+			"captive": (member.get("captive", {}) as Dictionary).duplicate(),
+			# Scontro (2026-12-07, BandFightService).
+			"uid": int(member.get(BandFightService.MEMBER_UID, -1)),
+			"fight_with": int(member.get(BandFightService.MEMBER_FIGHT_WITH, -1)),
+			"fight_since": float(member.get(BandFightService.MEMBER_FIGHT_SINCE, 0.0)),
+			"fight_next": float(member.get(BandFightService.MEMBER_NEXT_EXCHANGE, 0.0)),
+			"fight_started": bool(member.get(BandFightService.MEMBER_FIGHT_STARTED, false)),
+			"wounded": bool(member.get(BandFightService.MEMBER_WOUNDED, false)),
 		})
 	return {
 		"id": id,
@@ -165,8 +194,12 @@ func to_save_data() -> Dictionary:
 		"band_loot": band_loot.duplicate(),
 		"band_outcome": band_outcome,
 		"band_loot_by_building": band_loot_by_building.duplicate(true),
+		"band_burned": band_burned.duplicate(),
+		"band_kidnapped": band_kidnapped.duplicate(true),
 		"band_breach": band_breach.duplicate(),
 		"band_losses": band_losses,
+		"band_combat": band_combat.duplicate(true),
+		"band_talk": band_talk.duplicate(true),
 		"goods": goods.duplicate(),
 		"deal": deal.duplicate(true),
 		"thought_idea_id": thought_idea_id,
@@ -188,6 +221,14 @@ static func _int_quantities(raw: Variant) -> Dictionary:
 			if int(raw[resource_name]) > 0:
 				result[String(resource_name)] = int(raw[resource_name])
 	return result
+
+
+# Animali comprati (MerchantVisitService.DEAL_ANIMAL, chiave -> capi) dal JSON; i salvataggi di prima del 2026-12-08 hanno
+# una sola chiave stringa (un capo).
+static func _bought_animals(raw: Variant) -> Dictionary:
+	if raw is String:
+		return {String(raw): 1} if String(raw) != "" else {}
+	return _int_quantities(raw)
 
 
 # Animali venduti già consegnati (MerchantVisitService.DEAL_DELIVERED_ANIMALS) dal JSON.
@@ -224,6 +265,38 @@ static func from_save_data(data: Dictionary) -> VisitorParty:
 	party.band_loot = _int_dictionary(data.get("band_loot", {}))
 	party.band_outcome = int(data.get("band_outcome", VisitorTypes.BandOutcome.NONE))
 	party.band_losses = int(data.get("band_losses", 0))
+	party.band_combat = BandFightService.load_report(data.get("band_combat", {}))
+	var raw_kidnapped: Variant = data.get("band_kidnapped", [])
+	if raw_kidnapped is Array:
+		for raw_person in raw_kidnapped:
+			if raw_person is Dictionary:
+				party.band_kidnapped.append({"name": String(raw_person.get("name", "")), "age": int(raw_person.get("age", 0)),
+					"individual_id": int(raw_person.get("individual_id", -1))})
+	var raw_burned: Variant = data.get("band_burned", [])
+	if raw_burned is Array:
+		for type_name in raw_burned:
+			party.band_burned.append(String(type_name))
+	var raw_talk: Variant = data.get("band_talk", {})
+	if raw_talk is Dictionary and not (raw_talk as Dictionary).is_empty():
+		party.band_talk = {
+			BandTalkService.TALKER_ID: int(raw_talk.get(BandTalkService.TALKER_ID, -1)),
+			BandTalkService.TALKED: bool(raw_talk.get(BandTalkService.TALKED, false)),
+			BandTalkService.DEMAND: _int_dictionary(raw_talk.get(BandTalkService.DEMAND, {})),
+			BandTalkService.REFUSED: bool(raw_talk.get(BandTalkService.REFUSED, false)),
+		}
+		if raw_talk.has(BandTalkService.WAIT_FROM):
+			party.band_talk[BandTalkService.WAIT_FROM] = float(raw_talk[BandTalkService.WAIT_FROM])
+		if raw_talk.has(BandTalkService.ANSWER_UNTIL):
+			party.band_talk[BandTalkService.ANSWER_UNTIL] = float(raw_talk[BandTalkService.ANSWER_UNTIL])
+		# Accettiamo (2026-12-06): accordo, scadenza, avviso di metà tempo, pagato, consegnato tenuto, punto di consegna.
+		for key in [BandTalkService.ACCEPTED, BandTalkService.TRIBUTE_HALF_NOTIFIED, BandTalkService.TRIBUTE_PAID]:
+			if raw_talk.has(key):
+				party.band_talk[key] = bool(raw_talk[key])
+		for key in [BandTalkService.TRIBUTE_DEADLINE, BandTalkService.MEET_X, BandTalkService.MEET_Y]:
+			if raw_talk.has(key):
+				party.band_talk[key] = float(raw_talk[key])
+		if raw_talk.has(BandTalkService.TRIBUTE):
+			party.band_talk[BandTalkService.TRIBUTE] = _int_dictionary(raw_talk[BandTalkService.TRIBUTE])
 	var raw_breach: Variant = data.get("band_breach", {})
 	if raw_breach is Dictionary and not (raw_breach as Dictionary).is_empty():
 		party.band_breach = {
@@ -276,7 +349,7 @@ static func from_save_data(data: Dictionary) -> VisitorParty:
 			MerchantVisitService.DEAL_DELIVERED_PILE_ID: int(raw_deal.get(MerchantVisitService.DEAL_DELIVERED_PILE_ID, -1)),
 			MerchantVisitService.DEAL_NEGOTIATED: bool(raw_deal.get(MerchantVisitService.DEAL_NEGOTIATED, false)),
 			MerchantVisitService.DEAL_THOUGHTS: int(raw_deal.get(MerchantVisitService.DEAL_THOUGHTS, 0)),
-			MerchantVisitService.DEAL_ANIMAL: String(raw_deal.get(MerchantVisitService.DEAL_ANIMAL, "")),
+			MerchantVisitService.DEAL_ANIMAL: _bought_animals(raw_deal.get(MerchantVisitService.DEAL_ANIMAL, {})),
 			MerchantVisitService.DEAL_DELIVERED_ANIMALS: _given_animals(raw_deal.get(MerchantVisitService.DEAL_DELIVERED_ANIMALS, [])),
 		}
 	for raw_member in raw_members:
@@ -295,11 +368,40 @@ static func from_save_data(data: Dictionary) -> VisitorParty:
 			"father_index": int(raw_member.get("father_index", -1)),
 			# Arma del membro della banda (2026-12-01); "" per gli altri e nei salvataggi precedenti.
 			"weapon": String(raw_member.get("weapon", "")),
+			# Salute del nemico (2026-12-06); nei salvataggi precedenti la banda riparte in piena salute.
+			"health": float(raw_member.get("health", VisitorService.enemy_max_health()
+				if int(raw_member.get("role", 0)) == VisitorTypes.MemberRole.BAND_MEMBER else 0.0)),
+			# Munizioni e scontro in corso del nemico (2026-12-07); assenti nei salvataggi precedenti (l'arco riceve le sue
+			# frecce sotto).
+			"ammo": String(raw_member.get("ammo", "")),
+			"ammo_uses": int(raw_member.get("ammo_uses", 0)),
+			"combat": (raw_member.get("combat", {}) as Dictionary).duplicate() if raw_member.get("combat", {}) is Dictionary else {},
 			# Razzia (2026-12-03); assenti nei salvataggi precedenti.
 			"raid_building": int(raw_member.get("raid_building", -1)),
 			"raid_done": bool(raw_member.get("raid_done", true)),
 			"loot": _int_dictionary(raw_member.get("loot", {})),
+			# Saccheggio in corso (2026-12-06, BandRaidService.LOOT_HOURS_FULL_LOAD).
+			"loot_hours": float(raw_member.get("loot_hours", 0.0)),
+			# Scontro (2026-12-07, BandFightService): nei salvataggi precedenti l'identità è l'indice.
+			"uid": int(raw_member.get("uid", party.members.size())),
+			"fight_with": int(raw_member.get("fight_with", -1)),
+			"wounded": bool(raw_member.get("wounded", false)),
 		})
+		if int(raw_member.get("fight_with", -1)) != -1:
+			var fighting: Dictionary = party.members[party.members.size() - 1]
+			fighting[BandFightService.MEMBER_FIGHT_SINCE] = float(raw_member.get("fight_since", 0.0))
+			fighting[BandFightService.MEMBER_NEXT_EXCHANGE] = float(raw_member.get("fight_next", 0.0))
+			fighting[BandFightService.MEMBER_FIGHT_STARTED] = bool(raw_member.get("fight_started", false))
+		# Rapito al seguito (2026-12-06, BandRaidService.try_kidnap).
+		var raw_captive: Variant = raw_member.get("captive", {})
+		if raw_captive is Dictionary and not (raw_captive as Dictionary).is_empty():
+			party.members[party.members.size() - 1]["captive"] = {
+				"name": String(raw_captive.get("name", "")), "sex": int(raw_captive.get("sex", 0)),
+				"age": int(raw_captive.get("age", 0)), "hair_color": int(raw_captive.get("hair_color", 0)),
+				"body_color": String(raw_captive.get("body_color", "")),
+				# Stato "rapito" (2026-12-07): la persona è ancora nel villaggio; -1 nei salvataggi precedenti (già uscita).
+				"individual_id": int(raw_captive.get("individual_id", -1)),
+			}
 		if bool(raw_member.get("has_pos", false)):
 			party.members[party.members.size() - 1]["pos"] = Vector2(float(raw_member.get("pos_x", 0.0)), float(raw_member.get("pos_y", 0.0)))
 			party.members[party.members.size() - 1]["face"] = Vector2(float(raw_member.get("face_x", 1.0)), float(raw_member.get("face_y", 0.0)))
@@ -311,6 +413,9 @@ static func from_save_data(data: Dictionary) -> VisitorParty:
 			loaded_member["siege_worker"] = bool(raw_member.get("siege_worker", false))
 			loaded_member["siege_crossed"] = bool(raw_member.get("siege_crossed", false))
 			loaded_member["siege_on_top"] = bool(raw_member.get("siege_on_top", false))
+		# Frecce del nemico con l'arco nei salvataggi precedenti al 2026-12-07: un mazzo pieno.
+		if int(raw_member.get("role", 0)) == VisitorTypes.MemberRole.BAND_MEMBER and not raw_member.has("ammo"):
+			VisitorService.give_enemy_ammo(party.members[party.members.size() - 1])
 	party.queue_formed = bool(data.get("queue_formed", true))
 	if bool(data.get("has_camp_center", false)):
 		party.camp_center = Vector2(float(data.get("camp_x", 0.0)), float(data.get("camp_y", 0.0)))

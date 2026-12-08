@@ -31,15 +31,21 @@ const ALARM_COLOR := Color(1.0, 0.55, 0.3)
 const CELL_BORDER_COLOR := Color(1, 1, 1, 0.18)
 # Altezza massima rispetto alla finestra di gioco.
 const MAX_HEIGHT_RATIO: float = 0.9
-# Scelte in sosta (2026-12-04, richiesta utente), nell'ordine dei pulsanti: Avvicinati (poi Parlaci / Mostrati in forze,
-# da fare: per ora spento col suo "_soon") e Ignorali. Ognuna col suggerimento "<chiave>_tooltip". Solo con Difesa del
-# villaggio: al primo incontro la finestra ha il testo band_first_encounter ed Esci, nessun pulsante spento.
-const OPTION_KEYS := ["band_option_approach", "band_option_ignore"]
-const OPTION_APPROACH: int = 0
-const OPTION_IGNORE: int = 1
+# Scelte in sosta (2026-12-04, richiesta utente), ognuna col suggerimento "<chiave>_tooltip". Solo
+# con Difesa del villaggio: al primo incontro la finestra ha il testo band_first_encounter ed Esci, nessun pulsante spento.
+# Parlaci (2026-12-06, richiesta utente — Parlaci passo 1): Parlaci (manda il più socievole, talk_requested), Mostrati
+# in forze (spento: serve il Capo villaggio, poi verrà) e Ignorali, tutti subito (Avvicinati tolto). Dopo che ci hanno parlato la finestra
+# si apre sulla richiesta (info "demand"): Diamo (spento, passo 2), Offriamo di meno (spento: serve il Capo villaggio),
+# Rifiutiamo (refuse_requested) e Chiudi. I pulsanti si rifanno a ogni vista (_set_buttons).
+const BUTTON_HEIGHT: int = 32
+
+signal talk_requested(party_id: int)
+signal refuse_requested(party_id: int)
+signal accept_requested(party_id: int)
 
 var _party_id: int = -1
-var _option_buttons: Array[Button] = []
+var _info: Dictionary = {}
+var _buttons: VBoxContainer
 var _close_button: Button
 var _close_separator: HSeparator
 var _margin: MarginContainer
@@ -74,19 +80,15 @@ func _ready() -> void:
 	_content.add_theme_constant_override("separation", 6)
 	box.add_child(_content)
 
-	for key in OPTION_KEYS:
-		var option := Button.new()
-		option.custom_minimum_size = Vector2(0, 32)
-		box.add_child(option)
-		_option_buttons.append(option)
-	# Ignorali (2026-12-03, richiesta utente — doppione di Chiudi): in sosta chiude la finestra, al posto di Chiudi.
-	# Porta doni e Mostrati in forze non fanno ancora nulla.
-	_option_buttons[OPTION_IGNORE].pressed.connect(hide)
+	# Scelte della vista corrente (_set_buttons).
+	_buttons = VBoxContainer.new()
+	_buttons.add_theme_constant_override("separation", 6)
+	box.add_child(_buttons)
 
 	_close_separator = HSeparator.new()
 	box.add_child(_close_separator)
 	_close_button = Button.new()
-	_close_button.custom_minimum_size = Vector2(0, 32)
+	_close_button.custom_minimum_size = Vector2(0, BUTTON_HEIGHT)
 	_close_button.pressed.connect(hide)
 	box.add_child(_close_button)
 
@@ -94,24 +96,91 @@ func _ready() -> void:
 # `info`: BandVisitService.describe.
 func open_band(party_id: int, info: Dictionary = {}) -> void:
 	_party_id = party_id
+	_info = info
 	title = tr("band_dialog_title")
 	_fill_content(info)
 	# Scelte solo in sosta e solo con Difesa del villaggio (2026-12-04): in sosta Ignorali fa da Chiudi; al primo incontro,
-	# in razzia e mentre se ne vanno c'è Chiudi (Esci al primo incontro).
+	# in razzia e mentre se ne vanno c'è Chiudi (Esci al primo incontro). Dopo che ci hanno parlato: la richiesta.
 	var staying := String(info.get("view", "staying")) == "staying"
 	var with_options := staying and bool(info.get("has_defense", false))
-	for i in range(_option_buttons.size()):
-		var key: String = OPTION_KEYS[i]
-		var soon := i == OPTION_APPROACH
-		_option_buttons[i].text = tr(key)
-		_option_buttons[i].disabled = soon
-		_option_buttons[i].tooltip_text = TooltipText.wrap(tr(key + ("_soon" if soon else "_tooltip")))
-		_option_buttons[i].visible = with_options
+	if with_options and bool(info.get("talked", false)):
+		_show_demand_buttons()
+	# Qualcuno sta andando a parlare (2026-12-06, richiesta utente): niente scelte, solo Chiudi (la riga è nel testo).
+	elif with_options and bool(info.get("talking", false)):
+		_set_buttons([{"key": "market_close", "tooltip": tr("band_talk_going_close_tooltip"), "action": hide}])
+	elif with_options:
+		_show_main_buttons()
+	else:
+		_set_buttons([])
 	_close_separator.visible = not with_options
 	_close_button.visible = not with_options
 	_close_button.text = tr("band_dialog_exit" if staying else "market_close")
 	popup_centered(Vector2i(DIALOG_WIDTH, DIALOG_MIN_HEIGHT))
 	_fit_height.call_deferred()
+
+
+# Scelte in sosta (2026-12-06, richiesta utente: niente più Avvicinati in mezzo): Parlaci (spento se qualcuno ci sta già
+# andando), Mostrati in forze (spento: Capo villaggio, poi verrà) e Ignorali (2026-12-03 — doppione di Chiudi: in sosta
+# chiude la finestra).
+func _show_main_buttons() -> void:
+	var going := bool(_info.get("talking", false))
+	_set_buttons([
+		{"key": "band_option_talk", "disabled": going,
+			"tooltip": tr("band_option_talk_going") if going else tr("band_option_talk_tooltip"),
+			"action": func() -> void: talk_requested.emit(_party_id)},
+		{"key": "band_option_show_force", "disabled": true, "tooltip": _chief_tooltip("band_option_show_force_tooltip")},
+		{"key": "band_option_ignore", "action": hide},
+	])
+
+
+# Dopo la chiacchierata: Accettiamo (2026-12-06, passo 2: acceso se c'è tutto), Contrattiamo (Capo villaggio), Rifiutiamo
+# (una volta), Prendi tempo. Dopo Accettiamo solo Chiudi.
+func _show_demand_buttons() -> void:
+	var refused := bool(_info.get("refused", false))
+	# Accettato (2026-12-06): niente più scelte, solo chiudere; il tempo per consegnare è nel testo sopra.
+	if bool(_info.get("accepted", false)):
+		_set_buttons([{"key": "market_close", "tooltip": tr("band_demand_close_accepted_tooltip"), "action": hide}])
+		return
+	# Accettiamo: acceso se nei magazzini c'è tutto; se no, il suggerimento dice cosa manca.
+	var missing_text := String(_info.get("missing_text", ""))
+	_set_buttons([
+		{"key": "band_demand_give", "disabled": missing_text != "",
+			"tooltip": tr("band_demand_give_tooltip") if missing_text == ""
+				else tr("band_demand_give_missing").format({"missing": missing_text}),
+			"action": func() -> void: accept_requested.emit(_party_id)},
+		{"key": "band_demand_offer_less", "disabled": true, "tooltip": _chief_tooltip("band_demand_offer_less_tooltip")},
+		{"key": "band_demand_refuse", "disabled": refused,
+			"tooltip": tr("band_demand_refused_tooltip") if refused else tr("band_demand_refuse_tooltip"),
+			"action": func() -> void: refuse_requested.emit(_party_id)},
+		# Prendi tempo (2026-12-06, richiesta utente — era Chiudi): chiude, la richiesta resta; tra parentesi i giorni che
+		# restano prima che attacchino.
+		{"key": "band_demand_take_time", "text": tr("band_demand_take_time").format({"days": "%.1f" % float(_info.get("days_left", 0.0))}),
+			"action": hide},
+	])
+
+
+# Suggerimento di una scelta che chiede il Capo villaggio: cosa farà, poi l'idea che manca (o "in arrivo" se c'è già).
+func _chief_tooltip(key: String) -> String:
+	return tr(key) + "\n\n" + tr("band_option_soon" if bool(_info.get("has_chief", false)) else "band_option_needs_chief")
+
+
+# Rifà i pulsanti delle scelte: ognuno {"key", "disabled", "tooltip" (default "<key>_tooltip"), "action"}.
+func _set_buttons(specs: Array) -> void:
+	for child in _buttons.get_children():
+		_buttons.remove_child(child)
+		child.queue_free()
+	for spec in specs:
+		var button := Button.new()
+		button.custom_minimum_size = Vector2(0, BUTTON_HEIGHT)
+		var key := String(spec["key"])
+		button.text = String(spec.get("text", tr(key)))
+		button.disabled = bool(spec.get("disabled", false))
+		button.tooltip_text = TooltipText.wrap(String(spec.get("tooltip", tr(key + "_tooltip"))))
+		var action: Variant = spec.get("action", null)
+		if action is Callable:
+			button.pressed.connect(action)
+		_buttons.add_child(button)
+	_buttons.visible = not specs.is_empty()
 
 
 func _fill_content(info: Dictionary) -> void:
@@ -127,6 +196,17 @@ func _fill_content(info: Dictionary) -> void:
 	# Primo incontro (2026-12-04): non sappiamo chi siano né come avvicinarli.
 	if view == "staying" and not bool(info.get("has_defense", false)):
 		_content.add_child(_line(tr("band_first_encounter")))
+	# Chi sta andando a parlare (2026-12-06, richiesta utente), in testa.
+	if view == "staying" and bool(info.get("talking", false)) and not bool(info.get("talked", false)):
+		_content.add_child(_line(tr("band_talk_going_line").format({"name": String(info.get("talker_name", ""))})))
+		var dashes := DashedLine.new()
+		dashes.custom_minimum_size = Vector2(0, 8)
+		_content.add_child(dashes)
+	# Richiesta della banda dopo Parlaci (2026-12-06): in testa, sopra lo stato.
+	if view == "staying" and bool(info.get("talked", false)):
+		_fill_demand(info.get("demand", {}), bool(info.get("refused", false)), info.get("stock", {}))
+		if bool(info.get("accepted", false)):
+			_content.add_child(_line(tr("band_demand_accepted_line").format({"days": "%.1f" % float(info.get("days_left", 0.0))})))
 	if view == "raiding":
 		var alarm := _line(tr("band_raiding_now"))
 		alarm.add_theme_color_override("font_color", ALARM_COLOR)
@@ -186,17 +266,57 @@ func _fill_report(report: Dictionary) -> void:
 	var outcome := String(report.get("outcome_text", ""))
 	if outcome != "":
 		_content.add_child(_line(outcome))
+	# Rapiti (2026-12-06).
+	var kidnapped := String(report.get("kidnapped", ""))
+	if kidnapped != "":
+		var kidnapped_line := _line(tr("band_report_kidnapped").format({"people": kidnapped}))
+		kidnapped_line.add_theme_color_override("font_color", ALARM_COLOR)
+		_content.add_child(kidnapped_line)
+	# Scontro (2026-12-07): uccisi, feriti, liberati, nemici caduti e scappati feriti.
+	for line in report.get("combat", []):
+		_content.add_child(_line(String(line)))
+	# Edifici incendiati andandosene (2026-12-06).
+	var burned := String(report.get("burned", ""))
+	if burned != "":
+		var burned_line := _line(tr("band_report_burned").format({"buildings": burned}))
+		burned_line.add_theme_color_override("font_color", ALARM_COLOR)
+		_content.add_child(burned_line)
 	var loot: Dictionary = report.get("loot", {})
 	if loot.is_empty():
 		return
 	_content.add_child(DashedLine.new())
 	_content.get_child(_content.get_child_count() - 1).custom_minimum_size = Vector2(0, 8)
-	_content.add_child(_line(tr("band_report_loot") + ":"))
+	_content.add_child(_line(tr(String(report.get("loot_label", "band_report_loot"))) + ":"))
+	_content.add_child(_resource_flow(loot))
+	# "Da dove" per edificio tolto (2026-12-04, richiesta utente: troppo da leggere; poi verranno morti e feriti). Il dato
+	# resta in VisitorParty.band_loot_by_building / report()["by_building"].
+
+
+# Richiesta dopo Parlaci (2026-12-06): cosa chiedono con le icone, o che non c'è nulla che vogliano; se rifiutata, lo dice.
+# `stock`: quanto ne abbiamo (2026-12-06, richiesta utente), accanto a ogni voce.
+func _fill_demand(demand: Dictionary, refused: bool, stock: Dictionary) -> void:
+	if demand.is_empty():
+		_content.add_child(_line(tr("band_demand_nothing")))
+	else:
+		_content.add_child(_line(tr("band_demand_intro")))
+		_content.add_child(_resource_flow(demand, stock))
+	if refused:
+		var line := _line(tr("band_demand_refused_line"))
+		line.add_theme_color_override("font_color", ALARM_COLOR)
+		_content.add_child(line)
+	var dashes := DashedLine.new()
+	dashes.custom_minimum_size = Vector2(0, 8)
+	_content.add_child(dashes)
+
+
+# Risorse con icona e quantità, a capo quando serve.
+# `stock` (facoltativo): "(ne abbiamo N)" dopo ogni voce.
+func _resource_flow(resources: Dictionary, stock: Dictionary = {}) -> HFlowContainer:
 	var flow := HFlowContainer.new()
 	flow.add_theme_constant_override("h_separation", 14)
 	flow.add_theme_constant_override("v_separation", 6)
 	flow.custom_minimum_size = Vector2(TEXT_WIDTH, 0)
-	for resource_name in loot:
+	for resource_name in resources:
 		var item := HBoxContainer.new()
 		item.add_theme_constant_override("separation", 4)
 		var icon := IconRegistry.get_resource_icon_node(String(resource_name))
@@ -204,12 +324,12 @@ func _fill_report(report: Dictionary) -> void:
 			icon.custom_minimum_size = ICON_SIZE
 			item.add_child(icon)
 		var amount := Label.new()
-		amount.text = "%d %s" % [int(loot[resource_name]), IconRegistry.get_resource_display_name(String(resource_name))]
+		amount.text = "%d %s" % [int(resources[resource_name]), IconRegistry.get_resource_display_name(String(resource_name))]
+		if not stock.is_empty():
+			amount.text += " " + tr("band_demand_stock").format({"count": int(stock.get(resource_name, 0))})
 		item.add_child(amount)
 		flow.add_child(item)
-	_content.add_child(flow)
-	# "Da dove" per edificio tolto (2026-12-04, richiesta utente: troppo da leggere; poi verranno morti e feriti). Il dato
-	# resta in VisitorParty.band_loot_by_building / report()["by_building"].
+	return flow
 
 
 # Riquadro "Argomento: valore" largo `width`, col disegno `art` (se c'è) a destra.

@@ -177,6 +177,12 @@ enum ActionType {
 	TAKE_ANIMAL_FOR_MERCHANTS,
 	# GATE (2026-12-05, aprire o chiudere un cancello come lavoro — GateAction, gate.tres) — IN CODA (61).
 	GATE,
+	# BAND_TALK (2026-12-06, Parlaci con la banda — BandTalkAction, band_talk.tres) — IN CODA (62).
+	BAND_TALK,
+	# CAPTIVE (2026-12-07, rapito dalla banda — CaptiveAction, captive.tres) — IN CODA (63).
+	CAPTIVE,
+	# COMBAT_DUEL (2026-12-07, scontro uno contro uno con un razziatore — CombatDuelAction, combat_duel.tres) — IN CODA (64).
+	COMBAT_DUEL,
 }
 
 # Categorie di tool richiedibili da un'Action (2026-09-08, richiesta utente — SOLO struttura dati,

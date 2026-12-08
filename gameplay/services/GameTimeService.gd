@@ -1172,6 +1172,8 @@ func _kill_individual(
 	# Corpo in spalla (2026-10-04, cumulo sepolcrale passo 2): chi muore mentre porta un corpo lo posa dove si trova,
 	# prima di diventare a sua volta un corpo.
 	BodyBurialService.put_down_carried_body(individual)
+	# Morto per la ferita da battaglia (2026-12-07): nel resoconto della banda passa tra gli uccisi.
+	BandFightService.on_villager_died(individual, _game_data, cause)
 	# Attrezzi della cintura (2026-10-19, richiesta utente): non finiscono nella tomba, cadono in un mucchio accanto al
 	# corpo con i loro usi residui e tornano in magazzino come ogni mucchio (PileJobProvider). Zaino e vestiario no.
 	GroundPileService.drop_entries(
@@ -1205,7 +1207,7 @@ func _kill_individual(
 	# è ancora quella al momento della morte), stesso anno/giorno passati al DeathEvent (year/day
 	# qui sotto coincidono esattamente con quelli appena scritti sopra). Nessuna rimozione/
 	# decadimento/visual qui — solo la comparsa del dato (Step 4 se ne occuperà).
-	_game_data.expired_objects.append({
+	var body_record := {
 		"object_type": ExpiredObjectTypes.ExpiredObjectType.DEAD_BODY,
 		"individual_id": individual.id,
 		"position": individual.position,
@@ -1254,10 +1256,13 @@ func _kill_individual(
 			# vengono convocati (BodyBurialService.convoke_funeral_procession). Record precedenti: .get(..., 0.0).
 			"skill_leadership": individual.skill_leadership,
 		},
-	})
+	}
+	# Rapito (2026-12-06): nessun corpo; il record serve solo per i parenti nell'evento di felicità sotto.
+	if cause != DeathTypes.DeathCause.KIDNAPPED:
+		_game_data.expired_objects.append(body_record)
 	# Log di verifica, stesso stile/scopo di "[DEATH LOG]" sopra per death_events — conferma che il
 	# record è stato registrato in game_data.expired_objects e mostra il conteggio totale.
-	if DebugLogging.ENABLED and DEBUG_LOG_DEATHS:
+	if DebugLogging.ENABLED and DEBUG_LOG_DEATHS and cause != DeathTypes.DeathCause.KIDNAPPED:
 		print("[DEAD BODY LOG] registrato: %s (totale oggetti scaduti finora: %d)" % [
 			_game_data.expired_objects[-1], _game_data.expired_objects.size()
 		])
@@ -1268,7 +1273,7 @@ func _kill_individual(
 	if death_rules != null:
 		HumanVitalsInteractionService.apply_happiness_event(
 			_human_individuals, -death_rules.death_village_happiness_loss,
-			BodyBurialService.get_relative_ids(_game_data.expired_objects[-1], _human_individuals),
+			BodyBurialService.get_relative_ids(body_record, _human_individuals),
 			-death_rules.death_relative_happiness_loss, individual.id, "morte di %s" % individual.name
 		)
 	var partner_freed := _free_partner_if_any(individual)

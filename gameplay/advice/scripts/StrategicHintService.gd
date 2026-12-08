@@ -48,6 +48,13 @@ const HOMELESS_ANIMALS_ID := "homeless_domestic_animals"
 const ANIMAL_HUSBANDRY_IDEA_ID := "animal_husbandry"
 const HOMELESS_SPECIES_KEY_PREFIX := "advice_homeless_domestic_animals_species_"
 const HOMELESS_TIP_BUILD_KEY_PREFIX := "advice_homeless_domestic_animals_tip_build_"
+# "Rifiuti senza Fossa" (2026-12-07, richiesta utente): mucchi di Rifiuti del villaggio con detriti e nessuna Fossa aperta
+# con posto dove sgomberarli. Seconda frase e suggerimenti secondo il caso (nessuna Fossa / Fosse piene o chiuse).
+const WASTE_NO_PIT_ID := "waste_no_pit"
+const WASTE_NONE_KEY := "advice_waste_no_pit_none"
+const WASTE_FULL_KEY := "advice_waste_no_pit_full"
+const WASTE_TIP_BUILD_ANOTHER_KEY := "advice_waste_no_pit_tip_build_another"
+const WASTE_TIP_REOPEN_KEY := "advice_waste_no_pit_tip_reopen"
 const SEASON_KEYS := {
 	GameTypes.Season.WINTER: "season_winter", GameTypes.Season.SPRING: "season_spring",
 	GameTypes.Season.SUMMER: "season_summer", GameTypes.Season.AUTUMN: "season_autumn",
@@ -131,7 +138,60 @@ static func build_hint(rules: StrategicHintRules, ctx: GameContext, force: bool)
 			return _build_wild_plants_idle(rules, ctx, force)
 		HOMELESS_ANIMALS_ID:
 			return _build_homeless_domestic_animals(rules, ctx, force)
+		WASTE_NO_PIT_ID:
+			return _build_waste_no_pit(rules, ctx, force)
 	return {}
+
+
+# "Rifiuti senza Fossa": almeno un mucchio di Rifiuti del villaggio (macerie RUBBLE_ORIGIN_VILLAGE con detriti) e nessuna
+# Fossa aperta con posto (WasteDisposalService.find_pit_for_debris: la stessa ricerca dello sgombero). Con una Fossa in
+# costruzione niente avviso (si risolve da sé). Casi: nessuna Fossa -> costruiscila; Fosse piene o chiuse -> costruiscine
+# un'altra, e riaprila se una chiusa (non in svuotamento) ha ancora posto. Ogni repeat_days (il carico dei rifiuti è mensile).
+static func _build_waste_no_pit(rules: StrategicHintRules, ctx: GameContext, force: bool) -> Dictionary:
+	var debris := 0
+	var piles := 0
+	var sample: Building = null
+	var has_pit := false
+	var pit_under_construction := false
+	var closed_with_room := false
+	if ctx.world != null:
+		for building in ctx.world.buildings:
+			if building == null or building.is_demolished:
+				continue
+			if building.is_rubble() and building.rubble_origin == Building.RUBBLE_ORIGIN_VILLAGE:
+				var amount := WasteDisposalService.get_debris(building)
+				if amount > 0:
+					debris += amount
+					piles += 1
+					sample = building
+			elif building.rules != null and building.rules.waste_capacity > 0:
+				if not building.is_complete:
+					pit_under_construction = true
+					continue
+				has_pit = true
+				if building.waste_closed and not building.waste_emptying and building.get_waste_free_space() > 0:
+					closed_with_room = true
+	if not force:
+		if sample == null or pit_under_construction:
+			return {}
+		if WasteDisposalService.find_pit_for_debris(ctx.world, sample) != null:
+			return {}
+	if debris <= 0:
+		debris = 25
+		piles = 1
+	var hint := _hint_dict(rules, {"count": debris, "piles": piles}, [] as Array[String])
+	var tips: Array[String] = []
+	if not has_pit:
+		hint["paragraphs"].append(TranslationServer.translate(WASTE_NONE_KEY))
+		for tip_key in rules.tip_keys:
+			tips.append(TranslationServer.translate(tip_key))
+	else:
+		hint["paragraphs"].append(TranslationServer.translate(WASTE_FULL_KEY))
+		if closed_with_room:
+			tips.append(TranslationServer.translate(WASTE_TIP_REOPEN_KEY))
+		tips.append(TranslationServer.translate(WASTE_TIP_BUILD_ANOTHER_KEY))
+	hint["tips"] = tips
+	return hint
 
 
 # "Animali domestici senza casa": per ogni edificio a specie fissa (BuildingRules.required_domesticated_species: conigliera,

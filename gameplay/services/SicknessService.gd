@@ -45,6 +45,7 @@ static func is_bed_compatible(task: Task) -> bool:
 		HumanIndividualActionService.INTERRUPT_PRIORITY_EMERGENCY_RESTOCK,
 		HumanIndividualActionService.INTERRUPT_PRIORITY_REST,
 	].has(task.interrupt_priority) or HumanIndividual.SICK_ALLOWED_TASK_NAMES.has(task.task_name) \
+		or task.task_name == BandRaidService.CAPTIVE_TASK_NAME \
 		or CargoReturnService.is_cargo_return_task(task))
 
 

@@ -309,6 +309,16 @@ static func resolve_stock(stock_destination: String, world: World, folk: Folk) -
 	return compose(meat, hide, true)
 
 
+# Destinazione della macellazione di un animale allevato (2026-12-06, richiesta utente): se il segno "da macellare" l'ha
+# messo il gestore scorte (soglia del pannello Animali, DomesticAnimal.slaughter_by_wm) o la mancanza di posto
+# (slaughter_no_room), come le cacce del gestore: prima i minimi (HuntProductAllocationService), il resto alla regola
+# "carne e pelli in eccesso" (resolve_stock). Il 🔪 del giocatore resta la scelta del pulsante del pannello animale.
+static func resolve_slaughter(game_data: GameData, world: World, folk: Folk, animal: DomesticAnimal) -> String:
+	if animal != null and (animal.slaughter_by_wm or animal.slaughter_no_room):
+		return resolve_stock(game_data.stock_excess_meat_destination, world, folk)
+	return resolve_default(game_data.last_slaughter_destination, world, folk)
+
+
 static func _has_complete_building(world: World, building_type: String) -> bool:
 	if world == null:
 		return false

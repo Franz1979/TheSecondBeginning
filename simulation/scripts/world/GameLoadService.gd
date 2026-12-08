@@ -571,6 +571,9 @@ func load_game_from_json(file_path: String) -> LoadedGame:
 	for raw_entry in data["game"].get("band_history", []):
 		if raw_entry is Dictionary:
 			game_data.band_history.append((raw_entry as Dictionary).duplicate(true))
+	# Scontri in corso (2026-12-07) — .get(key, {}) per i salvataggi precedenti.
+	var raw_combat: Variant = data["game"].get("combat_records", {})
+	game_data.combat_records = (raw_combat as Dictionary).duplicate(true) if raw_combat is Dictionary else {}
 	# Zone di lavoro (2026-09-27) — .get(key, []) per i salvataggi precedenti; voci non valide scartate. Il prossimo id
 	# non scende mai sotto quello di una zona caricata.
 	game_data.work_areas.clear()
@@ -1265,6 +1268,8 @@ func load_game_from_json(file_path: String) -> LoadedGame:
 					})
 			# Postumi permanenti (2026-10-26), assenti nei salvataggi precedenti.
 			individual.permanent_max_health_loss = float(individual_data.get("permanent_max_health_loss", 0.0))
+			# Ferite gravi (2026-12-07), assenti nei salvataggi precedenti.
+			individual.critical_wound_since = float(individual_data.get("critical_wound_since", -1.0))
 			# Contagio (2026-10-25): incubazioni e immunità, assenti nei salvataggi precedenti.
 			individual.incubating_conditions.clear()
 			for entry in individual_data.get("incubating_conditions", []):

@@ -1649,16 +1649,18 @@ static func transport_order_pick(world: World, worker: HumanIndividual, order: D
 	# Mangiatoia (2026-11-14, regola "Rifornisci le mangiatoie"): magazzino più vicino col cibo → mangiatoia, fin dove ci sta.
 	if order.has(FeederStockService.FEEDER_TARGET_KEY):
 		var feeder := find_building(world, int(order[FeederStockService.FEEDER_TARGET_KEY]))
-		var food := String(order.get(FeederStockService.FEEDER_FOOD_KEY, ""))
 		if feeder == null:
 			return {}
-		var feeder_room := AnimalFeederService.max_depositable(GameSettings.active_game_data, feeder, food)
-		var feeder_source := FeederStockService.pick_source(world, feeder, food, worker)
-		if feeder_room <= 0 or feeder_source == null:
+		# Cibo dell'ordine o, se sparito dai magazzini, un altro della dieta con le stesse calorie (2026-12-06).
+		var feeder_pick := FeederStockService.pick_food(world, GameSettings.active_game_data, feeder,
+			String(order.get(FeederStockService.FEEDER_FOOD_KEY, "")), int(order.get("quantity", 1)), worker)
+		if feeder_pick.is_empty():
 			return {}
-		var feeder_quantity := _full_load_quantity(worker, int(order.get("quantity", 1)), food,
+		var food := String(feeder_pick["food"])
+		var feeder_source: Building = feeder_pick["source"]
+		var feeder_quantity := _full_load_quantity(worker, int(feeder_pick["quantity"]), food,
 			BuildingStorageService.get_available_quantity(feeder_source, food))
-		return {"target": feeder, "source": feeder_source, "resource": food, "quantity": mini(feeder_quantity, feeder_room)}
+		return {"target": feeder, "source": feeder_source, "resource": food, "quantity": mini(feeder_quantity, int(feeder_pick["room"]))}
 	# Pulizia del letame (2026-11-17, ManureStockService): dall'edificio al letamaio più vicino con posto, altrimenti alla
 	# Fossa; tutto il letame che c'è adesso, fino alla quantità dell'ordine.
 	if order.has(ManureStockService.MANURE_SOURCE_KEY):
@@ -1774,7 +1776,8 @@ static func transport_order_task(worker: HumanIndividual, order: Dictionary, pic
 		task.context[FuelStockService.FUEL_TARGET_KEY] = int(order[FuelStockService.FUEL_TARGET_KEY])
 	elif task != null and order.has(FeederStockService.FEEDER_TARGET_KEY):
 		task.context[FeederStockService.FEEDER_TARGET_KEY] = int(order[FeederStockService.FEEDER_TARGET_KEY])
-		task.context[FeederStockService.FEEDER_FOOD_KEY] = String(order.get(FeederStockService.FEEDER_FOOD_KEY, ""))
+		# Il cibo davvero portato (pick_food può averne scelto un altro della dieta).
+		task.context[FeederStockService.FEEDER_FOOD_KEY] = resource_name
 	elif task != null and order.has(ManureStockService.MANURE_SOURCE_KEY):
 		task.context[ManureStockService.MANURE_SOURCE_KEY] = int(order[ManureStockService.MANURE_SOURCE_KEY])
 	elif task != null and order.has(LiveProductStockService.LIVE_PRODUCT_SOURCE_KEY):

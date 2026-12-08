@@ -37,6 +37,8 @@ const HIDE_MARGIN := 0.0
 # forma: le due versioni cambiano alla stessa distanza anche se una ha qualche foglia che sporge di più. lod_pixels 0 =
 # niente cambio (vicina a ogni distanza, lontana spenta). I blocchi restano nel gruppo LOD_SWITCH_GROUP: set_lod_pixels
 # cambia i pixel di tutti senza ricostruirli (livello di qualità cambiato dal menu, UserOptions).
+# lod_size (2026-12-07, alberi spogli da lontano, Trees3D): misura in unità 3D di una copia a scala 1, per i modelli che non
+# sono larghi 1 (gli alberi: la loro altezza di riferimento, così i pixel di cambio sono l'altezza dell'albero sullo schermo).
 const LOD_NONE := 0
 const LOD_NEAR := 1
 const LOD_FAR := 2
@@ -51,7 +53,7 @@ const LOD_SWITCH_GROUP := &"lod_switch_3d"
 # previous manca (prima costruzione), così la volta dopo si possono già riusare.
 static func build(node_name: String, meshes: Array, transforms_by_mesh: Array, material: Material, colors_by_mesh: Array = [],
 		cast_shadows := true, out_slots: Array = [], shadows_only := false, lod_role := LOD_NONE,
-		lod_pixels := 0.0, previous: Node3D = null, reusable := false) -> Node3D:
+		lod_pixels := 0.0, previous: Node3D = null, reusable := false, lod_size := 1.0) -> Node3D:
 	var node := Node3D.new()
 	node.name = node_name
 	for i in range(meshes.size()):
@@ -126,7 +128,7 @@ static func build(node_name: String, meshes: Array, transforms_by_mesh: Array, m
 					instance.visibility_range_end = hide_distance
 					instance.visibility_range_end_margin = hide_distance * HIDE_MARGIN
 			if lod_role != LOD_NONE:
-				instance.set_meta(&"lod_scale", largest_scale)
+				instance.set_meta(&"lod_scale", largest_scale * lod_size)
 				instance.set_meta(&"lod_far", lod_role == LOD_FAR)
 				instance.set_meta(&"lod_hide_end", instance.visibility_range_end)
 				instance.add_to_group(LOD_SWITCH_GROUP)

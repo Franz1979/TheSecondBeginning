@@ -245,6 +245,14 @@ static func is_food_only_limit_active() -> bool:
 static func work_area_accepts(area: WorkArea, resource_name: String) -> bool:
 	if area == null or not area.enabled_jobs.has(HAUL_JOB):
 		return false
+	if not _resource_gatherable(resource_name):
+		return false
+	return _area_filter_accepts(area, resource_name)
+
+
+# Parte di work_area_accepts uguale per tutte le zone (2026-12-06, picchi della scelta di zona: si ripeteva zona per zona
+# su tutto il catalogo).
+static func _resource_gatherable(resource_name: String) -> bool:
 	var rules := CaloricCalculator.get_caloric_source_rules(resource_name)
 	# Fieno (2026-11-28): non con la raccolta, solo col suo lavoro e l'attrezzo.
 	if rules != null and not rules.harvest_tool_categories.is_empty():
@@ -255,6 +263,12 @@ static func work_area_accepts(area: WorkArea, resource_name: String) -> bool:
 	# magazzino.
 	if rules != null and rules.stored_in_container != "" and not StorageContainerService.village_has_room(resource_name):
 		return false
+	return true
+
+
+# Parte di work_area_accepts che dipende dalla zona: il suo filtro.
+static func _area_filter_accepts(area: WorkArea, resource_name: String) -> bool:
+	var rules := CaloricCalculator.get_caloric_source_rules(resource_name)
 	var filters: Variant = area.filters.get(HAUL_JOB, null)
 	if not (filters is Dictionary):
 		filters = WorkAreaTypes.get_default_filters(HAUL_JOB)
@@ -273,13 +287,30 @@ static func allowed_names(zone: Dictionary, area: WorkArea) -> Array[String]:
 
 
 static func allowed_names_for(area: WorkArea, criterion_kind: int, criterion_category: int, resource_name: String) -> Array[String]:
+	return _allowed_names_in_area(area, order_gatherable_names(criterion_kind, criterion_category, resource_name))
+
+
+# Risorse dell'ordine che passano i controlli uguali per tutte le zone (criterio, fieno, solo cibo, vasi): da calcolare
+# una volta per scelta e passare a _allowed_names_in_area zona per zona.
+static func order_gatherable_names(criterion_kind: int, criterion_category: int, resource_name: String) -> Array[String]:
 	var result: Array[String] = []
 	for candidate_name in PickUpAction.list_candidate_names(criterion_kind, resource_name):
 		if criterion_kind == PickUpAction.CriterionKind.CATEGORY:
 			var rules := CaloricCalculator.get_caloric_source_rules(candidate_name)
 			if rules == null or int(rules.category) != criterion_category:
 				continue
-		if work_area_accepts(area, candidate_name):
+		if _resource_gatherable(candidate_name):
+			result.append(candidate_name)
+	return result
+
+
+# Stesso risultato di allowed_names_for, partendo dai nomi già passati da order_gatherable_names.
+static func _allowed_names_in_area(area: WorkArea, gatherable: Array[String]) -> Array[String]:
+	var result: Array[String] = []
+	if area == null or not area.enabled_jobs.has(HAUL_JOB):
+		return result
+	for candidate_name in gatherable:
+		if _area_filter_accepts(area, candidate_name):
 			result.append(candidate_name)
 	return result
 
@@ -315,6 +346,19 @@ static func is_cell_reachable(individual: HumanIndividual, macro_coords: Vector2
 	var live_cell := PathfindingService.get_live_cell(macro_coords)
 	var from := Vector2i(floori(individual.position.x), floori(individual.position.y))
 	return PathfindingService.is_reachable(live_cell, from, cell)
+
+
+# Quanti pipottini stanno raccogliendo (Task in corso) in ciascuna WorkArea: {area_id: conteggio}, `exclude` escluso.
+# Un solo giro sui pipottini per tutta la scelta della zona (2026-12-06, scatti: il fattore di affollamento rifaceva il
+# giro su tutti i pipottini per ogni zona, zone × persone a ogni scelta).
+static func gatherers_by_area(exclude: HumanIndividual = null) -> Dictionary:
+	var counts: Dictionary = {}
+	for other in GameSettings.active_human_individuals:
+		if other == null or other == exclude or other.current_task == null or other.current_task.is_finished():
+			continue
+		var area_id := get_work_area_id(get_zone(other.current_task.context))
+		counts[area_id] = int(counts.get(area_id, 0)) + 1
+	return counts
 
 
 # true se l'individuo sta raccogliendo (Task in corso) nella WorkArea `area_id`.
@@ -533,13 +577,16 @@ static func _choose_work_area(
 	var best_score := -1.0
 	var area_names: Array = []
 	var by_calories := GATHER_ZONE_BY_CALORIES_ENABLED
+	var gatherable := order_gatherable_names(criterion_kind, criterion_category, resource_name)
+	var food_names := _food_name_set(gatherable)
 	for area in game_data.work_areas:
-		var area_allowed := allowed_names_for(area, criterion_kind, criterion_category, resource_name)
+		var area_allowed := _allowed_names_in_area(area, gatherable)
 		if area_allowed.is_empty():
 			continue
-		if by_calories and not _is_food_only(area_allowed):
+		if by_calories and not _all_in_set(area_allowed, food_names):
 			by_calories = false
 		area_names.append([area, area_allowed])
+	var gatherers := gatherers_by_area(individual)
 	for pair in area_names:
 		var area: WorkArea = pair[0]
 		var names: Array[String] = pair[1]
@@ -550,9 +597,7 @@ static func _choose_work_area(
 			continue
 		var center := Vector2(area.rect.position) + Vector2(area.rect.size) * 0.5 + macro_offset_for(individual, area.macro_coords)
 		var score := float(available) / (individual.position.distance_to(center) + ZONE_DISTANCE_OFFSET)
-		for other in GameSettings.active_human_individuals:
-			if other != individual and is_gathering_in(other, area.id):
-				score *= ZONE_CROWDING_FACTOR
+		score *= pow(ZONE_CROWDING_FACTOR, int(gatherers.get(area.id, 0)))
 		if score > best_score:
 			best_score = score
 			best = area
@@ -573,25 +618,30 @@ static func choose_work_area_from(
 	game_data: GameData, world: World, live_cells: Dictionary, origin_macro: Vector2i, origin_pos: Vector2,
 	criterion_kind: int, criterion_category: int, resource_name: String
 ) -> WorkArea:
+	var timing := JobBoardTimingService.is_enabled() # TEMPORANEO misura bacheca: preparazione delle zone di raccolta
+	var started := JobBoardTimingService.now() if timing else 0
 	var candidates: Array = []
+	var gatherers := gatherers_by_area()
+	var gatherable := order_gatherable_names(criterion_kind, criterion_category, resource_name)
+	var food_names := _food_name_set(gatherable)
 	for area in game_data.work_areas:
 		if not live_cells.has(area.macro_coords):
 			continue
-		var names := allowed_names_for(area, criterion_kind, criterion_category, resource_name)
+		var names := _allowed_names_in_area(area, gatherable)
 		if names.is_empty():
 			continue
 		var center := Vector2(area.rect.position) + Vector2(area.rect.size) * 0.5 + Vector2(area.macro_coords - origin_macro) * World.WIDTH
 		var factor := 1.0 / (origin_pos.distance_to(center) + ZONE_DISTANCE_OFFSET)
-		for other in GameSettings.active_human_individuals:
-			if is_gathering_in(other, area.id):
-				factor *= ZONE_CROWDING_FACTOR
+		factor *= pow(ZONE_CROWDING_FACTOR, int(gatherers.get(area.id, 0)))
 		candidates.append({"area": area, "names": names, "factor": factor})
 	candidates.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return float(a["factor"]) > float(b["factor"]))
 	var by_calories := GATHER_ZONE_BY_CALORIES_ENABLED and not candidates.is_empty()
 	for candidate in candidates:
-		if by_calories and not _is_food_only(candidate["names"]):
+		if by_calories and not _all_in_set(candidate["names"], food_names):
 			by_calories = false
 	var cap := ZONE_CHOICE_CALORIE_CAP if by_calories else ZONE_CHOICE_AVAILABLE_CAP
+	if timing: # TEMPORANEO misura bacheca
+		JobBoardTimingService.add("zona gather: preparazione", started)
 	var best: WorkArea = null
 	var best_score := -1.0
 	for candidate in candidates:
@@ -612,9 +662,22 @@ static func choose_work_area_from(
 
 # --- Scelta della zona per calorie (GATHER_ZONE_BY_CALORIES_ENABLED) ---
 
-# true se `names` non è vuoto e sono tutti cibo con calorie (gli stessi di _foods_by_density).
-static func _is_food_only(names: Array[String]) -> bool:
-	return not names.is_empty() and _foods_by_density(names).size() == names.size()
+# Nomi di `names` che sono cibo con calorie (stessa regola di _foods_by_density): una zona sceglie per calorie solo se
+# tutti i suoi nomi ci sono (_all_in_set), senza ricalcolare zona per zona.
+static func _food_name_set(names: Array[String]) -> Dictionary:
+	var result: Dictionary = {}
+	for food in _foods_by_density(names):
+		result[food["name"]] = true
+	return result
+
+
+static func _all_in_set(names: Array, name_set: Dictionary) -> bool:
+	if names.is_empty():
+		return false
+	for candidate_name in names:
+		if not name_set.has(candidate_name):
+			return false
+	return true
 
 
 static func _calories_by_name(names: Array[String]) -> Dictionary:
@@ -657,11 +720,20 @@ static func _count_zone_capped(area: WorkArea, macro_state: MacroCellState, name
 	var cached: Variant = _zone_count_cache.get(cache_key)
 	if cached != null and now_msec - int(cached["time"]) < CELL_TOTALS_MAX_AGE_MSEC \
 			and int(cached["day"]) == day and int(cached["revision"]) == revision:
+		if JobBoardTimingService.is_enabled(): # TEMPORANEO misura bacheca: conto dalla memoria
+			JobBoardTimingService.count("zona gather: conto dalla memoria")
 		return int(cached["result"])
 	if _zone_count_cache.size() >= CELL_TOTALS_CACHE_MAX:
 		_zone_count_cache.clear()
+	var timing := JobBoardTimingService.is_enabled() # TEMPORANEO misura bacheca: conto rifatto, col motivo
+	var started := JobBoardTimingService.now() if timing else 0
 	var result := _count_calories_capped(area, macro_state, names, cap) if by_calories \
 		else _count_available_capped(area, macro_state, names, cap)
+	if timing:
+		var reason := "nuovo" if cached == null else ("raccolta da terra" if int(cached["revision"]) != revision \
+			else ("giorno" if int(cached["day"]) != day else "scaduto"))
+		JobBoardTimingService.add("zona gather: conto rifatto (%s)" % reason, started)
+		JobBoardTimingService.count("zona gather: letta %s" % ("fino al tetto" if result >= cap else "per intero"))
 	_zone_count_cache[cache_key] = {"result": result, "time": now_msec, "day": day, "revision": revision}
 	return result
 

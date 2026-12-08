@@ -68,6 +68,11 @@ const LINE_DIMMED_ALPHA := 0.18
 # dell'interruzione sulla linea che passa sotto (_draw_crossing_gaps), così si vede che le due linee non si toccano.
 const CROSSING_PASSES := 6
 const CROSSING_GAP := 5.0
+# Larghezza delle etichette degli sblocchi nel dettaglio (2026-12-07, bugfix): quella del testo nel DetailPanel (340 di
+# larghezza minima - 2×14 di margine - 2×2 di bordo). Un'etichetta con l'a capo automatico nata a larghezza zero andava a
+# capo quasi a ogni lettera: altezza di migliaia di pixel che allungava tutta la riga e spingeva l'albero fuori schermo
+# (pannello vuoto a schermo intero, sistemato solo ridimensionando la finestra).
+const UNLOCK_LABEL_WIDTH := 308.0
 
 @onready var title_label: Label = $Root/MarginContainer/VBoxContainer/HeaderRow/TitleLabel
 @onready var summary_label: Label = $Root/MarginContainer/VBoxContainer/HeaderRow/SummaryLabel
@@ -905,6 +910,7 @@ func _fill_unlocks_box(lines: Array[String]) -> void:
 		detail_unlocks_box.add_child(HSeparator.new())
 		var label := Label.new()
 		label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		label.custom_minimum_size = Vector2(UNLOCK_LABEL_WIDTH, 0)
 		label.text = line
 		detail_unlocks_box.add_child(label)
 	detail_unlocks_box.visible = not lines.is_empty()

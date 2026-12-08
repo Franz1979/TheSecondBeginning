@@ -53,6 +53,15 @@ const BLOB_LIFT := 0.03
 const BARE_BLOB_DARKNESS := 0.35
 const BARE_BLOB_WIDTH := 0.35 # parte della larghezza della chioma
 
+# Latifoglie spoglie da lontano (2026-12-07, segnalazione utente: in Bassa, al 75% di risoluzione con FSR, i rametti delle
+# CommonTree spoglie viste da lontano sbarbellavano, più sottili di un pixel; a 100% no). Da lontano si disegna una
+# versione con solo i pezzi del modello (parti staccate della mesh: tronco e rami) grandi almeno BARE_FAR_MIN_PIECE della
+# sua altezza; il cambio è quello dei cespugli lontani (MultiMeshGroup3D LOD_NEAR/LOD_FAR, pixel del livello di qualità,
+# UserOptions.quality_3d_bush_far_pixels), misurato sull'altezza dell'albero sullo schermo. Quercia e albero da frutto
+# spogli sono modelli semplici e non ne hanno bisogno.
+const BARE_FAR_MIN_PIECE := 0.1
+static var _common_tree_bare_far_meshes: Array = []
+
 const TRUNK_HEIGHT_SCALE := 2.4
 const TRUNK_RADIUS_SCALE := 0.45
 const CROWN_SCALE := 1.5
@@ -229,7 +238,9 @@ static func build(snapshot: TreeSnapshot3D, base_global: Vector2, material: Mate
 	node.name = "Trees"
 	# Nessun materiale sostitutivo: i pini usano i loro (corteccia e aghi con texture).
 	_add_tree_group(node, "Pines", pine_meshes, pine_transforms, pine_colors)
-	_add_tree_group(node, "CommonTrees", common_meshes, common_transforms, common_colors)
+	var common_far_meshes: Array = _get_common_tree_bare_far_meshes() if snapshot.season == GameTypes.Season.WINTER else []
+	_add_tree_group(node, "CommonTrees", common_meshes, common_transforms, common_colors, common_far_meshes,
+		COMMON_TREE_REFERENCE_HEIGHT)
 	var oak_slots: Array = _add_tree_group(node, "Oaks", oak_meshes, oak_transforms, oak_colors)
 	var fruit_slots: Array = _add_tree_group(node, "FruitTrees", fruit_meshes, fruit_transforms, fruit_colors)
 	node.set_meta(&"fruit_keys", snapshot.fruit_keys)
@@ -264,7 +275,10 @@ static func _add_blobs(node: Node3D, node_name: String, transforms: Array[Transf
 # Un gruppo di alberi da modello; con SHADOW_PROXY i modelli che hanno una sagoma si disegnano senza ombra e la sagoma,
 # nelle stesse posizioni, fa solo l'ombra. Restituisce dove è finita ogni copia (MultiMeshGroup3D.build, out_slots), per
 # ognuno dei gruppi costruiti: [gruppo][forma][copia] (per scambiare i frutti, apply_fruits).
-static func _add_tree_group(node: Node3D, group_name: String, meshes: Array, transforms: Array, colors: Array) -> Array:
+# far_meshes (facoltativo, 2026-12-07): versione da lontano di ogni forma, stesse copie (vedi BARE_FAR_MIN_PIECE); lod_size:
+# altezza di riferimento dei modelli, per misurare il cambio sull'altezza dell'albero sullo schermo.
+static func _add_tree_group(node: Node3D, group_name: String, meshes: Array, transforms: Array, colors: Array,
+		far_meshes: Array = [], lod_size := 1.0) -> Array:
 	if not SHADOW_PROXY:
 		var slots := _empty_slots(meshes.size())
 		node.add_child(_shadow_caster(MultiMeshGroup3D.build(group_name, meshes, transforms, null, colors, true, slots)))
@@ -280,7 +294,13 @@ static func _add_tree_group(node: Node3D, group_name: String, meshes: Array, tra
 		proxies.append(proxy)
 		proxied_transforms.append(transforms[i] if proxy != null else [])
 		own_shadow_transforms.append([] if proxy != null else transforms[i])
-	node.add_child(MultiMeshGroup3D.build(group_name, meshes, proxied_transforms, null, colors, false, main_slots))
+	var far_pixels := UserOptions.quality_3d_bush_far_pixels()
+	var near_role := MultiMeshGroup3D.LOD_NONE if far_meshes.is_empty() else MultiMeshGroup3D.LOD_NEAR
+	node.add_child(MultiMeshGroup3D.build(group_name, meshes, proxied_transforms, null, colors, false, main_slots, false,
+		near_role, far_pixels, null, false, lod_size))
+	if not far_meshes.is_empty():
+		node.add_child(MultiMeshGroup3D.build(group_name + "Far", far_meshes, proxied_transforms, null, colors, false, [],
+			false, MultiMeshGroup3D.LOD_FAR, far_pixels, null, false, lod_size))
 	node.add_child(_shadow_caster(MultiMeshGroup3D.build(group_name + "Shadows", proxies, proxied_transforms, null, [], true,
 		shadow_slots, true)))
 	node.add_child(_shadow_caster(MultiMeshGroup3D.build(group_name + "OwnShadow", meshes, own_shadow_transforms, null, colors,
@@ -556,6 +576,73 @@ static func _get_common_tree_bare_meshes() -> Array:
 		for model_name in COMMON_TREE_MODELS:
 			_common_tree_bare_meshes.append(ModelMesh3D.load_mesh(COMMON_TREE_DIR + model_name + "_bare.gltf"))
 	return _common_tree_bare_meshes
+
+
+static func _get_common_tree_bare_far_meshes() -> Array:
+	if _common_tree_bare_far_meshes.is_empty():
+		for mesh in _get_common_tree_bare_meshes():
+			_common_tree_bare_far_meshes.append(_without_small_pieces(mesh, BARE_FAR_MIN_PIECE))
+	return _common_tree_bare_far_meshes
+
+
+# Copia della forma con solo i pezzi grandi: un pezzo è un gruppo di triangoli collegati (vertici in comune, o nella stessa
+# posizione: le cuciture delle UV dividono i vertici), tenuto se il lato più lungo del suo riquadro è almeno `min_share`
+# dell'altezza del modello. Stessi vertici e materiali, indici filtrati; una sola volta per forma.
+static func _without_small_pieces(mesh: Mesh, min_share: float) -> Mesh:
+	if mesh == null:
+		return null
+	var height := mesh.get_aabb().size.y
+	var result := ArrayMesh.new()
+	for s in range(mesh.get_surface_count()):
+		var arrays := mesh.surface_get_arrays(s)
+		var positions: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+		var indices: PackedInt32Array = arrays[Mesh.ARRAY_INDEX]
+		if indices.is_empty():
+			result.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+			result.surface_set_material(result.get_surface_count() - 1, mesh.surface_get_material(s))
+			continue
+		var parent := PackedInt32Array()
+		parent.resize(positions.size())
+		for v in range(positions.size()):
+			parent[v] = v
+		var first_at: Dictionary = {}
+		for v in range(positions.size()):
+			var key: Vector3 = positions[v].snapped(Vector3.ONE * 0.0001)
+			if first_at.has(key):
+				_union(parent, v, int(first_at[key]))
+			else:
+				first_at[key] = v
+		for t in range(0, indices.size(), 3):
+			_union(parent, indices[t], indices[t + 1])
+			_union(parent, indices[t], indices[t + 2])
+		var boxes: Dictionary = {}
+		for v in range(positions.size()):
+			var root := _find(parent, v)
+			boxes[root] = (boxes[root] as AABB).expand(positions[v]) if boxes.has(root) else AABB(positions[v], Vector3.ZERO)
+		var kept := PackedInt32Array()
+		for t in range(0, indices.size(), 3):
+			if (boxes[_find(parent, indices[t])] as AABB).get_longest_axis_size() >= height * min_share:
+				kept.append(indices[t])
+				kept.append(indices[t + 1])
+				kept.append(indices[t + 2])
+		arrays[Mesh.ARRAY_INDEX] = kept
+		result.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+		result.surface_set_material(result.get_surface_count() - 1, mesh.surface_get_material(s))
+	return result
+
+
+static func _find(parent: PackedInt32Array, v: int) -> int:
+	while parent[v] != v:
+		parent[v] = parent[parent[v]]
+		v = parent[v]
+	return v
+
+
+static func _union(parent: PackedInt32Array, a: int, b: int) -> void:
+	var root_a := _find(parent, a)
+	var root_b := _find(parent, b)
+	if root_a != root_b:
+		parent[root_b] = root_a
 
 
 # Copia della forma in cui le foglie (materiali "Leaves...") prendono il colore dell'istanza (vertex_color_use_as_albedo):

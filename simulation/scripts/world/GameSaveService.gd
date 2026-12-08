@@ -233,6 +233,8 @@ func save_game_to_json(
 			"next_visitor_party_id": game_data.next_visitor_party_id,
 			# Storico delle bande (2026-12-04): già JSON-nativo.
 			"band_history": game_data.band_history,
+			# Scontri in corso (2026-12-07): già JSON-nativo.
+			"combat_records": game_data.combat_records,
 			# Zone di lavoro (2026-09-27): WorkArea.to_save_data è già JSON-nativo.
 			"work_areas": game_data.work_areas.map(func(area: WorkArea) -> Dictionary: return area.to_save_data()),
 			"next_work_area_id": game_data.next_work_area_id,
@@ -776,6 +778,8 @@ func save_game_to_json(
 				"health_conditions": individual.health_conditions,
 				# Postumi permanenti (2026-10-26).
 				"permanent_max_health_loss": individual.permanent_max_health_loss,
+				# Ferite gravi (2026-12-07, BandFightService.tick_critical).
+				"critical_wound_since": individual.critical_wound_since,
 				# Contagio (2026-10-25, ContagionService): incubazioni e immunità.
 				"incubating_conditions": individual.incubating_conditions,
 				"immunities": individual.immunities,

@@ -78,8 +78,9 @@ const DEAL_DELIVERED_ANIMALS := "delivered_animals"
 const CONTEXT_ANIMAL_ID := "trade_animal_id"
 # Grosso venduto condotto con la cavezza (passo 2b, context della Task): id del record LedAnimalService.
 const CONTEXT_LED_ID := "trade_led_id"
-# Persone che portano carichi insieme alla stessa carovana (richiesta utente: tetto di 3).
-const MAX_CARRIERS: int = 3
+# Persone che portano carichi insieme alla stessa carovana o banda (richiesta utente: tetto di 3; 6 dal 2026-12-06, dopo la
+# prova della banda: in 5 giorni non si arrivava a consegnare).
+const MAX_CARRIERS: int = 6
 # Tempo per posare un carico davanti ai mercanti (un quarto d'ora di gioco).
 const DELIVER_DAYS: float = 1.0 / 96.0
 # Carico della task "Porta ai mercanti" (context della Task, salvato): posto, risorsa e quantità prevista.
@@ -205,9 +206,30 @@ static func market_goods(party: VisitorParty, folk: Folk, game_data: GameData = 
 	var shown := party.goods.duplicate()
 	if not thoughts_valid(party, folk):
 		shown.erase(THOUGHTS_KEY)
+	# Animali: tanti quanti ci stanno, posti divisi fra le righe della stessa specie (prima i maschi).
+	var groups: Dictionary = {}
 	for resource_name in party.goods:
-		if is_animal_key(String(resource_name)) and not _animal_has_place(game_data, world, party, String(resource_name)):
-			shown.erase(resource_name)
+		var animal := parse_animal_key(String(resource_name))
+		if animal.is_empty():
+			continue
+		var group := "%s:%s" % [animal["species"], animal["wild"]]
+		if not groups.has(group):
+			groups[group] = {"species": String(animal["species"]), "wild": bool(animal["wild"]), "keys": []}
+		groups[group]["keys"].append(String(resource_name))
+	for group in groups.values():
+		var keys: Array = group["keys"]
+		keys.sort_custom(func(a: String, b: String) -> bool: return bool(parse_animal_key(a)["is_male"]) and not bool(parse_animal_key(b)["is_male"]))
+		var total := 0
+		for key in keys:
+			total += int(party.goods[key])
+		var places := _animal_places(game_data, world, party, String(group["species"]), bool(group["wild"]), total)
+		for key in keys:
+			var quantity := mini(int(party.goods[key]), places)
+			places -= quantity
+			if quantity > 0:
+				shown[key] = quantity
+			else:
+				shown.erase(key)
 	return shown
 
 
@@ -225,7 +247,7 @@ static var thoughts_emitter: Callable = Callable()
 
 
 # Animale del mercante (2026-11-29, richiesta utente — passo 1: in vendita e acquisto). Metà delle carovane
-# (ANIMAL_CHANCE) porta un animale adulto, specie e sesso a caso, come riga di VisitorParty.goods con quantità 1 e chiave
+# (ANIMAL_CHANCE) porta animali adulti, specie e sesso a caso (quanti: vedi DOG_SPECIES e ANIMAL_SMALL_MAX), come righe di VisitorParty.goods con chiave
 # ANIMAL_KEY_PREFIX + "specie:m|f:d|w" (specie domestica di arrivo; d = domestico, w = selvatico): tutto si ricava dalla
 # chiave. Domestici: solo specie addomesticate davvero (GameData.domesticated_species). Selvatici vivi: solo specie che si
 # tengono (KeptAnimalService.can_be_kept) con l'addomesticazione cominciata (punti o specie scoperta) e non finita.
@@ -239,6 +261,13 @@ const ANIMAL_KEY_PREFIX := "merchant_animal:"
 const ANIMAL_FEMALE_PRICE_FACTOR: float = 1.5
 const ANIMAL_ICON := "🐾"
 const HALTER_RESOURCE := "halter"
+# Precedenza al cane (2026-12-08, richiesta utente): cane addomesticato ma nessuno vivo nel villaggio → la carovana che porta
+# un animale (tiro di ANIMAL_CHANCE riuscito) porta una coppia di cani, maschio e femmina, invece del sorteggio.
+const DOG_SPECIES := "dog"
+# Piccoli (2026-12-08, richiesta utente): da ANIMAL_SMALL_MIN a ANIMAL_SMALL_MAX capi, sesso tirato per ciascuno; i grossi
+# (KeptAnimalService.is_big_species) e il cane fuori dalla precedenza sempre 1.
+const ANIMAL_SMALL_MIN := 1
+const ANIMAL_SMALL_MAX := 3
 
 
 static func roll_animal(party: VisitorParty, game_data: GameData) -> void:
@@ -264,10 +293,30 @@ static func roll_animal(party: VisitorParty, game_data: GameData) -> void:
 	if choices.is_empty():
 		DebugLogging.print_merchant("[MERCHANT] Carovana #%d: nessuna specie da portare." % party.id)
 		return
+	for option in choices:
+		if String(option[0]) == DOG_SPECIES and not bool(option[1]) and not _village_has_dog(game_data):
+			party.goods[animal_key(DOG_SPECIES, true, false)] = 1
+			party.goods[animal_key(DOG_SPECIES, false, false)] = 1
+			DebugLogging.print_merchant("[MERCHANT] Carovana #%d porta una coppia di cani (nessun cane nel villaggio)." % party.id)
+			return
 	var choice: Array = choices.pick_random()
-	var key := animal_key(String(choice[0]), randf() < 0.5, bool(choice[1]))
-	party.goods[key] = 1
-	DebugLogging.print_merchant("[MERCHANT] Carovana #%d porta un animale: %s (%d)." % [party.id, key, trade_value(key)])
+	var species := String(choice[0])
+	var wild := bool(choice[1])
+	var count := 1
+	if not KeptAnimalService.is_big_species(species) and not _is_free_species(species):
+		count = randi_range(ANIMAL_SMALL_MIN, ANIMAL_SMALL_MAX)
+	for i in count:
+		var key := animal_key(species, randf() < 0.5, wild)
+		party.goods[key] = int(party.goods.get(key, 0)) + 1
+	DebugLogging.print_merchant("[MERCHANT] Carovana #%d porta %d %s%s." % [party.id, count, species, " (selvatici)" if wild else ""])
+
+
+# true se nel villaggio c'è almeno un cane domestico vivo.
+static func _village_has_dog(game_data: GameData) -> bool:
+	for animal in game_data.domestic_animals:
+		if animal.species == DOG_SPECIES and not animal.is_wild:
+			return true
+	return false
 
 
 static func animal_key(species: String, is_male: bool, wild: bool) -> String:
@@ -321,9 +370,15 @@ static func animal_destination(game_data: GameData, world: World, party: Visitor
 	var animal := parse_animal_key(resource_name)
 	if animal.is_empty() or game_data == null or world == null:
 		return null
-	var species := String(animal["species"])
+	return _destination_for(game_data, world, party, String(animal["species"]), bool(animal["wild"]), [])
+
+
+# Come animal_destination, con `extra` posti già presi (voci KeptAnimalService.make_entry) oltre alle prenotazioni.
+static func _destination_for(game_data: GameData, world: World, party: VisitorParty, species: String, wild: bool,
+		extra: Array) -> Building:
 	var reserved := KeptAnimalService.reservations(GameSettings.active_human_individuals)
-	if bool(animal["wild"]):
+	reserved.append_array(extra)
+	if wild:
 		return KeptAnimalService.find_building_with_room(game_data, world, species, party.macro_coords, reserved, null, true)
 	var breeding := DomesticTransferService.nearest_breeding_building(game_data, world, species, party.macro_coords, reserved)
 	if breeding != null or not KeptAnimalService.is_big_species(species):
@@ -331,17 +386,28 @@ static func animal_destination(game_data: GameData, world: World, party: Visitor
 	return KeptAnimalService.find_building_with_room(game_data, world, species, party.macro_coords, reserved, null, false)
 
 
+# Quanti `species` (selvatici se `wild`) ci stanno adesso, al più `limit` (più capi dello stesso carico, 2026-12-08).
+static func _animal_places(game_data: GameData, world: World, party: VisitorParty, species: String, wild: bool,
+		limit: int) -> int:
+	if _is_free_species(species):
+		return limit
+	var rules := DomesticAnimalCalculator.get_rules(species)
+	if rules == null or game_data == null or world == null:
+		return 0
+	var extra: Array = []
+	while extra.size() < limit:
+		var building := _destination_for(game_data, world, party, species, wild, extra)
+		if building == null:
+			break
+		extra.append(KeptAnimalService.make_entry(rules.wild_species_name, species, true, GameTypes.AgeBand.ADULT,
+			building.id, ""))
+	return extra.size()
+
+
 # true se l'animale è un cane (o un'altra specie sempre libera): niente edificio.
 static func _is_free_species(species: String) -> bool:
 	var rules := DomesticAnimalCalculator.get_rules(species)
 	return rules != null and not KeptAnimalService.can_be_kept(rules)
-
-
-static func _animal_has_place(game_data: GameData, world: World, party: VisitorParty, resource_name: String) -> bool:
-	var animal := parse_animal_key(resource_name)
-	if animal.is_empty():
-		return false
-	return _is_free_species(String(animal["species"])) or animal_destination(game_data, world, party, resource_name) != null
 
 
 # Fine dello scambio con l'animale comprato (vedi ANIMAL_CHANCE). `context`: quello della tappa che chiude lo scambio, per i
@@ -675,6 +741,10 @@ static func tick(game_data: GameData, world: World, now: float, effects: GameEff
 					GameContext.tr_text("notification_merchants_arrived").format({"days": int(STAY_DAYS)}), false,
 					NotificationTypes.target_party(party.id))
 		elif now >= party.depart_day:
+			# Accordo aperto alla partenza (2026-12-07, richiesta utente): le merci non sono arrivate in tempo, avviso.
+			if not party.deal.is_empty() and effects != null:
+				effects.notify(NotificationTypes.NotificationPopupType.MERCHANT_DEAL_EXPIRED,
+					GameContext.tr_text("notification_merchant_deal_expired"), false, NotificationTypes.target_party(party.id))
 			cancel_deal(game_data, party, "partenza")
 			if VisitorService.dismiss(party, world):
 				DebugLogging.print_merchant("[MERCHANT] Carovana #%d riparte verso %s." % [party.id, str(party.exit_point)])
@@ -698,8 +768,9 @@ static func agree_trade(game_data: GameData, party_id: int, wanted: Dictionary, 
 	return true
 
 
-# Giorni minimi di permanenza dopo l'accordo (2026-11-29, richiesta utente: il tempo per consegnare i carichi).
-const DEAL_MIN_STAY_DAYS: float = 10.0
+# Giorni minimi di permanenza dopo l'accordo (2026-11-29, richiesta utente: il tempo per consegnare i carichi; 15 dal
+# 2026-12-07, richiesta utente, era 10. La sosta prima dell'accordo, STAY_DAYS, resta 10).
+const DEAL_MIN_STAY_DAYS: float = 15.0
 
 
 # Scadenza dell'accordo (2026-11-29, richiesta utente: "fino a che restano i mercanti"): la loro partenza.
@@ -750,8 +821,11 @@ static func _is_negotiated(party: VisitorParty) -> bool:
 	return bool(party.deal.get(DEAL_NEGOTIATED, false)) or int(party.deal.get(DEAL_MERCHANT_PILE_ID, -1)) >= 0
 
 
-# Punto d'incontro coi mercanti (microcelle locali alla macrocella della carovana), vedi MEETING_DISTANCE.
+# Punto d'incontro coi mercanti (microcelle locali alla macrocella della carovana), vedi MEETING_DISTANCE. Per la banda
+# (2026-12-06, Accettiamo — la consegna è la stessa dei mercanti): dove si è parlato (BandTalkService.delivery_point).
 static func meeting_point(party: VisitorParty) -> Vector2:
+	if party.party_type == VisitorTypes.PartyType.BAND:
+		return BandTalkService.delivery_point(party)
 	for i in range(party.members.size()):
 		if party.members[i].get("role", VisitorTypes.MemberRole.ADULT) == VisitorTypes.MemberRole.MERCHANT:
 			var side_offset: float = (party.members[i].get("offset", Vector2.ZERO) as Vector2).y
@@ -800,13 +874,13 @@ static func on_negotiated(game_data: GameData, world: World, party_id: int, work
 			return
 	if thoughts > 0:
 		entries[THOUGHTS_KEY] = {"quantity": thoughts}
-	# Animale comprato: tolto alla carovana ora, consegnato a fine scambio.
-	var bought_animal := ""
+	# Animali comprati (chiave -> capi): tolti alla carovana ora, consegnati a fine scambio.
+	var bought_animals: Dictionary = {}
 	for resource_name in wanted:
-		if is_animal_key(String(resource_name)) and int(party.goods.get(resource_name, 0)) > 0:
-			bought_animal = String(resource_name)
-			entries[bought_animal] = {"quantity": 1}
-			break
+		var animal_quantity := mini(int(wanted[resource_name]), int(party.goods.get(resource_name, 0)))
+		if is_animal_key(String(resource_name)) and animal_quantity > 0:
+			bought_animals[String(resource_name)] = animal_quantity
+			entries[String(resource_name)] = {"quantity": animal_quantity}
 	for resource_name in entries:
 		var left := int(party.goods.get(resource_name, 0)) - int(entries[resource_name]["quantity"])
 		if left > 0:
@@ -816,7 +890,7 @@ static func on_negotiated(game_data: GameData, world: World, party_id: int, work
 	party.deal[DEAL_MERCHANT_PILE_ID] = pile.id if pile != null else -1
 	party.deal[DEAL_NEGOTIATED] = true
 	party.deal[DEAL_THOUGHTS] = thoughts
-	party.deal[DEAL_ANIMAL] = bought_animal
+	party.deal[DEAL_ANIMAL] = bought_animals
 	var pile_names := entries.keys().filter(func(resource_name: Variant) -> bool:
 		return resource_name != THOUGHTS_KEY and not is_animal_key(String(resource_name)))
 	if pile != null:
@@ -831,16 +905,17 @@ static func on_negotiated(game_data: GameData, world: World, party_id: int, work
 		DebugLogging.print_merchant("[MERCHANT] Carovana #%d: mucchio #%d alla microcella %s (punto d'incontro %s)." % [
 			party.id, pile.id, str(pile.microcell), str(meeting_point(party))])
 	# Niente da consegnare (il villaggio non dà nulla): lo scambio si chiude subito.
-	if bought_animal != "":
-		DebugLogging.print_merchant("[MERCHANT] Carovana #%d: animale %s riservato fino alla fine dello scambio." % [party.id, bought_animal])
+	if not bought_animals.is_empty():
+		DebugLogging.print_merchant("[MERCHANT] Carovana #%d: animali %s riservati fino alla fine dello scambio." % [party.id, str(bought_animals)])
 	if remaining_to_deliver(party).is_empty():
 		_complete_trade(game_data, world, party, context)
 
 
-# Trattativa fatta, merci del villaggio da portare (lavori "Porta ai mercanti").
+# Trattativa fatta, merci del villaggio da portare (lavori "Porta ai mercanti"). Anche la banda dopo Accettiamo (2026-12-06,
+# BandTalkService.accept: stesso accordo, solo merci offerte, già "trattato").
 static func is_delivering(party: VisitorParty) -> bool:
-	return party != null and party.party_type == VisitorTypes.PartyType.MERCHANTS and party.phase == VisitorTypes.Phase.STAYING \
-		and not party.deal.is_empty() and _is_negotiated(party)
+	return party != null and (party.party_type == VisitorTypes.PartyType.MERCHANTS or party.party_type == VisitorTypes.PartyType.BAND) \
+		and party.phase == VisitorTypes.Phase.STAYING and not party.deal.is_empty() and _is_negotiated(party)
 
 
 # Merci offerte non ancora consegnate: nome -> quantità (solo > 0).
@@ -861,6 +936,9 @@ static func remaining_to_deliver(party: VisitorParty) -> Dictionary:
 # mucchio delle merci consegnate (bloccato, vicino al punto d'incontro); l'ultimo carico chiude lo scambio.
 static func on_load_delivered(game_data: GameData, world: World, party_id: int, worker: Variant, context: Dictionary = {}) -> void:
 	var party := find_party(game_data, party_id)
+	# Banda (2026-12-06, Accettiamo): stessa consegna, fine diversa (BandTalkService.on_tribute_delivered).
+	if party == null:
+		party = BandTalkService.find_party(game_data, party_id)
 	if not is_delivering(party) or not (worker is HumanIndividual):
 		return
 	var human := worker as HumanIndividual
@@ -895,7 +973,10 @@ static func on_load_delivered(game_data: GameData, world: World, party_id: int, 
 	DebugLogging.print_merchant("[MERCHANT] Carovana #%d: #%d %s ha consegnato %s (mancano %s)." % [
 		party.id, human.id, human.name, str(entries.keys()), str(remaining_to_deliver(party))])
 	if remaining_to_deliver(party).is_empty():
-		_complete_trade(game_data, world, party, context)
+		if party.party_type == VisitorTypes.PartyType.BAND:
+			BandTalkService.on_tribute_delivered(party)
+		else:
+			_complete_trade(game_data, world, party, context)
 
 
 # L'animale in braccio a `human` (context: CONTEXT_ANIMAL_ID) passa ai mercanti: tolto dal villaggio, contato come consegnato
@@ -945,9 +1026,10 @@ static func _complete_trade(game_data: GameData, world: World, party: VisitorPar
 	if thoughts > 0 and thoughts_emitter.is_valid():
 		DebugLogging.print_merchant("[MERCHANT] Carovana #%d: %d suggerimenti sull'idea '%s'." % [party.id, thoughts, party.thought_idea_id])
 		thoughts_emitter.call(party, party.thought_idea_id, thoughts, meeting_point(party))
-	var bought_animal := String(party.deal.get(DEAL_ANIMAL, ""))
-	if bought_animal != "":
-		_hand_over_animal(game_data, world, party, bought_animal, context)
+	var bought_animals: Dictionary = party.deal.get(DEAL_ANIMAL, {})
+	for bought_animal in bought_animals:
+		for i in int(bought_animals[bought_animal]):
+			_hand_over_animal(game_data, world, party, String(bought_animal), context)
 	party.deal = {}
 	DebugLogging.print_merchant("[MERCHANT] Carovana #%d: scambio concluso, il mucchio #%d è del villaggio; i mercanti ripartono." % [
 		party.id, bought_pile.id if bought_pile != null else -1])
@@ -994,9 +1076,9 @@ static func cancel_deal(game_data: GameData, party: VisitorParty, reason: String
 	var thoughts := int(party.deal.get(DEAL_THOUGHTS, 0))
 	if thoughts > 0:
 		party.goods[THOUGHTS_KEY] = int(party.goods.get(THOUGHTS_KEY, 0)) + thoughts
-	var reserved_animal := String(party.deal.get(DEAL_ANIMAL, ""))
-	if reserved_animal != "":
-		party.goods[reserved_animal] = 1
+	var reserved_animals: Dictionary = party.deal.get(DEAL_ANIMAL, {})
+	for reserved_animal in reserved_animals:
+		party.goods[reserved_animal] = int(party.goods.get(reserved_animal, 0)) + int(reserved_animals[reserved_animal])
 	# Animali venduti già consegnati: tornano nel loro edificio (o in un altro con posto); senza posto sono persi.
 	for given in party.deal.get(DEAL_DELIVERED_ANIMALS, []):
 		_return_animal(game_data, party, given)

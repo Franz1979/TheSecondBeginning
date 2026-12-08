@@ -305,6 +305,10 @@ const FARMER_TOOL_BY_RESOURCE := {
 }
 # Pagliaio (haystack.py, 2026-11-28): un covone tondo per posto pieno, nell'ordine di HaystackShape.RACK_CENTERS.
 const HAYSTACK_STACKS: Array[String] = ["haystack_paglia_1", "haystack_paglia_2", "haystack_paglia_3", "haystack_paglia_4"]
+# Mezzo covone (2026-12-06, richiesta utente): lo stesso modello schiacciato e stretto sulla sua base (HaystackShape.HALF_STEP).
+const HALF_PILE_SUFFIX := ":half"
+const HALF_PILE_HEIGHT := 0.5
+const HALF_PILE_WIDTH := 0.8
 # Edifici che mostrano gli attrezzi pronti nei Prodotti finiti: tipo -> risorsa -> modello.
 const TOOL_SHOWCASES := {TOOLMAKER_TYPE: TOOLMAKER_TOOL_BY_RESOURCE, "farmer_hut": FARMER_TOOL_BY_RESOURCE}
 # Edifici col focolare nel modello: centro del focolare (dalla ricetta, x e -y del Blender), in metri, assi di Godot.
@@ -676,11 +680,18 @@ static func _add_site_debris(root: Node3D, position: Vector3, building_id: int) 
 # Catasta dell'affumicatoio (ceppi, fascine) o attrezzi pronti dell'attrezzeria, figli del modello: già al loro posto.
 static func _add_fuel_piles(building: MeshInstance3D, piles: PackedStringArray) -> void:
 	for pile_name in piles:
-		var mesh := _load_mesh(pile_name)
+		var half := pile_name.ends_with(HALF_PILE_SUFFIX)
+		var mesh := _load_mesh(pile_name.trim_suffix(HALF_PILE_SUFFIX))
 		if mesh == null:
 			continue
 		var pile := MeshInstance3D.new()
 		pile.mesh = mesh
+		if half:
+			# Schiacciato attorno al centro della sua base, così resta al suo posto e appoggiato.
+			var box := mesh.get_aabb()
+			var base := Vector3(box.get_center().x, box.position.y, box.get_center().z)
+			var squash := Basis.IDENTITY.scaled(Vector3(HALF_PILE_WIDTH, HALF_PILE_HEIGHT, HALF_PILE_WIDTH))
+			pile.transform = Transform3D(squash, base - squash * base)
 		building.add_child(pile)
 
 

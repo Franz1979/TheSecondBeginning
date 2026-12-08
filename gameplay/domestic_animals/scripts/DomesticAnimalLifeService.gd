@@ -153,6 +153,16 @@ static func wound(game_data: GameData, animal: DomesticAnimal, ratio_lost: float
 		_kill(game_data, animal, "ferite")
 
 
+# Salute impostata da fuori (2026-12-07, scontro coi cani — Combatant): senza la morte, che decide chi chiama.
+static func set_health_ratio(animal: DomesticAnimal, ratio: float) -> void:
+	_set_health_ratio(animal, ratio)
+
+
+# Morte da fuori (2026-12-07, scontro coi cani — CombatService.kill_animal, ferite gravi): carcassa e via, come le altre.
+static func kill(game_data: GameData, animal: DomesticAnimal, reason: String) -> void:
+	_kill(game_data, animal, reason)
+
+
 static func _set_health_ratio(animal: DomesticAnimal, ratio: float) -> void:
 	animal.health_ratio = clampf(ratio, 0.0, 1.0)
 	if animal.body_id != 0:

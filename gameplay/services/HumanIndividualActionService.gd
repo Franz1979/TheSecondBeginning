@@ -1121,10 +1121,14 @@ static func has_storage_for(individual: HumanIndividual, resource_name: String, 
 	) != null
 
 
-# Le risorse di `names` per cui esiste un deposito con posto (has_storage_for).
+# Le risorse di `names` per cui esiste un deposito con posto (has_storage_for). Solo per i ritiri dai mucchi a terra:
+# le risorse arrivate al massimo del villaggio (VillageStockService.names_at_max, 2026-12-07) restano a terra.
 static func names_with_storage(individual: HumanIndividual, names: Array[String], context: Dictionary = {}) -> Array[String]:
 	var result: Array[String] = []
+	var at_max := VillageStockService.names_at_max(GameSettings.active_game_data, GameSettings.active_world)
 	for resource_name in names:
+		if at_max.has(resource_name):
+			continue
 		if has_storage_for(individual, resource_name, context):
 			result.append(resource_name)
 	return result
@@ -1154,6 +1158,23 @@ static func series_stopped_message(individual: HumanIndividual, message_key: Str
 # Motivi tradotti delle serie interrotte, con i nomi tradotti delle risorse.
 static func series_stop_reason_no_storage(names: Array[String]) -> String:
 	return TranslationServer.translate("series_stop_no_storage").format({"resource": _display_names(names)})
+
+
+static func series_stop_reason_stock_at_max(names: Array[String]) -> String:
+	return TranslationServer.translate("series_stop_stock_at_max").format({"resource": _display_names(names)})
+
+
+# `names` divise in {"at_max": al massimo delle scorte, "no_storage": le altre} (2026-12-07).
+static func split_at_max(names: Array[String]) -> Dictionary:
+	var at_max_set := VillageStockService.names_at_max(GameSettings.active_game_data, GameSettings.active_world)
+	var at_max: Array[String] = []
+	var no_storage: Array[String] = []
+	for resource_name in names:
+		if at_max_set.has(resource_name):
+			at_max.append(resource_name)
+		else:
+			no_storage.append(resource_name)
+	return {"at_max": at_max, "no_storage": no_storage}
 
 
 static func series_stop_reason_no_room(names: Array[String]) -> String:
@@ -1199,13 +1220,21 @@ static func request_no_room_abort(individual: HumanIndividual, context: Dictiona
 
 
 # Chiusura della Task per mancanza di deposito: abort (gestito dopo lo step corrente) e messaggio al giocatore.
+# Risorse al massimo delle scorte (2026-12-07, VillageStockService.names_at_max): non sono "senza deposito" ma una scelta
+# del giocatore. Solo quelle → chiusura senza avviso (la riga del mucchio dice già "Scorte al massimo"); miste → l'avviso
+# nomina solo le risorse davvero senza deposito. In una serie in zona il motivo diventa "scorte al massimo".
 static func request_no_storage_abort(individual: HumanIndividual, context: Dictionary, names: Array[String]) -> void:
-	context[CONTEXT_PENDING_TASK_ABORT] = "nessun deposito con posto per %s" % ", ".join(names)
+	var split := split_at_max(names)
+	var no_storage: Array[String] = split["no_storage"]
+	var at_max: Array[String] = split["at_max"]
+	context[CONTEXT_PENDING_TASK_ABORT] = "nessun deposito con posto per %s" % ", ".join(no_storage) if not no_storage.is_empty() \
+		else "scorte al massimo per %s" % ", ".join(at_max)
 	# Consegna di una serie in zona: il motivo va nel messaggio della serie, non in uno a parte.
 	if not QuarryZoneService.get_delivery_series_from_context(context).is_empty() 			or not CutZoneService.get_delivery_series_from_context(context).is_empty():
-		context[CONTEXT_SERIES_STOP_REASON] = series_stop_reason_no_storage(names)
-	else:
-		context[CONTEXT_PENDING_PLAYER_MESSAGE] = no_storage_message(individual, names)
+		context[CONTEXT_SERIES_STOP_REASON] = series_stop_reason_no_storage(no_storage) if not no_storage.is_empty() \
+			else series_stop_reason_stock_at_max(at_max)
+	elif not no_storage.is_empty():
+		context[CONTEXT_PENDING_PLAYER_MESSAGE] = no_storage_message(individual, no_storage)
 	if DebugLogging.ENABLED and DebugLogging.SHOW_PICKUP_LOGS:
 		print("[PICKUP] #%d %s: nessun deposito ha posto per %s — viaggio non partito, raccolta chiusa." % [
 			individual.id, individual.name, str(names)

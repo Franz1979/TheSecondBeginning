@@ -11,6 +11,8 @@ extends VBoxContainer
 # Si rifà da sola quando lo storico cambia (una banda arriva o se ne va), controllata ogni REFRESH_SECONDS e solo a
 # scheda aperta. Lo scorrimento è quello della scheda (GameInfoTabs, MilitaryScroll).
 
+# Rientro della lista del bottino nei dettagli di un avvenimento (pixel).
+const LOOT_INDENT: int = 12
 const DEFENSE_IDEA_ID := "village_defense"
 const REFRESH_SECONDS: float = 1.0
 const FONT_SIZE: int = 14
@@ -19,9 +21,10 @@ const STATUS_TAB := 0
 const EVENTS_TAB := 1
 # Simbolo e colore per VisitorTypes.BandOutcome: banda ancora qui, se ne va in pace, razzia (con o senza bottino), niente
 # da prendere.
-const EVENT_SYMBOLS: Array[String] = ["👣", "🕊️", "⚔️", "⚔️", "⚔️", "🛡️"]
+const EVENT_SYMBOLS: Array[String] = ["👣", "🕊️", "⚔️", "⚔️", "⚔️", "🛡️", "🤝", "🛡️"]
 const EVENT_TOOLTIP_KEYS: Array[String] = ["military_event_band_present", "military_event_band_peace",
-	"military_event_band_raid", "military_event_band_raid_empty", "military_event_band_nothing", "military_event_band_repelled"]
+	"military_event_band_raid", "military_event_band_raid_empty", "military_event_band_nothing", "military_event_band_repelled",
+	"military_event_band_paid", "military_event_band_repelled_by_fight"]
 const RAID_COLOR := Color(1.0, 0.55, 0.3)
 const PEACE_COLOR := Color(0.6, 0.85, 0.6)
 const ICON_SIZE := Vector2(22, 17)
@@ -256,7 +259,7 @@ func _rebuild_events() -> void:
 		row.toggle_mode = true
 		row.button_pressed = _expanded.has(party_id)
 		row.tooltip_text = TooltipText.wrap(tr(EVENT_TOOLTIP_KEYS[outcome]))
-		if outcome == VisitorTypes.BandOutcome.LEFT_IN_PEACE or outcome == VisitorTypes.BandOutcome.REPELLED_BY_WALLS:
+		if outcome == VisitorTypes.BandOutcome.LEFT_IN_PEACE or outcome == VisitorTypes.BandOutcome.REPELLED_BY_WALLS 				or outcome == VisitorTypes.BandOutcome.PAID or outcome == VisitorTypes.BandOutcome.REPELLED_BY_FIGHT:
 			row.add_theme_color_override("font_color", PEACE_COLOR)
 		elif outcome != VisitorTypes.BandOutcome.NONE:
 			row.add_theme_color_override("font_color", RAID_COLOR)
@@ -334,9 +337,20 @@ func _band_details(entry: Dictionary) -> PanelContainer:
 	var response := BandHistoryService.response_text(entry)
 	if response != "":
 		box.add_child(_detail_row("military_label_response", response, null))
+	# Rapiti (2026-12-06).
+	var kidnapped := String(report.get("kidnapped", ""))
+	if kidnapped != "":
+		box.add_child(_label(tr("band_report_kidnapped").format({"people": kidnapped}), true))
+	# Scontro (2026-12-07): uccisi, feriti, liberati, nemici caduti e scappati feriti.
+	for line in report.get("combat", []):
+		box.add_child(_label(String(line), true))
+	# Edifici incendiati andandosene (2026-12-06).
+	var burned := String(report.get("burned", ""))
+	if burned != "":
+		box.add_child(_label(tr("band_report_burned").format({"buildings": burned}), true))
 	var loot: Dictionary = report.get("loot", {})
 	if not loot.is_empty():
-		box.add_child(_label(tr("band_report_loot") + ":", false))
+		box.add_child(_label(tr(String(report.get("loot_label", "band_report_loot"))) + ":", false))
 		var flow := HFlowContainer.new()
 		flow.add_theme_constant_override("h_separation", 10)
 		flow.add_theme_constant_override("v_separation", 4)
@@ -351,7 +365,12 @@ func _band_details(entry: Dictionary) -> PanelContainer:
 			amount.text = "%d %s" % [int(loot[resource_name]), IconRegistry.get_resource_display_name(String(resource_name))]
 			item.add_child(amount)
 			flow.add_child(item)
-		box.add_child(flow)
+		# Rientrato sotto "Bottino:" e largo quanto il riquadro, così va a capo (2026-12-06, richiesta utente).
+		flow.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		var indent := MarginContainer.new()
+		indent.add_theme_constant_override("margin_left", LOOT_INDENT)
+		indent.add_child(flow)
+		box.add_child(indent)
 	return panel
 
 

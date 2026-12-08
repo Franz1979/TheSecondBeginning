@@ -2,7 +2,8 @@ class_name DomesticTransferJobProvider
 extends RefCounted
 
 # Fornitore "Trasferisci animali" della lista dei lavori (2026-11-16, riga Allevamento, tipo "husbandry"): un lavoro per
-# tettoia delle gabbie con piccoli domestici in attesa (DomesticTransferService.transferable) e un solo lavoratore. Chi lo
+# tettoia delle gabbie con piccoli domestici in attesa (DomesticTransferService.transferable), o edificio con animali da
+# spostare ("Sposta", 2026-12-06: verso un altro edificio dello stesso tipo), e un solo lavoratore. Chi lo
 # prende va alla tettoia (cammino + TakeAnimalsAction); gli animali li sceglie all'arrivo. Solo celle vive. Assegnazione e
 # Rimetti in coda restano alla scena.
 
@@ -22,7 +23,8 @@ static func collect(ctx: GameContext, provider: Dictionary, _assigned: Dictionar
 		return jobs
 	var reserved := KeptAnimalService.reservations(ctx.individuals)
 	for building in ctx.world.buildings:
-		if KeptAnimalService.capacity(building) <= 0 or DomesticTransferService.is_breeding_building(building):
+		# Allevamenti (2026-12-06): anche loro, ma solo per gli animali con "Sposta" (transferable).
+		if KeptAnimalService.capacity(building) <= 0:
 			continue
 		var macro := Vector2i(building.macro_x, building.macro_y)
 		if not ctx.live_cells.has(macro):
@@ -33,7 +35,7 @@ static func collect(ctx: GameContext, provider: Dictionary, _assigned: Dictionar
 			continue
 		var species := animals[0].species if not animals.is_empty() else ""
 		var name := GameContext.tr_text("job_transfer_animals").format({
-			"species": KeptAnimalService.species_display_name(species, false) if species != "" else "",
+			"species": KeptAnimalService.species_display_name(species, animals[0].is_wild) if species != "" else "",
 			"count": animals.size(),
 		})
 		var microcell := Vector2i(building.micro_x, building.micro_y)

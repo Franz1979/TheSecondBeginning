@@ -114,6 +114,12 @@ enum NotificationPopupType {
 	# La banda rinuncia davanti alle mura e se ne va a mani vuote (2026-12-06, passo 2c). Stile "arrivi" come gli altri
 	# esiti della banda. Aggiunto IN CODA.
 	BAND_REPELLED,
+	# Esito del cielo a fine Veglia delle stelle (2026-12-07, passo 2c.1 — StarVigilService.on_finished): stelle viste,
+	# stella scorta dalla guida tra le nuvole, cielo coperto. Stile normale (notizia, nessuna azione richiesta). Aggiunto IN CODA.
+	STAR_VIGIL_OUTCOME,
+	# I mercanti ripartono con l'accordo aperto: le merci non sono arrivate in tempo e l'accordo sfuma (2026-12-07, richiesta
+	# utente — MerchantVisitService.tick). Stile "arrivi" (com'è andata la visita). Aggiunto IN CODA.
+	MERCHANT_DEAL_EXPIRED,
 }
 
 # Bersaglio di un avviso (2026-12-04, richiesta utente): cliccando l'avviso mentre è a schermo la telecamera ci va

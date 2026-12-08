@@ -11,6 +11,22 @@ extends RefCounted
 # che gli individui hanno addosso e i mucchi a terra.
 
 
+# Risorse arrivate al massimo (2026-12-07, richiesta utente): nome -> true per ogni risorsa con GameData.stock_max_levels > 0
+# e scorta del villaggio >= massimo. I mucchi a terra di queste risorse non si portano in deposito (restano a terra, scadono
+# coi loro 200 giorni); tornano prendibili da soli quando la scorta scende. L'eccedenza già in deposito resta alla Fossa
+# (WarehouseManagerService._request_waste). Vuoto senza massimi: nessun giro sugli edifici.
+static func names_at_max(game_data: GameData, world: World) -> Dictionary:
+	var result: Dictionary = {}
+	if game_data == null or world == null or game_data.stock_max_levels.is_empty():
+		return result
+	var stock := get_village_stock(world)
+	for resource_name in game_data.stock_max_levels.keys():
+		var max_level := int(game_data.stock_max_levels[resource_name])
+		if max_level > 0 and int(stock.get(String(resource_name), 0)) >= max_level:
+			result[String(resource_name)] = true
+	return result
+
+
 # Totale per risorsa: nome -> quantità (int), solo le risorse presenti.
 static func get_village_stock(world: World) -> Dictionary:
 	var totals: Dictionary = {}

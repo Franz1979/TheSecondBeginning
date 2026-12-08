@@ -312,6 +312,9 @@ var max_health: float = 0.0
 # Condizioni di salute in corso (2026-10-25, HealthConditionService — malattie e ferite): lista di {"id" di
 # HealthConditionRules, "days" che restano} (il giocatore non vede i giorni). Salvate con la partita.
 var health_conditions: Array[Dictionary] = []
+# Ferite gravi (2026-12-07, passo 2b.4 — BandFightService.tick_critical): da quando (giorno assoluto) è sotto il 20% con la
+# ferita da battaglia senza medicarla; -1 = no. Dopo un giorno muore. Salvato.
+var critical_wound_since: float = -1.0
 # Postumi permanenti (2026-10-26, HealthConditionService — frattura mal saldata): salute massima persa per sempre, tolta
 # ogni giorno in HumanVitalsIndividualService.recalculate_vitals. Salvata.
 var permanent_max_health_loss: float = 0.0
@@ -963,6 +966,11 @@ static func load_name_pool(path: String) -> Array[String]:
 # (daydreaming rifiutata per un FERTILE_ADULT, ma l'haul_resource in corso perdeva comunque lo
 # zaino). NESSUN side-effect qui dentro — nessuna chiamata a stop()/discard_carried_resource() da
 # questa funzione, solo lettura di task.steps/task.allowed_age_bands.
+# Rapito dalla banda (2026-12-07): ha in corso il compito del rapito (captive.tres, CaptiveAction).
+func is_captive() -> bool:
+	return current_task != null and not current_task.is_finished() and current_task.task_name == BandRaidService.CAPTIVE_TASK_NAME
+
+
 func can_assign_task(task: Task, age_band: HumanTypes.AgeBand) -> bool:
 	return get_assign_rejection_reason(task, age_band) == ASSIGN_OK
 
@@ -981,6 +989,8 @@ const ASSIGN_REJECT_TOO_YOUNG := "too_young"
 const ASSIGN_REJECT_AGE_NOT_ALLOWED := "age_not_allowed"
 # Malato (2026-10-24, is_sick): sono ammesse solo le Task-bisogno.
 const ASSIGN_REJECT_SICK := "sick"
+# Rapito dalla banda (2026-12-07, BandRaidService): non riceve nessun compito finché non è liberato.
+const ASSIGN_REJECT_CAPTIVE := "captive"
 
 # Malato (2026-10-24, richiesta utente): soglia senza HumanRules risolvibile, stesso default di
 # HumanRules.sick_health_threshold.
@@ -1027,6 +1037,9 @@ static func is_shelter_task(task: Task) -> bool:
 # Stessi controlli (e stessi log [TASK GUARD]) di sempre, nello stesso ordine, ma restituisce il MOTIVO
 # del primo rifiuto invece di un semplice sì/no. can_assign_task sopra è ora solo un involucro.
 func get_assign_rejection_reason(task: Task, age_band: HumanTypes.AgeBand) -> String:
+	# Rapito (2026-12-07): nessun compito, né bisogni né comandi, finché il compito del rapito è in corso.
+	if is_captive():
+		return ASSIGN_REJECT_CAPTIVE
 	# Blocco sotto la soglia di Emergency Rest (richiesta utente) — sotto HumanIndividualAction
 	# Service.STAMINA_EMERGENCY_REST_THRESHOLD (stessa soglia, unica fonte di verità, che fa già
 	# scattare l'Emergency Rest automatica in _resolve_active_stamina_need_priority) l'individuo

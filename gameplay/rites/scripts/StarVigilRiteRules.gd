@@ -29,8 +29,10 @@ extends SocialRiteRules
 # Probabilità di cielo sereno per stagione, indicizzata per GameTypes.Season (WINTER, SPRING, SUMMER, AUTUMN): la
 # stagione del giorno della veglia, cioè quella che finisce.
 @export var clear_sky_chance_by_season: Array[float] = [0.4, 0.6, 0.8, 0.5]
-# Squarcio tra le nuvole: un solo tiro, con probabilità di sereno = base + (1 - base) × questo valore × skill_ritual di
-# chi guida / SKILL_MAX. Un numero caduto oltre la base ma sotto il totale è merito della guida (riga del log apposta).
+# Occhio della guida (2026-12-07, richiesta utente — niente di esoterico: la guida non cambia il cielo, è più brava a
+# scorgere una stella tra le nuvole). Un solo tiro, stelle viste con probabilità = base + (1 - base) × questo valore ×
+# skill_ritual di chi guida / SKILL_MAX. Un numero caduto oltre la base ma sotto il totale è una stella scorta dalla guida
+# col cielo coperto (riga del log e avviso appositi); gli effetti sono quelli delle stelle viste.
 @export var max_cloud_break_chance: float = 0.5
 
 @export_group("Clear sky")
@@ -44,7 +46,9 @@ extends SocialRiteRules
 @export var village_religion_gain: float = 2.0
 
 @export_group("Cloudy")
-# Effetti col cielo coperto: piccolo calo, minore che saltare la veglia. Niente influenza né valore religioso.
+# Effetti col cielo coperto: piccolo calo, minore che saltare la veglia. Niente influenza né valore religioso. La felicità
+# del raduno (SocialRiteRules.happiness_gain) ai presenti resta anche col coperto (2026-12-07, richiesta utente), la
+# socialità no.
 @export var cloudy_faith_loss_present: float = 10.0
 @export var cloudy_cohesion_loss: float = 0.1
 

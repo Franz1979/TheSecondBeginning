@@ -562,6 +562,9 @@ func allocate_ground_pile_id() -> int:
 var visitor_parties: Array[VisitorParty] = []
 # Storico delle bande (2026-12-04, pannello militare — BandHistoryService): voci JSON-native, salvate così come sono.
 var band_history: Array = []
+# Registro degli scontri in corso degli abitanti (2026-12-07 — Combatant/CombatService): "h<id>" -> {"damage",
+# "back_strike_taken"}. JSON-nativo, salvato ("combat_records"); quello dei nemici sta nei loro membri.
+var combat_records: Dictionary = {}
 var next_visitor_party_id: int = 1
 
 func allocate_visitor_party_id() -> int:

@@ -375,7 +375,7 @@ static func area_has_targets(
 		# Falcia: fieno anche se `order` non ha il tipo (scelta della zona nello strato).
 		var source := ExtractionSourceService.SOURCE_HAY if order_type == TYPE_MOW else order_source(order)
 		return not QuarryZoneService.list_available_rocks(area, macro_state, individual, reserved, true, source).is_empty()
-	return not CutZoneService.list_available_plants(area, ctx.live_cells, individual, reserved, order_cut_yield(order), true).is_empty()
+	return not CutZoneService.list_available_plants(area, ctx.live_cells, individual, reserved, order_cut_yield(order), 1).is_empty()
 
 
 # Cosa estrae un ordine di estrazione (2026-11-04): senza il campo, la pietra (ordini vecchi e del magazzino).

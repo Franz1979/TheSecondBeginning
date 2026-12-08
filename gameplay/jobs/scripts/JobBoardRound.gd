@@ -15,6 +15,11 @@ var _jobs: Array[Dictionary] = []
 var _assigned: Dictionary = {}
 var _signature: int = 0
 var _running: bool = false
+# Fornitore a più tappe (2026-12-07, ordini del cassetto): chi ha "collect_step" (provider, assigned, state, budget µs ->
+# true a fine raccolta, lavori in state["jobs"]) è chiamato a pezzi di al più STEP_BUDGET_USEC per fotogramma; `state`
+# tiene fra un fotogramma e l'altro.
+const STEP_BUDGET_USEC: int = 3000
+var _provider_state: Dictionary = {}
 
 
 func is_running() -> bool:
@@ -28,6 +33,7 @@ func start(providers: Array, assigned: Dictionary, signature: int) -> void:
 	_jobs = []
 	_assigned = assigned
 	_signature = signature
+	_provider_state = {}
 	_running = true
 
 
@@ -40,11 +46,19 @@ func step() -> bool:
 		var provider: Dictionary = _providers[_index]
 		var timing := JobBoardTimingService.is_enabled()
 		var started := JobBoardTimingService.now() if timing else 0
-		_jobs.append_array(provider["collect"].call(provider, _assigned))
+		var provider_done := true
+		if provider.has("collect_step"):
+			provider_done = provider["collect_step"].call(provider, _assigned, _provider_state, STEP_BUDGET_USEC)
+			if provider_done:
+				_jobs.append_array(_provider_state.get("jobs", []))
+				_provider_state = {}
+		else:
+			_jobs.append_array(provider["collect"].call(provider, _assigned))
 		Perf3D.mark(StringName("gb_" + String(provider.get("name", "?")))) # TEMPORANEO misura gs_inizio: un fornitore
 		if timing:
 			JobBoardTimingService.add("fornitore:%s" % String(provider.get("name", "?")), started)
-		_index += 1
+		if provider_done:
+			_index += 1
 	return _index >= _providers.size()
 
 
@@ -61,4 +75,5 @@ func cancel() -> void:
 	_index = 0
 	_jobs = []
 	_assigned = {}
+	_provider_state = {}
 	_running = false

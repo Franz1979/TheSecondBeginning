@@ -46,9 +46,10 @@ func advance_movement(individual: HumanIndividual, delta: float, live_cells: Dic
 		goal = individual.path[0]
 	var to_goal := goal - individual.position
 	var distance := to_goal.length()
-	# Con un animale alla cavezza va più piano (2026-11-18, LedAnimalService.lead_speed_scale).
+	# Con un animale alla cavezza va più piano (2026-11-18, LedAnimalService.lead_speed_scale); ferito più piano (2026-12-07,
+	# passo 2b.4: sotto il 40% di salute ×0,6, sotto il 20% ×0,3 — CombatService.villager_speed_factor).
 	var step := individual.move_speed * individual.move_speed_multiplier * individual.terrain_speed_multiplier \
-		* LedAnimalService.lead_speed_scale(individual) * delta
+		* LedAnimalService.lead_speed_scale(individual) * CombatService.villager_speed_factor(individual) * delta
 
 	if distance > 0.01:
 		individual.facing_direction = to_goal.normalized()

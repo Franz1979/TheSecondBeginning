@@ -210,3 +210,11 @@ extends Resource
 @export var guard_wound_health_ratio: float = 0.0
 @export var guard_bite_chance: float = 0.0
 @export var guard_bite_damage: float = 0.0
+# Scontro con le bande (2026-12-07, passo 2b.5 — BandDogFightService): il morso ha valori di guerra come un'arma
+# (CombatService: mira, attacco, difesa da vicino e da lontano) e la salute piena nello scontro è combat_max_health (salute
+# del cane = health_ratio × combat_max_health). combat_max_health 0 = la specie non combatte con le bande.
+@export var combat_handling: float = 0.0
+@export var combat_attack: float = 0.0
+@export var combat_defense: float = 0.0
+@export var combat_ranged_defense: float = 0.0
+@export var combat_max_health: float = 0.0

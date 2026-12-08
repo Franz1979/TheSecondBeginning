@@ -36,7 +36,9 @@ static func record_arrival(game_data: GameData, party: VisitorParty, strength_ti
 
 # Nostra risposta (2026-12-04, richiesta utente): per ora sempre "nessun intervento"; verranno Parlaci e Mostrati in forze.
 const RESPONSE_NONE := "none"
-const RESPONSE_KEYS := {RESPONSE_NONE: "military_response_none"}
+# Difesa spontanea (2026-12-07, richiesta utente): qualcuno dei nostri ha combattuto (BandFightService.fought).
+const RESPONSE_SPONTANEOUS := "spontaneous"
+const RESPONSE_KEYS := {RESPONSE_NONE: "military_response_none", RESPONSE_SPONTANEOUS: "military_response_spontaneous"}
 
 
 # Inizio della razzia (giorno di gioco con la frazione), per la durata.
@@ -54,8 +56,11 @@ static func record_outcome(game_data: GameData, party: VisitorParty, now: float 
 		return
 	entry["outcome"] = party.band_outcome
 	entry["loot"] = party.band_loot.duplicate()
+	entry["burned"] = party.band_burned.duplicate()
+	entry["kidnapped"] = party.band_kidnapped.duplicate(true)
+	entry["combat"] = party.band_combat.duplicate(true)
 	entry["attitude"] = party.band_attitude
-	entry["response"] = RESPONSE_NONE
+	entry["response"] = RESPONSE_SPONTANEOUS if BandFightService.fought(party.band_combat) else RESPONSE_NONE
 	if now >= 0.0 and entry.has("raid_start"):
 		entry["raid_end"] = now
 
@@ -69,7 +74,12 @@ static func raid_hours(entry: Dictionary) -> float:
 
 # Nostra risposta a parole ("" se la banda è ancora qui o la voce è di prima).
 static func response_text(entry: Dictionary) -> String:
-	var key := String(RESPONSE_KEYS.get(String(entry.get("response", "")), ""))
+	var response := String(entry.get("response", ""))
+	# Voci scritte prima della difesa spontanea: "nessun intervento" anche se c'era stato uno scontro.
+	var combat: Variant = entry.get("combat", {})
+	if response == RESPONSE_NONE and combat is Dictionary and BandFightService.fought(combat):
+		response = RESPONSE_SPONTANEOUS
+	var key := String(RESPONSE_KEYS.get(response, ""))
 	return GameContext.tr_text(key) if key != "" else ""
 
 
@@ -111,5 +121,9 @@ static func entry_info(entry: Dictionary) -> Dictionary:
 			"outcome_text": GameContext.tr_text(BandVisitService.OUTCOME_KEYS[outcome])
 				if outcome > 0 and outcome < BandVisitService.OUTCOME_KEYS.size() else "",
 			"loot": entry.get("loot", {}),
+			"loot_label": "band_report_tribute" if outcome == VisitorTypes.BandOutcome.PAID else "band_report_loot",
+			"burned": BandRaidService.burned_text(entry.get("burned", [])),
+			"kidnapped": BandRaidService.kidnapped_text(entry.get("kidnapped", [])),
+			"combat": BandFightService.report_lines(BandFightService.load_report(entry.get("combat", {}))),
 		},
 	}

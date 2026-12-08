@@ -184,6 +184,26 @@ func _visitor_members(snapshot: PeopleSnapshot3D, live: Dictionary) -> void:
 			snapshot.weapons.append(String(member.get("weapon", "")))
 			if aura:
 				aura_points.append(position)
+			# Rapito al seguito (2026-12-06, BandRaidService.try_kidnap): id dopo quelli dei membri (BandVisitEvent.BAND_MAX_SIZE).
+			var captive: Dictionary = member.get("captive", {})
+			# Rapito nello stato "rapito" (2026-12-07): è un abitante, lo disegna la vista delle persone.
+			if not captive.is_empty() and int(captive.get("individual_id", -1)) == -1:
+				var captive_position := BandRaidService.captive_position(party, i)
+				snapshot.ids.append(VISITOR_ID_BASE - party.id * VISITOR_ID_STRIDE - BandVisitEvent.BAND_MAX_SIZE - i)
+				snapshot.positions.append(origin + captive_position)
+				snapshot.grounds.append(Vector2(party.macro_coords) * float(World.WIDTH) + captive_position)
+				snapshot.facings.append(VisitorService.get_member_facing(party, i))
+				snapshot.sizes.append(view._resolve_member_scale(captive) / HumanIndividualView.BASE_DRAW_SCALE)
+				snapshot.walk_phases.append(view.walk_phase)
+				snapshot.body_colors.append(VisitorPartyView.captive_body_color(captive))
+				snapshot.hair_colors.append(HumanIndividualView.HAIR_COLOR_BY_TRAIT.get(captive.get("hair_color", HumanTypes.HairColor.BROWN),
+					HumanIndividualView.HAIR_COLOR_BY_TRAIT[HumanTypes.HairColor.BROWN]))
+				snapshot.cap_colors.append(Color(0, 0, 0, 0))
+				snapshot.females.append(1 if int(captive.get("sex", 0)) == int(HumanTypes.Sex.FEMALE) else 0)
+				snapshot.pregnant.append(0)
+				snapshot.selected.append(0)
+				snapshot.towing.append(0)
+				snapshot.weapons.append("")
 		if not aura_points.is_empty():
 			var center := Vector2.ZERO
 			for point in aura_points:
@@ -1219,33 +1239,82 @@ func building_models(coords: Vector2i) -> BuildingModelsSnapshot3D:
 
 
 # Impronta: elenco del 2D + fase di ogni edificio con modello (cambia mentre il lavoro avanza).
+# 2026-12-06 (misura: ~5-6 ms per fotogramma, spalmati su tutte le voci): la parte che dipende solo dall'elenco del 2D
+# (voci con modello e loro impronta per valori, che copre già porte, fuoco, cancello, travois, giare, annerito, detriti e
+# cartello) si tiene in memoria finché l'elenco è lo stesso oggetto (_models_signature_cache). A ogni fotogramma si
+# guardano solo le liste brevi degli edifici con uno stato che il 2D non conosce: fase del cantiere, riempimento della
+# fossa, carichi, catasta/attrezzi/pagliaio, stadi del prato, animali nella tettoia delle gabbie.
 func building_models_signature(coords: Vector2i) -> Array:
 	var cell: LiveMacroCell = (_game.get("live_cells") as Dictionary).get(coords)
 	if cell == null or cell.renderer == null:
 		return []
 	var signature: Array = [cell.renderer.buildings_layout_signature()]
-	var entries := _model_entries(cell.renderer)
-	if entries.is_empty():
+	var cached := _models_signature_parts(coords, cell.renderer)
+	if not cached["has_entries"]:
 		return signature
-	var by_id := _buildings_by_id()
-	var kept := _kept_animals_by_building()
-	for entry in entries:
-		signature.append(_entry_values_hash(coords, cell.renderer.buildings, entry))
+	signature.append(cached["values_hash"])
+	var needs_buildings: bool = not (cached["sites"] as Array).is_empty() or not (cached["pits"] as Array).is_empty() \
+			or not (cached["racks"] as Array).is_empty() or not (cached["piles"] as Array).is_empty() \
+			or not (cached["meadows"] as Array).is_empty()
+	var by_id := _buildings_by_id() if needs_buildings else {}
+	for entry in cached["sites"]:
 		signature.append(_stage_of_entry(entry, by_id))
+	for entry in cached["pits"]:
 		signature.append(_pit_fill(entry, by_id))
+	for entry in cached["racks"]:
 		signature.append(",".join(_rack_loads(entry, by_id)))
+	for entry in cached["piles"]:
 		signature.append(",".join(_fuel_piles(entry, by_id)))
-		signature.append(int(entry.get("linear_neighbors", 0)))
-		signature.append(_has_site_debris(entry))
-		signature.append(bool(entry.get("heated", false)))
-		signature.append(_rack_travois_count(entry))
-		signature.append(bool(entry.get("gate_open", true)))
-		signature.append(_shelter_jar_waters(entry).hash())
-		signature.append(",".join(_kept_animals(entry, kept)))
-		signature.append(BuildingModels3D.scorch_step(float(entry.get("scorch", 0.0))))
+	for entry in cached["meadows"]:
 		signature.append(_meadow_stage_code(entry, by_id))
-		signature.append(_job_sign(entry))
+	if not (cached["cages"] as Array).is_empty():
+		var kept := _kept_animals_by_building()
+		for entry in cached["cages"]:
+			signature.append(",".join(_kept_animals(entry, kept)))
 	return signature
+
+
+var _models_signature_cache: Dictionary = {} # coords -> parti della firma dei modelli legate all'elenco del 2D
+
+
+# Parti della firma dei modelli che cambiano solo con l'elenco del 2D (rifatte quando l'elenco è un oggetto nuovo).
+func _models_signature_parts(coords: Vector2i, renderer: MicroCellRenderer) -> Dictionary:
+	var buildings: Array = renderer.buildings
+	var cached: Dictionary = _models_signature_cache.get(coords, {})
+	if not cached.is_empty() and is_same(cached["list"], buildings):
+		return cached
+	var entries := _model_entries(renderer)
+	var by_id := _buildings_by_id() if not entries.is_empty() else {}
+	var hashes: Array = []
+	var sites: Array = []
+	var pits: Array = []
+	var racks: Array = []
+	var piles: Array = []
+	var meadows: Array = []
+	var cages: Array = []
+	for entry in entries:
+		hashes.append(_entry_values_hash(coords, buildings, entry))
+		if not entry.get("is_complete", true):
+			sites.append(entry)
+			continue
+		var type_name := String(entry.get("building_type_name", ""))
+		if WasteDisposalService.is_pit(by_id.get(int(entry.get("id", -1)))):
+			pits.append(entry)
+		if type_name == BuildingModels3D.RACK_TYPE or type_name == BuildingModels3D.SMOKEHOUSE_TYPE:
+			racks.append(entry)
+		if type_name == BuildingModels3D.SMOKEHOUSE_TYPE or BuildingModels3D.TOOL_SHOWCASES.has(type_name) \
+				or type_name == HaystackShape.TYPE:
+			piles.append(entry)
+		if type_name == FieldShape.MEADOW_TYPE:
+			meadows.append(entry)
+		if type_name == BuildingModels3D.CAGE_SHELTER_TYPE:
+			cages.append(entry)
+	cached = {
+		"list": buildings, "has_entries": not entries.is_empty(), "values_hash": hash(hashes),
+		"sites": sites, "pits": pits, "racks": racks, "piles": piles, "meadows": meadows, "cages": cages,
+	}
+	_models_signature_cache[coords] = cached
+	return cached
 
 
 # Impronta per valori di una voce del 2D (2026-12-05, passo A — un deposito o un prelievo rifà l'elenco degli edifici
@@ -1454,7 +1523,7 @@ static func _sized_load(item: String, space_used: float, space_capacity: float) 
 # Catasta dell'affumicatoio finito: ceppi se ha legna da ardere, fascine se ha bastoni (nel deposito).
 # Attrezzeria finita (2026-11-23) e capanna degli attrezzi agricoli (2026-11-28): un attrezzo per tipo pronto nei Prodotti
 # finiti (production_output), al suo posto (BuildingModels3D.TOOL_SHOWCASES). Pagliaio (2026-11-28): un covone per posto
-# pieno (HaystackShape.racks_full, come il 2D). Vuota per gli altri edifici.
+# pieno (HaystackShape.racks_full, come il 2D), più il mezzo covone (HALF_PILE_SUFFIX, has_half_rack). Vuota per gli altri edifici.
 func _fuel_piles(entry: Dictionary, by_id: Dictionary) -> PackedStringArray:
 	var piles := PackedStringArray()
 	var type_name := String(entry.get("building_type_name", ""))
@@ -1467,8 +1536,11 @@ func _fuel_piles(entry: Dictionary, by_id: Dictionary) -> PackedStringArray:
 	if building == null:
 		return piles
 	if haystack:
-		for i in range(HaystackShape.racks_full(building)):
+		var full := HaystackShape.racks_full(building)
+		for i in range(full):
 			piles.append(BuildingModels3D.HAYSTACK_STACKS[i])
+		if HaystackShape.has_half_rack(building):
+			piles.append(BuildingModels3D.HAYSTACK_STACKS[full] + BuildingModels3D.HALF_PILE_SUFFIX)
 		return piles
 	if not tools.is_empty():
 		for resource_name in tools:

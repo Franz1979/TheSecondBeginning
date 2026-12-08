@@ -45,12 +45,16 @@ const TAB_BUILDINGS := 1
 # Scheda 🦌 spostata subito dopo gli edifici (2026-11-14, richiesta utente): selezione e campanella avanti di uno.
 const TAB_ANIMALS := 2
 # Scudo prima della lente (2026-12-04, richiesta utente): selezione, campanella dopo di lui.
-const TAB_MILITARY := 3
-const TAB_SELECTION := 4
+# Scheda 🌾 Agricoltura (2026-12-08, richiesta utente) accanto agli animali: scudo, selezione e campanella avanti di uno.
+const TAB_AGRICULTURE := 3
+# Idea che mostra la scheda 🌾 (2026-12-08, richiesta utente): «Agricoltura paleolitica», quella del campo, non l'orto.
+const AGRICULTURE_IDEA_ID := "agriculture"
+const TAB_MILITARY := 4
+const TAB_SELECTION := 5
 # Scheda "In sospeso" (2026-10-04, richiesta utente — prima la scheda segnaposto "❔"): ospita PendingPanel
 # (aggiunto da GameScene in pending_tab). Linguetta 🔔 con il numero delle voci (set_pending_count) e lampeggio 🔔/❗
 # quando entra una voce nuova (start_pending_blink), fermato aprendo la scheda.
-const TAB_PENDING := 5
+const TAB_PENDING := 6
 const PENDING_ICON := "🔔"
 const PENDING_BLINK_ICON := "❗"
 const PENDING_BLINK_TOGGLES: int = 10
@@ -96,6 +100,7 @@ var _pending_blink_on: bool = false
 var _pending_blink_timer: Timer = null
 @onready var selection_tab: Control = $SelectionTab
 @onready var military_tab: Control = $MilitaryTab/MilitaryScroll/MilitaryClamp
+@onready var agriculture_tab: Control = $AgricultureTab/AgricultureScroll/AgricultureClamp
 # Contenitore in cui GameScene aggiunge/rimuove i pannelli di dettaglio (VegetationInfoPanel/
 # HumanIndividualInfoPanel, in futuro BuildingInfoPanel) — SEPARATO da selection_tab stesso da
 # quando è stato introdotto SelectionHeader (Step 3): selection_tab non può più ospitarli
@@ -135,7 +140,8 @@ func _ready() -> void:
 	# WorldInfoPanel._ready(), ma leggermente più grande del suo 11 (richiesta utente,
 	# 2026-09-01: poche tab qui contro le 6 di WorldInfoPanel, c'è margine per etichette/icone un
 	# po' più leggibili senza rischiare le freccette di scroll di TabBar).
-	add_theme_font_size_override("font_size", 15)
+	# 13 (prima 15, 2026-12-08): con la 🌾 le linguette sono sette e devono stare nella riga.
+	add_theme_font_size_override("font_size", 13)
 	# Larghezza minima = quella della tab PIU' LARGA, non della sola tab corrente (2026-09-20, richiesta utente: la
 	# sidebar cambiava larghezza passando da una tab all'altra). set() dinamico: se la proprieta' non esistesse in
 	# questa versione di Godot resta un no-op invece di rompere lo script.
@@ -148,6 +154,7 @@ func _ready() -> void:
 	_refresh_pending_title()
 	set_tab_title(TAB_ANIMALS, "🦌")
 	set_tab_title(TAB_MILITARY, "🛡️")
+	set_tab_title(TAB_AGRICULTURE, "🌾")
 
 	var tab_bar := get_tab_bar()
 	tab_bar.add_theme_constant_override("h_separation", 0)
@@ -170,6 +177,8 @@ func _ready() -> void:
 	tab_bar.set_tab_tooltip(TAB_MILITARY, tr("military_tooltip"))
 	# set_tab_hidden, non .visible sul nodo (che TabContainer sovrascrive).
 	set_tab_hidden(TAB_MILITARY, true)
+	tab_bar.set_tab_tooltip(TAB_AGRICULTURE, tr("game_info_tab_agriculture"))
+	set_tab_hidden(TAB_AGRICULTURE, true)
 
 	empty_selection_label.text = tr("game_info_selection_empty")
 	_lock_content_width()
@@ -194,7 +203,7 @@ func _ready() -> void:
 #     da ghiande"; prima troncava con i puntini): sta in un HBoxContainer con EXPAND, quindi riceve la larghezza
 #     restante della riga e non allarga mai il pannello.
 func _lock_content_width() -> void:
-	for clamp_container in [population_tab, buildings_tab, selection_content.get_parent(), pending_tab, animals_tab, military_tab]:
+	for clamp_container in [population_tab, buildings_tab, selection_content.get_parent(), pending_tab, animals_tab, military_tab, agriculture_tab]:
 		(clamp_container.get_parent() as ScrollContainer).horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	title_label.clip_text = false
 	title_label.text_overrun_behavior = TextServer.OVERRUN_NO_TRIMMING
@@ -216,6 +225,16 @@ func set_military_visible(available: bool) -> void:
 	if not available and current_tab == TAB_MILITARY:
 		current_tab = TAB_POPULATION
 	set_tab_hidden(TAB_MILITARY, not available)
+
+
+# Scheda 🌾 (2026-12-08): mostrata con l'idea AGRICULTURE_IDEA_ID; nascondendola mentre è aperta si torna
+# agli abitanti.
+func set_agriculture_visible(available: bool) -> void:
+	if is_tab_hidden(TAB_AGRICULTURE) == not available:
+		return
+	if not available and current_tab == TAB_AGRICULTURE:
+		current_tab = TAB_POPULATION
+	set_tab_hidden(TAB_AGRICULTURE, not available)
 
 
 # Numero delle voci in sospeso accanto a 🔔: niente se zero, "9+" oltre nove.

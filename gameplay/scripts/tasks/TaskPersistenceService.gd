@@ -272,6 +272,12 @@ static func _action_type_for_step(step: Action) -> int:
 	# WAIT_FOR_SAFETY (2026-10-30, WaitForSafetyAction, flee.tres), aggiunta insieme al proprio case in _build_step.
 	if step is WaitForSafetyAction:
 		return TaskTypes.ActionType.WAIT_FOR_SAFETY
+	# CAPTIVE (2026-12-07, CaptiveAction, captive.tres).
+	if step is CaptiveAction:
+		return TaskTypes.ActionType.CAPTIVE
+	# COMBAT_DUEL (2026-12-07, CombatDuelAction, combat_duel.tres).
+	if step is CombatDuelAction:
+		return TaskTypes.ActionType.COMBAT_DUEL
 	# DRINK (2026-10-30, DrinkAction, drink.tres/emergency_drink.tres), aggiunta insieme al proprio case in _build_step.
 	if step is DrinkAction:
 		return TaskTypes.ActionType.DRINK
@@ -313,6 +319,8 @@ static func _action_type_for_step(step: Action) -> int:
 	if step is PutHalterAction:
 		return TaskTypes.ActionType.PUT_HALTER
 	# NEGOTIATE (2026-11-29, MerchantNegotiateAction, trade_negotiate.tres), aggiunta insieme al proprio case in _build_step.
+	if step is BandTalkAction:
+		return TaskTypes.ActionType.BAND_TALK
 	if step is MerchantNegotiateAction:
 		return TaskTypes.ActionType.NEGOTIATE
 	# DELIVER_TO_MERCHANTS (2026-11-29, MerchantDeliverAction, trade_deliver.tres).
@@ -672,6 +680,9 @@ static func _build_step(action_type: int, step_data: Dictionary, macro_state: Ma
 		TaskTypes.ActionType.NEGOTIATE:
 			# Durata nel costruttore; tempo trascorso da load_save_data. La carovana è nel context della Task.
 			step = MerchantNegotiateAction.new(float(step_data.get("max_days", MerchantVisitService.NEGOTIATE_DAYS)))
+		TaskTypes.ActionType.BAND_TALK:
+			# Durata nel costruttore; tempo trascorso da load_save_data. La banda è nel context della Task.
+			step = BandTalkAction.new(float(step_data.get("max_days", BandTalkService.TALK_DAYS)))
 		TaskTypes.ActionType.BEAT_FLAMES:
 			# Tetto dell'attesa nel costruttore; tempo trascorso da load_save_data. L'edificio è nel context della Task.
 			step = BeatFlamesAction.new(float(step_data.get("max_days", FirefightingService.MAX_FIGHT_DAYS)))
@@ -695,6 +706,12 @@ static func _build_step(action_type: int, step_data: Dictionary, macro_state: Ma
 				Vector2i(int(step_data.get("fish_macro_x", 0)), int(step_data.get("fish_macro_y", 0))),
 				Vector2i(int(step_data.get("fish_x", 0)), int(step_data.get("fish_y", 0)))
 			)
+		TaskTypes.ActionType.CAPTIVE:
+			# Nessun argomento: chi tiene il rapito si ritrova dalla banda salvata.
+			step = CaptiveAction.new()
+		TaskTypes.ActionType.COMBAT_DUEL:
+			# Nessun argomento: il razziatore si ritrova dalla banda salvata (context del compito).
+			step = CombatDuelAction.new()
 		TaskTypes.ActionType.WAIT_FOR_SAFETY:
 			# Tetto dell'attesa; il tempo trascorso da load_save_data. Dopo un caricamento il pericolo non c'è più (le visite
 			# non si salvano): l'attesa finisce al tetto.

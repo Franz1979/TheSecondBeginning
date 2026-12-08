@@ -252,7 +252,9 @@ func tick_frame(real_delta: float, game_delta: float, is_playing: bool, focus: H
 			var now_usec := Time.get_ticks_usec()
 			parts["azioni"] = int(parts.get("azioni", 0)) + now_usec - part_started
 			part_started = now_usec
-		IndividualBorderService.check_crossing(member, world, game_data, action_service, focus, effects)
+		# Il rapito segue il razziatore anche sul bordo: niente passaggio di macrocella (2026-12-07).
+		if not member.is_captive():
+			IndividualBorderService.check_crossing(member, world, game_data, action_service, focus, effects)
 		IndividualBorderService.sync_dependent_child(member, individuals, game_data, effects)
 		if timing:
 			var now_usec := Time.get_ticks_usec()
@@ -273,9 +275,13 @@ func tick_frame(real_delta: float, game_delta: float, is_playing: bool, focus: H
 		for party in departed:
 			# Banda in fuga dopo la razzia (2026-12-03): uscita dalla mappa, si spegne la musica della tensione.
 			if party.party_type == VisitorTypes.PartyType.BAND:
+				# I rapiti escono dal villaggio con la banda (2026-12-07, stato "rapito").
+				BandRaidService.lose_captives(party, individuals)
 				BandRaidService.raid_left(party)
 				# Chi era scappato dai razziatori riprende il lavoro (2026-12-04).
 				DangerFleeService.end_danger(individuals, BandRaidService.danger_id(party))
+				# Chi aspettava che la banda passasse (2026-12-07, BandRaidService.keep_clear).
+				DangerFleeService.end_danger(individuals, BandRaidService.passing_danger_id(party))
 			game_data.visitor_parties.erase(party)
 	# Visite dei gruppi di animali selvatici (2026-10-28, lupi passo L1).
 	WildAnimalVisitService.advance_all(game_data, world, game_delta, folk, individuals, effects)
@@ -449,6 +455,10 @@ static func tick_second(ctx: GameContext, now: float, effects: GameEffects) -> v
 	VisitorService.tick_blocked(ctx.game_data, ctx.world, now, effects)
 	# Banda ferma a distanza dal villaggio (2026-12-01): avviso, momento di partenza, poi riparte.
 	BandVisitService.tick(ctx.game_data, ctx.world, now, effects, ctx.individuals)
+	# Banda in sosta (2026-12-07): nessuno le sta entro 5 microcelle, niente lavori lì vicino.
+	BandRaidService.keep_clear_of_camp(ctx, effects)
+	# Ferite gravi (2026-12-07, passo 2b.4): un giorno sotto il 20% senza medicare = morto per le ferite.
+	BandFightService.tick_critical(ctx.individuals, ctx.world, ctx.game_data, now)
 	# Chi aspetta un attrezzo per produrre (2026-10-23): riprova a prenderlo in deposito.
 	for created in ToolFetchService.retry_waiting_fetches(ctx):
 		effects.wire_storage_task(created["task"], created["member"])

@@ -882,6 +882,11 @@ func _ready() -> void:
 	military_panel = MilitaryPanel.new()
 	game_info_tabs.military_tab.add_child(military_panel)
 	military_panel.all_gates_requested.connect(_on_all_gates_requested)
+	# Scheda 🌾 (2026-12-08): per ora vuota, solo un'etichetta segnaposto.
+	var agriculture_placeholder := Label.new()
+	agriculture_placeholder.text = tr("agriculture_tab_placeholder")
+	agriculture_placeholder.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	game_info_tabs.agriculture_tab.add_child(agriculture_placeholder)
 	domestic_animals_panel = DomesticAnimalsPanel.new()
 	game_info_tabs.animals_tab.add_child(domestic_animals_panel)
 	game_info_tabs.tab_changed.connect(_on_game_info_tab_changed)
@@ -926,7 +931,14 @@ func _ready() -> void:
 	MerchantVisitService.arrival_emitter = _emit_merchants_arrived
 	BandVisitService.arrival_emitter = _emit_band_arrived
 	BandVisitService.raid_emitter = _on_band_raid_suffered
+	# Parlaci (2026-12-06): finita la chiacchierata, la finestra con la richiesta.
+	BandTalkService.demand_emitter = _on_band_demand_told
 	BandRaidService.panic_emitter = _emit_raid_panic_scream
+	# Rapimento (2026-12-06): la persona esce dal villaggio come per una morte, causa KIDNAPPED (niente corpo né popup).
+	BandRaidService.kidnap_emitter = _on_band_kidnapped
+	CombatService.villager_death_emitter = _on_killed_in_combat
+	# Morto per le ferite (2026-12-07, passo 2b.4): un giorno sotto il 20% con la ferita da battaglia non medicata.
+	BandFightService.wound_death_emitter = _on_died_of_battle_wounds
 	# Cancello aperto o chiuso da qualcuno (2026-12-05, GateAction): ridisegno, griglia dei percorsi, pannello.
 	GateService.gate_changed_emitter = _on_gate_changed
 	MerchantVisitService.talk_emitter = _emit_merchants_talked
@@ -934,6 +946,7 @@ func _ready() -> void:
 	DomesticAnimalSlaughterService.kill_sound_emitter = _emit_domestic_animal_slaughtered
 	DomesticAnimalGuardService.bark_emitter = _emit_domestic_animal_alarmed
 	StarVigilService.start_effect_emitter = _spawn_social_rite_started_effect.bind(StarVigilService.RITE_ID)
+	StarVigilService.sky_outcome_emitter = _on_star_vigil_sky_outcome
 	JobBoardService.open_jobs_counter = _job_board_open_job_count
 	options_menu.visibility_changed.connect(_on_blocking_dialog_visibility_changed.bind(options_menu))
 	statistics_panel.visibility_changed.connect(_on_blocking_dialog_visibility_changed.bind(statistics_panel))
@@ -993,6 +1006,8 @@ func _ready() -> void:
 	building_info_panel.crop_auto_mode_changed.connect(_on_crop_auto_mode_changed)
 	building_info_panel.slaughter_above_changed.connect(_on_slaughter_above_changed)
 	building_info_panel.kept_animal_slaughter_toggled.connect(_on_kept_animal_slaughter_toggled)
+	building_info_panel.kept_animal_move_toggled.connect(_on_kept_animal_move_toggled)
+	building_info_panel.kept_animals_move_all.connect(_on_kept_animals_move_all)
 	building_info_panel.domestication_panel_requested.connect(func() -> void:
 		if DomesticationPanel.is_available(human_folk, game_data):
 			domestication_panel.open_dialog(human_folk, game_data)
@@ -1297,6 +1312,7 @@ func _debug_describe_task(watched: HumanIndividual, task: Task, detailed: bool) 
 func _process(delta: float) -> void:
 	Perf3D.begin() # TEMPORANEO misura FPS
 	_debug_watch_task(delta)
+	_update_raid_speed_lock()
 	Perf3D.mark(&"gi_debug_watch") # TEMPORANEO misura gs_inizio
 	# Fotogrammi già girati (2026-10-09): il coordinatore decide solo a scena pronta (_is_coordinator_scene_ready).
 	if _coordinator_frames < 2:
@@ -4178,8 +4194,9 @@ func _assign_slaughter_job(worker: HumanIndividual, job: Dictionary) -> void:
 	if DomesticAnimalService.find_animal(game_data, animal.id) == null:
 		return
 	var fetch_plan := ToolFetchService.plan_fetch(macro_world, worker, SlaughterJobProvider.worker_categories(_game_context(), animal))
+	# Macellazione del gestore scorte o per mancanza di posto (2026-12-06): prima i minimi, poi la regola dell'eccesso.
 	var task := TaskBuilderService.build_slaughter_task(worker, animal,
-		ButcherDestinationService.resolve_default(game_data.last_slaughter_destination, macro_world, human_folk))
+		ButcherDestinationService.resolve_slaughter(game_data, macro_world, human_folk, animal))
 	if task == null:
 		return
 	if not worker.assign_task(task, _resolve_age_band(worker)) or (worker.current_task != task and not worker.task_queue.has(task)):
@@ -7873,7 +7890,7 @@ func _try_open_band_dialog(event: InputEvent) -> bool:
 		var party := VisitorService.find_band_party_at(game_data, coords, point, is_hidden)
 		if party == null:
 			continue
-		band_dialog.open_band(party.id, BandVisitService.describe(party, game_data, macro_world, human_individuals))
+		band_dialog.open_band(party.id, _band_dialog_info(party))
 		return true
 	return false
 
@@ -9065,9 +9082,10 @@ func _refresh_pending_entries(round_result: Dictionary = {}) -> void:
 	Perf3D.mark(&"grc_comandi_diretti") # TEMPORANEO misura bacheca
 	if _task_assignment_panel != null and is_instance_valid(_task_assignment_panel):
 		_task_assignment_panel.set_produce_available(_has_drawer_produce_building())
+		Perf3D.mark(&"grc_disp_produci") # TEMPORANEO misura bacheca (2026-12-06: grc_disponibili diviso in due)
 		_task_assignment_panel.set_take_waterskin_available(_is_waterskin_idea_known())
 		_sync_drawer_cut_available()
-		Perf3D.mark(&"grc_disponibili") # TEMPORANEO misura bacheca
+		Perf3D.mark(&"grc_disp_zone") # TEMPORANEO misura bacheca (2026-12-06: grc_disponibili diviso in due)
 		_task_assignment_panel.set_listed_entries(listed_entries)
 		Perf3D.mark(&"grc_ui_coda") # TEMPORANEO misura bacheca
 		# Righe "Automatico" ("Cerca lavoro", 2026-10-09) sempre in fondo; le altre nell'ordine di sempre.
@@ -9500,6 +9518,8 @@ func _job_board_providers() -> Array[Dictionary]:
 		_job_board_provider_list.append({
 			"name": "drawer_order",
 			"collect": func(provider: Dictionary, assigned: Dictionary) -> Array[Dictionary]: return DrawerOrderJobProvider.collect(_game_context(), provider, assigned),
+			# A tappe nel giro della lista (2026-12-07, JobBoardRound.STEP_BUDGET_USEC): gli ordini a pezzi di ~3 ms per fotogramma.
+			"collect_step": func(provider: Dictionary, assigned: Dictionary, state: Dictionary, budget_usec: int) -> bool: return DrawerOrderJobProvider.collect_step(_game_context(), provider, assigned, state, budget_usec),
 			"probe_key": func(job: Dictionary) -> String: return DrawerOrderJobProvider.probe_key(job),
 			"rejection": func(worker: HumanIndividual, job: Dictionary) -> String: return DrawerOrderJobProvider.rejection(_game_context(), worker, job),
 			"assign": _assign_drawer_order_job,
@@ -10167,6 +10187,70 @@ func _on_band_raid_suffered(party: VisitorParty) -> void:
 	_trigger_discoveries(DiscoveryTypes.TriggerType.BAND_RAID_SUFFERED, {})
 
 
+# Parlaci (2026-12-06, richiesta utente — BandDialog.talk_requested): manda il più socievole dalla banda. Riuscito: la
+# finestra si chiude (si riapre da sola con la richiesta, _on_band_demand_told); nessuno disponibile: avviso.
+func _on_band_talk_requested(party_id: int) -> void:
+	var party := _find_visitor_party(party_id)
+	if party == null:
+		return
+	var effects := GameEffects.new()
+	if BandTalkService.send_talker(_game_context(), party, effects):
+		band_dialog.hide()
+	else:
+		effects.notify(NotificationTypes.NotificationPopupType.TASK_REJECTED, tr("notification_band_talk_nobody"))
+	_apply_effects(effects)
+
+
+# Rifiutiamo (BandDialog.refuse_requested): atteggiamento peggiore, finestra rifatta.
+func _on_band_refuse_requested(party_id: int) -> void:
+	var party := _find_visitor_party(party_id)
+	if party == null:
+		return
+	BandTalkService.refuse(party)
+	band_dialog.open_band(party.id, _band_dialog_info(party))
+
+
+# Accettiamo (2026-12-06, BandDialog.accept_requested): l'accordo di consegna, avviso, finestra rifatta (mostra il tempo).
+func _on_band_accept_requested(party_id: int) -> void:
+	var party := _find_visitor_party(party_id)
+	if party == null or not BandTalkService.accept(party, macro_world, _job_board_now()):
+		return
+	var effects := GameEffects.new()
+	effects.notify(NotificationTypes.NotificationPopupType.BAND_LEFT, tr("notification_band_accepted").format(
+		{"days": "%.0f" % BandTalkService.TRIBUTE_DAYS}), false, NotificationTypes.target_party(party.id))
+	_apply_effects(effects)
+	band_dialog.open_band(party.id, _band_dialog_info(party))
+
+
+# Chiacchierata finita (BandTalkService.demand_emitter): la finestra della banda con la richiesta. Aspetta un'altra
+# finestra esclusiva aperta, come _on_band_raid_suffered.
+func _on_band_demand_told(party: VisitorParty) -> void:
+	if band_dialog == null or party == null:
+		return
+	while event_decision_dialog != null and event_decision_dialog.visible:
+		await event_decision_dialog.visibility_changed
+	if party.phase != VisitorTypes.Phase.STAYING:
+		return
+	band_dialog.open_band(party.id, _band_dialog_info(party))
+
+
+# Righe della finestra della banda (BandVisitService.describe) più i giorni che restano prima che attacchi, per "Prendi
+# tempo" (2026-12-06).
+func _band_dialog_info(party: VisitorParty) -> Dictionary:
+	var info := BandVisitService.describe(party, game_data, macro_world, human_individuals)
+	info["days_left"] = BandTalkService.tribute_days_left(party, _job_board_now()) if BandTalkService.is_accepted(party) 		else BandTalkService.days_left(party, _job_board_now())
+	return info
+
+
+func _find_visitor_party(party_id: int) -> VisitorParty:
+	if game_data == null:
+		return null
+	for party in game_data.visitor_parties:
+		if party.id == party_id:
+			return party
+	return null
+
+
 func _emit_raid_panic_scream(member: HumanIndividual) -> void:
 	if member == null or not live_cells.has(member.home_macro_coords):
 		return
@@ -10187,6 +10271,20 @@ func _emit_star_vigil_called(member: HumanIndividual) -> void:
 		return
 	var cell_container: Node2D = live_cells[member.home_macro_coords].container
 	star_vigil_called.emit(cell_container.to_global(member.position * MicroCellRenderer.CELL_SIZE))
+
+
+# Esito del cielo a fine Veglia delle stelle (2026-12-07, passo 2c.1): avviso normale, clic che centra il cerchio.
+func _on_star_vigil_sky_outcome(building: Building, stars_seen: bool, seen_by_guide: bool) -> void:
+	if building == null or not UserOptions.show_notification_popups:
+		return
+	var key := "notification_star_vigil_cloudy"
+	if seen_by_guide:
+		key = "notification_star_vigil_seen_by_guide"
+	elif stars_seen:
+		key = "notification_star_vigil_clear"
+	notification_popup.enqueue(
+		NotificationTypes.NotificationPopupType.STAR_VIGIL_OUTCOME, tr(key), false, NotificationTypes.target_building(building)
+	)
 
 
 # La coda ha almeno un lavoro senza nessuno, non bloccato (2026-10-09, CoordinatorService: fine del turno).
@@ -12314,7 +12412,7 @@ func _on_human_individual_died(
 	# game_data.expired_objects[-1]: stessi identici dati, senza dipendere da un indice fragile
 	# nell'array. Nessuna view se home_macro_coords non è (più) una cella viva — stesso principio
 	# del resto del progetto, niente si disegna fuori dal focus LOD.
-	if live_cells.has(individual.home_macro_coords):
+	if live_cells.has(individual.home_macro_coords) and cause != DeathTypes.DeathCause.KIDNAPPED:
 		var dead_body_view := DeadBodyView.new()
 		live_cells[individual.home_macro_coords].container.add_child(dead_body_view)
 		dead_body_view.setup_dead_body(
@@ -12326,7 +12424,8 @@ func _on_human_individual_died(
 		# Bugfix, 2026-09-05: serve per accendere il cerchiolino di selezione sulla view giusta se
 		# questo corpo viene selezionato in seguito — vedi dead_body_views/_select_dead_body.
 		dead_body_views[individual.id] = dead_body_view
-	if UserOptions.show_notification_popups:
+	# Rapito (2026-12-06): l'avviso rosso è della banda (BandRaidService.try_kidnap), niente popup di morte.
+	if UserOptions.show_notification_popups and cause != DeathTypes.DeathCause.KIDNAPPED:
 		var cause_key := "death_cause_%s" % String(DeathTypes.DeathCause.keys()[cause]).to_lower()
 		notification_popup.enqueue(
 			NotificationTypes.NotificationPopupType.DEATH,
@@ -12375,6 +12474,23 @@ func _add_human_individual_view(individual: HumanIndividual) -> bool:
 	view.z_index = 1
 	human_individual_views[individual.id] = view
 	return true
+
+
+# Rapimento della banda (2026-12-06, BandRaidService.try_kidnap): stessa uscita di una morte, senza corpo.
+func _on_band_kidnapped(individual: HumanIndividual) -> void:
+	if game_time_service != null:
+		game_time_service.kill_individual_now(individual, DeathTypes.DeathCause.KIDNAPPED)
+
+
+# Morte in combattimento (2026-12-07 — CombatService.kill_villager): la morte normale, corpo e popup compresi.
+func _on_killed_in_combat(individual: HumanIndividual) -> void:
+	if game_time_service != null:
+		game_time_service.kill_individual_now(individual, DeathTypes.DeathCause.KILLED_IN_COMBAT)
+
+
+func _on_died_of_battle_wounds(individual: HumanIndividual) -> void:
+	if game_time_service != null:
+		game_time_service.kill_individual_now(individual, DeathTypes.DeathCause.WOUNDS)
 
 
 func _on_human_individual_born(individual: HumanIndividual) -> void:
@@ -12735,6 +12851,8 @@ const BODY_RESERVE_POPUP_MAX_POPULATION := 30
 # pronto, postazione piena e cantiere senza materiale spenti col gestore del magazzino (_warehouse_manager_active), che
 # se ne occupa lui; il cantiere resta comunque nella campanella.
 const DECAY_POPUP_MAX_POPULATION := 20
+# Vestiario consumato addosso (2026-12-08, richiesta utente): avviso spento oltre questi abitanti.
+const APPAREL_WORN_OUT_POPUP_MAX_POPULATION := 50
 
 
 func _warehouse_manager_active() -> bool:
@@ -12808,7 +12926,7 @@ func _on_individual_resource_decayed(individual: HumanIndividual, resource_name:
 # se l'individuo è quello selezionato.
 func _on_individual_apparel_worn_out(individual: HumanIndividual, resource_name: String) -> void:
 	_refresh_selected_individual_panel()
-	if not UserOptions.show_notification_popups:
+	if not UserOptions.show_notification_popups or human_individuals.size() > APPAREL_WORN_OUT_POPUP_MAX_POPULATION:
 		return
 	notification_popup.enqueue(
 		NotificationTypes.NotificationPopupType.RESOURCE_DECAYED,
@@ -16413,6 +16531,19 @@ func _on_kept_animal_slaughter_toggled(animal_id: int) -> void:
 	_refresh_selected_building_panel()
 
 
+# "Sposta" (2026-12-06): ordine per il lavoro "Trasferisci animali" (DomesticTransferService).
+func _on_kept_animal_move_toggled(animal_id: int) -> void:
+	DomesticTransferService.toggle_move(DomesticAnimalService.find_animal(game_data, animal_id))
+	_refresh_pending_entries()
+	_refresh_selected_building_panel()
+
+
+func _on_kept_animals_move_all(building: Building, on: bool) -> void:
+	DomesticTransferService.set_move_all(game_data, building, on)
+	_refresh_pending_entries()
+	_refresh_selected_building_panel()
+
+
 # Soglia "Macella oltre" della tettoia (2026-11-14, pezzo 2): 0 = ∞, mai oltre la capienza.
 func _on_slaughter_above_changed(building: Building, value: int) -> void:
 	if building == null or KeptAnimalService.capacity(building) <= 0:
@@ -16860,6 +16991,8 @@ func _refresh_military_tab() -> void:
 	if military_panel != null:
 		military_panel.setup(game_data, macro_world)
 	game_info_tabs.set_military_visible(MilitaryPanel.is_available(human_folk))
+	# Scheda 🌾 (2026-12-08): visibile con l'idea «Agricoltura paleolitica» (il campo), stessi momenti dello scudo.
+	game_info_tabs.set_agriculture_visible(human_folk != null and human_folk.completed_ideas.has(GameInfoTabs.AGRICULTURE_IDEA_ID))
 
 
 # Cassetto laterale (2026-10-07): figlio del CanvasLayer (fuori dalla sidebar, non la allarga), stile della sidebar,
@@ -19491,6 +19624,9 @@ func _setup_clock() -> void:
 	band_dialog = BandDialog.new()
 	add_child(band_dialog)
 	band_dialog.visibility_changed.connect(_on_blocking_dialog_visibility_changed.bind(band_dialog))
+	band_dialog.talk_requested.connect(_on_band_talk_requested)
+	band_dialog.refuse_requested.connect(_on_band_refuse_requested)
+	band_dialog.accept_requested.connect(_on_band_accept_requested)
 	# Popup delle scoperte (2026-09-28): bloccante come gli altri dialoghi, stesso motivo di posizione.
 	discovery_popup = DiscoveryPopup.new()
 	add_child(discovery_popup)
@@ -19624,6 +19760,35 @@ func _setup_clock() -> void:
 	speed_buttons[GameClockController.Speed.DEBUG].visible = DebugLogging.ENABLED
 	_update_play_pause_button()
 	speed_buttons[clock.speed].button_pressed = true
+
+# Velocità durante la razzia (2026-12-06, richiesta utente): finché una banda razzia o fugge col bottino la velocità è
+# 1× e i pulsanti delle velocità sono congelati; alla fine torna la velocità di prima. Quella di prima resta solo in
+# memoria: un caricamento a razzia in corso riparte da 1× e, finita, resta lì.
+var _raid_speed_locked: bool = false
+var _speed_before_raid: int = GameClockController.Speed.X1
+
+
+func _update_raid_speed_lock() -> void:
+	if macro_world == null or game_data == null or clock == null:
+		return
+	var raiding := false
+	for party in game_data.visitor_parties:
+		if party.party_type == VisitorTypes.PartyType.BAND and (party.phase == VisitorTypes.Phase.RAIDING or party.band_fleeing):
+			raiding = true
+			break
+	if raiding == _raid_speed_locked:
+		return
+	_raid_speed_locked = raiding
+	if raiding:
+		_speed_before_raid = clock.speed
+		clock.set_speed(GameClockController.Speed.X1)
+		speed_buttons[GameClockController.Speed.X1].button_pressed = true
+	else:
+		clock.set_speed(_speed_before_raid)
+		speed_buttons[_speed_before_raid].button_pressed = true
+	for speed in speed_buttons.keys():
+		speed_buttons[speed].disabled = raiding
+
 
 func _on_play_pause_pressed() -> void:
 	clock.toggle_play_pause()

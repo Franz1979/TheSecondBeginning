@@ -246,6 +246,13 @@ var _building_visible_positions: Dictionary = {}
 # _building_visible_positions sopra resta un dizionario a parte (già O(1), non dipende dalle
 # sorgenti, nessun motivo di fonderli).
 var _source_visible_positions: Dictionary = {}
+# Cerchi per persona, aggiornati a pezzi (2026-12-06, scatti 3D: gs_nebbia 4-6 ms per fotogramma col villaggio in movimento).
+# Vector2i -> int: quante sorgenti vedono la microcella (le chiavi sono esattamente _source_visible_positions).
+# _source_discs[i]: le microcelle del cerchio della sorgente i (stesso ordine di source_positions). Quando una sola
+# persona cambia microcella si toglie il suo vecchio cerchio e si aggiunge il nuovo: le celle che passano da 0 a 1 sono
+# "entrate", da 1 a 0 "uscite" — niente più cerchi di tutti, mark_seen di tutte le celle e confronto sull'insieme intero.
+var _source_cell_counts: Dictionary = {}
+var _source_discs: Array = []
 
 # Vector2i -> true: microcelle in cui gli animali si disegnano — in raggio ORA o dettaglio ancora
 # fresco (is_detail_fresh), cioè i due stati con velo trasparente o recent_overlay_alpha (vedi
@@ -688,14 +695,15 @@ func update_visibility(current_absolute_day: int, positions: Array[Vector2]) -> 
 	if not position_changed and not day_changed:
 		return
 	var previous_absolute_day := _last_drawn_absolute_day
+	# Solo se le posizioni sono DAVVERO cambiate (non se è cambiato solo il giorno): si rifanno i cerchi
+	# delle sole persone che hanno cambiato microcella, raccogliendo le celle entrate/uscite dall'insieme.
+	var entered: Dictionary = {}
+	var exited: Dictionary = {}
+	if position_changed:
+		_update_source_discs(_last_drawn_positions, positions, entered, exited)
 	_last_drawn_positions = positions.duplicate()
 	_last_drawn_absolute_day = current_absolute_day
 	_current_absolute_day = current_absolute_day
-	# Solo se le posizioni sono DAVVERO cambiate (non se è cambiato solo il giorno) — lo splat
-	# dipende unicamente da source_positions, rifarlo quando sono identiche a prima sarebbe lavoro
-	# sprecato (caso comune: sorgenti ferme, solo il giorno è avanzato).
-	if position_changed:
-		_source_visible_positions = _splat_source_visible_positions()
 	# Clear totale della cache tier/colore (vedi _cell_color_cache) SOLO se è cambiato il giorno —
 	# il decadimento dei tre tier dipende dal giorno corrente, determinare quali celle hanno appena
 	# superato una soglia costerebbe quanto ricalcolare tutto, quindi più semplice svuotare tutto
@@ -735,16 +743,99 @@ func update_visibility(current_absolute_day: int, positions: Array[Vector2]) -> 
 	# commento originale su "Il giorno, non solo le posizioni..." più sotto in questo file/nella
 	# cronologia). Step 3.3: non scrive più pixel qui dentro (quello è compito del delta sotto/del
 	# flush in _draw()) — solo last_seen_by_position + invalidazione cache/hint mirata.
-	_mark_seen_for_current_in_radius_positions()
+	#
+	# 2026-12-06: la memoria lavora a giorni, quindi una cella rimasta in raggio è già stata segnata oggi (quando è
+	# entrata, o al cambio giorno). Col solo spostamento basta segnare le celle appena entrate; il giro su tutto
+	# l'insieme resta al cambio giorno.
+	if day_changed:
+		_mark_seen_for_current_in_radius_positions()
+	else:
+		_mark_seen_entered_positions(entered)
 	if day_changed and previous_absolute_day >= 0:
 		_log_memory_exits(previous_absolute_day, current_absolute_day)
-	# Il delta in-raggio (vedi _update_in_radius_dirty_delta) dipende SOLO da quali posizioni sono
-	# in raggio, non dal giorno — se è cambiato solo il giorno, l'insieme in-raggio è identico a
-	# prima, nessun delta da calcolare (e comunque _full_flush_pending sopra copre già tutto se
-	# day_changed).
+	# Il delta in-raggio dipende SOLO da quali posizioni sono in raggio, non dal giorno — se è cambiato solo il
+	# giorno l'insieme in-raggio è identico a prima (e _full_flush_pending sopra copre già tutto). Dal 2026-12-06
+	# il delta arriva già fatto dai cerchi a pezzi (entered/exited), senza confrontare l'insieme intero.
 	if position_changed:
-		_update_in_radius_dirty_delta()
+		_apply_source_delta(entered, exited)
 	queue_redraw()
+
+
+# Cerchi a pezzi (vedi _source_cell_counts). Con lo stesso numero di sorgenti si rifanno solo i cerchi di chi ha cambiato
+# microcella; con un numero diverso (nascita, morte, qualcuno entrato o uscito dalla cella, primo giro) si rifanno tutti.
+# In entered/exited finisce solo il cambio netto: una cella uscita da un cerchio e rientrata in un altro nello stesso
+# giro non compare in nessuno dei due.
+func _update_source_discs(old_positions: Array[Vector2], new_positions: Array[Vector2], entered: Dictionary, exited: Dictionary) -> void:
+	if old_positions.size() != new_positions.size() or _source_discs.size() != new_positions.size():
+		var old_visible: Dictionary = _source_visible_positions
+		_source_cell_counts = {}
+		_source_discs = []
+		for p in new_positions:
+			var disc: Array[Vector2i] = _disc_cells(p)
+			_source_discs.append(disc)
+			for c in disc:
+				_source_cell_counts[c] = int(_source_cell_counts.get(c, 0)) + 1
+		var new_visible: Dictionary = {}
+		for c in _source_cell_counts:
+			new_visible[c] = true
+			if not old_visible.has(c):
+				entered[c] = true
+		for c in old_visible:
+			if not new_visible.has(c):
+				exited[c] = true
+		_source_visible_positions = new_visible
+		return
+	for i in range(new_positions.size()):
+		if Vector2i(new_positions[i].floor()) == Vector2i(old_positions[i].floor()):
+			continue
+		for c in _source_discs[i]:
+			var left: int = int(_source_cell_counts[c]) - 1
+			if left <= 0:
+				_source_cell_counts.erase(c)
+				_source_visible_positions.erase(c)
+				if entered.has(c):
+					entered.erase(c)
+				else:
+					exited[c] = true
+			else:
+				_source_cell_counts[c] = left
+		var disc: Array[Vector2i] = _disc_cells(new_positions[i])
+		_source_discs[i] = disc
+		for c in disc:
+			var count: int = int(_source_cell_counts.get(c, 0))
+			if count == 0:
+				_source_visible_positions[c] = true
+				if exited.has(c):
+					exited.erase(c)
+				else:
+					entered[c] = true
+			_source_cell_counts[c] = count + 1
+
+
+# mark_seen delle sole celle appena entrate nel raggio delle persone. Quelle già coperte da un edificio erano in raggio
+# anche prima (segnate allora), come nella guardia di _mark_seen_for_current_in_radius_positions.
+func _mark_seen_entered_positions(entered: Dictionary) -> void:
+	if fog_of_war_memory == null:
+		return
+	for pos in entered:
+		if _building_visible_positions.has(pos):
+			continue
+		_mark_seen_and_invalidate(pos)
+
+
+# Delta in-raggio dai soli cambi dei cerchi: stesso risultato di _update_in_radius_dirty_delta (le celle coperte da un
+# edificio restano in raggio comunque, quindi non cambiano), ma senza ricostruire e confrontare l'insieme intero.
+func _apply_source_delta(entered: Dictionary, exited: Dictionary) -> void:
+	for pos in entered:
+		if _building_visible_positions.has(pos):
+			continue
+		_dirty_positions[pos] = true # entrata nel raggio: da trasparente
+		_previous_in_radius_positions[pos] = true
+	for pos in exited:
+		if _building_visible_positions.has(pos):
+			continue
+		_dirty_positions[pos] = true # uscita dal raggio: da ricalcolare
+		_previous_in_radius_positions.erase(pos)
 
 
 # Step 3.3 — mark_seen per TUTTE le posizioni attualmente in raggio (source ∪ building), chiamato
@@ -827,23 +918,19 @@ func _update_in_radius_dirty_delta() -> void:
 # distanza vero per scartare gli angoli del quadrato che escono dal cerchio) — O(N × ~113) invece
 # di O(10.000 × N). `visible.has(pos): continue` evita di ri-testare una cella già marcata da una
 # sorgente precedente (utile quando più sorgenti sono vicine tra loro, es. un gruppo appena nato).
-func _splat_source_visible_positions() -> Dictionary:
-	var visible: Dictionary = {}
-	for source_pos in source_positions:
-		var min_x := int(floor(source_pos.x - visibility_radius))
-		var max_x := int(ceil(source_pos.x + visibility_radius))
-		var min_y := int(floor(source_pos.y - visibility_radius))
-		var max_y := int(ceil(source_pos.y + visibility_radius))
-		for y in range(maxi(min_y, 0), mini(max_y + 1, World.HEIGHT)):
-			for x in range(maxi(min_x, 0), mini(max_x + 1, World.WIDTH)):
-				var pos := Vector2i(x, y)
-				if visible.has(pos):
-
-					continue
-				var cell_center := Vector2(x + 0.5, y + 0.5)
-				if cell_center.distance_squared_to(source_pos) <= _radius_squared:
-					visible[pos] = true
-	return visible
+# Dal 2026-12-06 un cerchio per sorgente (vedi _update_source_discs), non più l'unione di tutti in un colpo.
+func _disc_cells(source_pos: Vector2) -> Array[Vector2i]:
+	var cells: Array[Vector2i] = []
+	var min_x := int(floor(source_pos.x - visibility_radius))
+	var max_x := int(ceil(source_pos.x + visibility_radius))
+	var min_y := int(floor(source_pos.y - visibility_radius))
+	var max_y := int(ceil(source_pos.y + visibility_radius))
+	for y in range(maxi(min_y, 0), mini(max_y + 1, World.HEIGHT)):
+		for x in range(maxi(min_x, 0), mini(max_x + 1, World.WIDTH)):
+			var cell_center := Vector2(x + 0.5, y + 0.5)
+			if cell_center.distance_squared_to(source_pos) <= _radius_squared:
+				cells.append(Vector2i(x, y))
+	return cells
 
 
 # Confronto per valore (non riferimento): due chiamate consecutive di update_visibility passano
@@ -852,11 +939,16 @@ func _splat_source_visible_positions() -> Dictionary:
 # Ordine rilevante (non un confronto per insieme): human_individuals viene iterato sempre nello
 # stesso ordine da GameScene, quindi due chiamate con lo stesso contenuto hanno sempre lo stesso
 # ordine — nessun bisogno di un confronto più costoso order-independent.
+#
+# Per microcella, non per posizione esatta (2026-12-06, scatti 3D: gs_nebbia 4-6 ms a ogni fotogramma): con il villaggio in
+# movimento quasi ogni fotogramma qualcuno si sposta di una frazione, e ogni volta si rifacevano cerchio di vista, mark_seen
+# e delta di tutte le persone. Conta solo la microcella in cui sta ciascuno: il cerchio si aggiorna quando qualcuno ne
+# cambia una (il bordo segue la persona con al più una microcella di ritardo, invisibile a quella scala).
 func _positions_equal(a: Array[Vector2], b: Array[Vector2]) -> bool:
 	if a.size() != b.size():
 		return false
 	for i in range(a.size()):
-		if a[i] != b[i]:
+		if Vector2i(a[i].floor()) != Vector2i(b[i].floor()):
 			return false
 	return true
 

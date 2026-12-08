@@ -18,7 +18,7 @@ extends RandomEvent
 const BAND_MIN_RATIO: float = 0.5
 const BAND_MAX_RATIO: float = 1.0
 const BAND_MIN_SIZE: int = 3
-const BAND_MAX_SIZE: int = 15
+const BAND_MAX_SIZE: int = 20
 # Arma -> peso (richiesta utente: soprattutto lance, qualche arco, qualche ascia).
 const WEAPON_WEIGHTS: Dictionary = {
 	"wooden_spear": 40.0,
@@ -87,11 +87,12 @@ func apply(context: RandomEventContext) -> bool:
 		var weapons: Array[String] = []
 		for member in party.members:
 			weapons.append(String(member.get("weapon", "")))
-		print("[BAND] Banda #%d in arrivo: %d uomini (adulti fertili e maturi del villaggio: %d), entra da %s (macrocella %s); armi %s; fame %s; forza %d; indole %s; atteggiamento %d (%s)." % [
+		print("[BAND] Banda #%d in arrivo: %d uomini (adulti fertili e maturi del villaggio: %d), entra da %s (macrocella %s); armi %s; fame %s; forza %d; indole %s; atteggiamento %d (%s); salute %d a testa." % [
 			party.id, size, adults, str(party.entry_point), str(party.macro_coords), str(weapons),
 			VisitorTypes.BandHunger.keys()[party.band_hunger], strength_tier,
 			VisitorTypes.BandNature.keys()[party.band_nature], party.band_attitude,
-			VisitorTypes.BandAttitude.keys()[BandVisitService.attitude_tier(party)]])
+			VisitorTypes.BandAttitude.keys()[BandVisitService.attitude_tier(party)],
+			int(party.members[0].get("health", 0.0)) if not party.members.is_empty() else 0])
 	return true
 
 

@@ -11,40 +11,68 @@ extends RefCounted
 
 
 static func collect(ctx: GameContext, provider: Dictionary, assigned: Dictionary) -> Array[Dictionary]:
-	var jobs: Array[Dictionary] = []
-	if ctx.game_data.drawer_orders.is_empty():
-		return jobs
-	var busy_counts: Dictionary = {}
-	for claimed_key in assigned["produce"].keys():
-		var building_id := int(String(claimed_key).get_slice(":", 0))
-		busy_counts[building_id] = int(busy_counts.get(building_id, 0)) + 1
+	var state: Dictionary = {}
+	collect_step(ctx, provider, assigned, state, 0)
+	return state["jobs"]
+
+
+# Ordini del cassetto a tappe (2026-12-07, scatti col cassetto pieno: 30+ ordini, 15–30 ms in un solo fotogramma del giro
+# della lista — JobBoardRound): un pezzo di ordini per chiamata finché il tempo `budget_usec` non è speso (almeno un
+# ordine per chiamata, così il giro avanza sempre; 0 = tutti in una volta, come `collect`). `state` è vuoto alla prima
+# chiamata e tiene fra le tappe: elenco degli ordini fotografato all'inizio, posti occupati, prenotazioni di zona, indice
+# e lavori raccolti ("jobs"). true quando gli ordini sono finiti. Assegnazioni e prenotazioni restano quelle dell'inizio,
+# come la firma del giro: un cambiamento a metà fa rifare la lista alla prima domanda.
+static func collect_step(ctx: GameContext, provider: Dictionary, assigned: Dictionary, state: Dictionary, budget_usec: int) -> bool:
 	# Tempi per tipo d'ordine (2026-10-24, assegnatore — JobBoardTimingService): "ordine:<tipo>", più "ordini (prima)" per
 	# le prenotazioni lette una volta sola.
 	var timing := JobBoardTimingService.is_enabled()
 	var started := JobBoardTimingService.now() if timing else 0
-	Perf3D.mark(&"gb_drawer_order") # TEMPORANEO misura bacheca: fin qui
-	var zone_claims := DrawerOrderService.collect_zone_claims(ctx.individuals)
-	Perf3D.mark(&"gbo_prenotazioni") # TEMPORANEO misura bacheca
-	if timing:
-		JobBoardTimingService.add("ordini (prima)", started)
-	for order in ctx.game_data.drawer_orders:
+	if state.is_empty():
+		var jobs: Array[Dictionary] = []
+		state["jobs"] = jobs
+		state["index"] = 0
+		state["orders"] = ctx.game_data.drawer_orders.duplicate()
+		if (state["orders"] as Array).is_empty():
+			return true
+		var busy_counts: Dictionary = {}
+		for claimed_key in assigned["produce"].keys():
+			var building_id := int(String(claimed_key).get_slice(":", 0))
+			busy_counts[building_id] = int(busy_counts.get(building_id, 0)) + 1
+		state["busy_counts"] = busy_counts
+		Perf3D.mark(&"gb_drawer_order") # TEMPORANEO misura bacheca: fin qui
+		state["zone_claims"] = DrawerOrderService.collect_zone_claims(ctx.individuals)
+		Perf3D.mark(&"gbo_prenotazioni") # TEMPORANEO misura bacheca
+		if timing:
+			JobBoardTimingService.add("ordini (prima)", started)
+	var orders: Array = state["orders"]
+	var jobs_out: Array[Dictionary] = state["jobs"]
+	var busy: Dictionary = state["busy_counts"]
+	var claims: Dictionary = state["zone_claims"]
+	var step_start := Time.get_ticks_usec()
+	var index := int(state["index"])
+	while index < orders.size():
+		var order: Dictionary = orders[index]
+		index += 1
 		# Ordini decisi da un inventario ancora in corso (2026-10-11): escono alla fine del conteggio.
 		if bool(order.get(StockRequestService.INVENTORY_PENDING_KEY, false)):
 			continue
 		var order_type := String(order.get("type", ""))
 		started = JobBoardTimingService.now() if timing else 0
 		if DrawerOrderService.is_zone_order_type(order_type):
-			jobs.append(_zone_job(ctx, provider, order, zone_claims))
+			jobs_out.append(_zone_job(ctx, provider, order, claims))
 		elif order_type == DrawerOrderService.TYPE_TRANSPORT:
-			jobs.append(_transport_job(ctx, provider, order))
+			jobs_out.append(_transport_job(ctx, provider, order))
 		elif order_type == DrawerOrderService.TYPE_PRODUCE:
-			jobs.append(_produce_job(ctx, provider, order, busy_counts))
+			jobs_out.append(_produce_job(ctx, provider, order, busy))
 		else:
 			continue
 		Perf3D.mark_count(StringName("gbo_" + order_type)) # TEMPORANEO misura bacheca: ordini di questo tipo
 		if timing:
 			JobBoardTimingService.add("ordine:%s" % order_type, started)
-	return jobs
+		if budget_usec > 0 and Time.get_ticks_usec() - step_start >= budget_usec:
+			break
+	state["index"] = index
+	return index >= orders.size()
 
 
 static func _produce_job(ctx: GameContext, provider: Dictionary, order: Dictionary, busy_counts: Dictionary) -> Dictionary:
@@ -109,6 +137,9 @@ static func _produce_job(ctx: GameContext, provider: Dictionary, order: Dictiona
 		blocked_reason = ProductionEvictionService.input_gate_reason(
 			ctx.world, building, recipe, JobBoardService.drawer_order_key(order_id), "ordine del cassetto #%d %s ×%d" % [order_id, recipe, quantity]
 		)
+	if timing: # TEMPORANEO misura bacheca (2026-12-07): ingredienti separati dal testo
+		JobBoardTimingService.add("produce: ingredienti", started)
+		started = JobBoardTimingService.now()
 	var from_warehouse := order.has(StockRequestService.ORDER_KEY)
 	var row_name := GameContext.tr_text("drawer_order_produce_row").format({"recipe": IconRegistry.get_resource_display_name(recipe), "quantity": quantity})
 	var building_text := (" @ %s #%d" % [building.building_type_name, building.id]) if building != null else ""
@@ -236,6 +267,11 @@ static func _transport_job(ctx: GameContext, provider: Dictionary, order: Dictio
 			"target": player_target.get_display_name() if player_target != null else "",
 		})
 	var icon: Dictionary = {"resource": resource_name}
+	var blocked_key := _transport_blocked_key(order) if pick.is_empty() else ""
+	# Mangiatoia (2026-12-06): "piena" e "nessun cibo nei magazzini" separati.
+	if pick.is_empty() and order.has(FeederStockService.FEEDER_TARGET_KEY):
+		blocked_key = FeederStockService.blocked_reason_key(ctx.game_data,
+			WarehouseManagerService.find_building(ctx.world, int(order[FeederStockService.FEEDER_TARGET_KEY])))
 	if is_fuel:
 		var fuel_target := WarehouseManagerService.find_building(ctx.world, int(order[FuelStockService.FUEL_TARGET_KEY]))
 		var fuel_quantity: Variant = quantity
@@ -264,7 +300,7 @@ static func _transport_job(ctx: GameContext, provider: Dictionary, order: Dictio
 		"microcell": Vector2i(target.micro_x, target.micro_y) if target != null else Vector2i(-1, -1), "reach_target": target,
 		"entry_kind": "drawer_order", "id": order_id, "sort": float(order_id) + DrawerOrderService.PRODUCE_JOB_SORT_OFFSET,
 		"assigned": false, "hidden": false, "warehouse": order.has(StockRequestService.ORDER_KEY),
-		"blocked_reason": "" if not pick.is_empty() else GameContext.tr_text(_transport_blocked_key(order)),
+		"blocked_reason": "" if blocked_key == "" else GameContext.tr_text(blocked_key),
 		"target": target, "provider": provider, "order": order,
 	}
 

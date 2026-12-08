@@ -5,7 +5,8 @@ extends Action
 # DomesticTransferJobProvider). All'arrivo sceglie quelli che ci stanno nello zaino (peso da vivo, DomesticAnimalRules.
 # live_carry_space_*), ciascuno con la conigliera/il pollaio con posto più vicino (DomesticTransferService.pick_for_transfer),
 # li segna "in trasporto" (DomesticAnimal.carried_by) e aggiunge dopo di sé, per ogni edificio d'allevamento, il cammino e
-# la tappa KeepAnimalAction che li sistema. Costa solo tempo (stamina 0); la skill Allevamento lo accorcia.
+# la tappa KeepAnimalAction che li sistema. Prima quelli con l'ordine "Sposta" (2026-12-06), verso un altro edificio dello
+# stesso tipo (DomesticTransferService.move_target). Costa solo tempo (stamina 0); la skill Allevamento lo accorcia.
 
 const DAYS_PER_ANIMAL: float = 0.002
 const MIN_DAYS: float = 0.004
@@ -52,7 +53,8 @@ func _resolve(individual: Variant) -> void:
 		_taken_count += (group["entries"] as Array).size()
 		steps.append(WalkAction.new(KeepAnimalAction.walk_point(individual, group["building"])))
 		steps.append(KeepAnimalAction.new(group["building"], group["entries"]))
-		descriptions.append("task_transfer_animals_step_walk_hutch")
+		descriptions.append("task_transfer_animals_step_walk_target" if bool(group.get("move", false))
+			else "task_transfer_animals_step_walk_hutch")
 		descriptions.append("task_transfer_animals_step_place")
 	task.insert_steps_after_current(steps, descriptions)
 

@@ -42,6 +42,8 @@ static func log_stop_reason(party: VisitorParty, live_cells: Dictionary, today: 
 			last_seen = int(cell.fog_of_war_renderer.fog_of_war_memory.last_seen_by_position.get(microcell, -1))
 	var seen := VisitorService.is_visible_now(live_cells, party.macro_coords, party.position)
 	var edge := VisitorService.band_edge_distance(party, world) if world != null else INF
+	var edge_building := VisitorService.band_edge_building(party, world) if world != null else null
+	var edge_label := "%s #%d" % [edge_building.building_type_name, edge_building.id] if edge_building != null else "nessuno"
 	var band_global := Vector2(party.macro_coords) * float(World.WIDTH) + party.position
 	var near := 0
 	var nearest_distance := INF
@@ -54,8 +56,8 @@ static func log_stop_reason(party: VisitorParty, live_cells: Dictionary, today: 
 		if distance < nearest_distance:
 			nearest_distance = distance
 			nearest_label = "#%d %s a %.1f (macrocella %s, %s)" % [member.id, member.name, distance, str(member.home_macro_coords), str(member.position.floor())]
-	print("[BAND] Banda #%d ferma: bordo del villaggio a %.1f (fermata a %.1f, atteggiamento %s); vista adesso %s; microcella %s, distanza dal centro %.1f; nebbia: memoria %s, vista l'ultima volta il giorno %d, oggi %d; abitanti entro %d: %d; il più vicino: %s." % [
-		party.id, edge, VisitorService.band_stop_distance(party), str(party.band_attitude), "sì" if seen else "no", str(microcell), party.position.distance_to(party.target_point),
+	print("[BAND] Banda #%d ferma: bordo del villaggio (%s) a %.1f (fermata a %.1f, atteggiamento %s); vista adesso %s; microcella %s, distanza dal centro %.1f; nebbia: memoria %s, vista l'ultima volta il giorno %d, oggi %d; abitanti entro %d: %d; il più vicino: %s." % [
+		party.id, edge_label, edge, VisitorService.band_stop_distance(party), str(party.band_attitude), "sì" if seen else "no", str(microcell), party.position.distance_to(party.target_point),
 		"presente" if has_memory else "ASSENTE", last_seen, today, int(STOP_LOG_RADIUS), near, nearest_label])
 
 
@@ -223,7 +225,13 @@ static func report(party: VisitorParty) -> Dictionary:
 		"outcome_text": GameContext.tr_text(OUTCOME_KEYS[party.band_outcome])
 			if party.band_outcome > 0 and party.band_outcome < OUTCOME_KEYS.size() else "",
 		"loot": party.band_loot,
+		# Pagata (2026-12-06): non è bottino ma quanto le abbiamo dato.
+		"loot_label": "band_report_tribute" if party.band_outcome == VisitorTypes.BandOutcome.PAID else "band_report_loot",
 		"by_building": by_building,
+		"burned": BandRaidService.burned_text(party.band_burned),
+		"kidnapped": BandRaidService.kidnapped_text(party.band_kidnapped),
+		# Scontro (2026-12-07): uccisi, feriti, liberati, nemici caduti e scappati feriti.
+		"combat": BandFightService.report_lines(party.band_combat),
 	}
 
 
@@ -232,7 +240,24 @@ const DEFENSE_IDEA_ID := "village_defense"
 
 # Frase dell'esito per VisitorTypes.BandOutcome (NONE senza frase).
 const OUTCOME_KEYS: Array[String] = ["", "band_outcome_left_in_peace", "band_outcome_raid_success", "band_outcome_raid_empty",
-	"band_outcome_nothing_to_take", "band_outcome_repelled_by_walls"]
+	"band_outcome_nothing_to_take", "band_outcome_repelled_by_walls", "band_outcome_paid", "band_outcome_repelled_by_fight"]
+
+
+# Consegnato tutto quello che chiedevano (2026-12-06, Accettiamo): la banda si porta via le merci (BandTalkService.TRIBUTE)
+# e se ne va in pace, avviso marrone; esperienza militare nessuna.
+static func _leave_paid(party: VisitorParty, game_data: GameData, world: World, now: float, effects: GameEffects,
+		individuals: Array[HumanIndividual]) -> void:
+	BandTalkService.recall_talker(party, individuals)
+	party.band_loot = (party.band_talk.get(BandTalkService.TRIBUTE, {}) as Dictionary).duplicate()
+	party.band_outcome = VisitorTypes.BandOutcome.PAID
+	BandHistoryService.record_outcome(game_data, party, now)
+	if DebugLogging.ENABLED:
+		print("[BAND] Banda #%d: pagata con %s, se ne va in pace." % [party.id, str(party.band_loot)])
+	if effects != null:
+		effects.notify(NotificationTypes.NotificationPopupType.BAND_LEFT, GameContext.tr_text("notification_band_paid"), false,
+			NotificationTypes.target_party(party.id))
+	if VisitorService.dismiss(party, world) and DebugLogging.ENABLED:
+		print("[BAND] Banda #%d riparte verso %s." % [party.id, str(party.exit_point)])
 
 
 # Contenuto della finestra della banda (BandDialog.open_band), frasi già tradotte, numeri solo nel log [BAND]:
@@ -272,6 +297,17 @@ static func describe(party: VisitorParty, game_data: GameData, world: World, ind
 			if party.band_nature >= 0 and party.band_nature < NATURE_KEYS.size() else "",
 		"attitude": attitude_tier(party),
 		"attitude_text": GameContext.tr_text(ATTITUDE_KEYS[attitude_tier(party)]) if attitude_tier(party) >= 0 else "",
+		# Parlaci (2026-12-06, BandTalkService).
+		"talking": BandTalkService.is_talking(individuals, party),
+		"talker_name": BandTalkService.talker_name(individuals, party),
+		"talked": BandTalkService.has_talked(party),
+		"demand": BandTalkService.demand(party),
+		"stock": BandTalkService.village_stock(party, world) if BandTalkService.has_talked(party) else {},
+		# Accettiamo (2026-12-06): accordo preso; cosa manca per poterlo prendere (testo, "" = c'è tutto).
+		"accepted": BandTalkService.is_accepted(party),
+		"missing_text": BandRaidService.loot_text(BandTalkService.missing(party, world)) if BandTalkService.has_talked(party) else "",
+		"refused": bool(party.band_talk.get(BandTalkService.REFUSED, false)),
+		"has_chief": BandTalkService.has_chief(),
 	}
 
 
@@ -324,8 +360,18 @@ static func tick(game_data: GameData, world: World, now: float, effects: GameEff
 		if party.party_type != VisitorTypes.PartyType.BAND:
 			continue
 		# Chi vede i razziatori scappa (2026-12-04), finché razziano o fuggono col bottino.
-		if party.phase == VisitorTypes.Phase.RAIDING or party.band_fleeing:
-			BandRaidService.scare_villagers(party, individuals, world, game_data)
+		if party.phase == VisitorTypes.Phase.RAIDING:
+			BandRaidService.scare_villagers(party, individuals, world, game_data, now)
+			# Rapimenti (2026-12-06): chi capita a tiro durante la razzia.
+			BandRaidService.try_kidnap(party, individuals, game_data, now)
+		elif party.band_fleeing:
+			# Lotta del rapito (2026-12-08): la banda se ne va, chi lotta ancora viene portato via.
+			BandFightService.end_struggles(party, individuals, game_data)
+			# Razzia finita (2026-12-07): nessuno scappa più, ma tutti stanno a distanza dalla banda che se ne va.
+			BandRaidService.keep_clear(party, individuals, world, game_data)
+		# Scontri uno contro uno (2026-12-07, passo 2a — BandFightService): uno scambio al secondo.
+		if party.phase == VisitorTypes.Phase.RAIDING:
+			BandFightService.tick(party, individuals, world, game_data, now)
 		# Razzia finita (2026-12-03): tutti hanno il loro carico, la banda fugge; avviso col bottino.
 		if party.phase == VisitorTypes.Phase.RAIDING:
 			# Varco nelle mura (2026-12-06, passo 2a — BandBreachService): se si apre una via chi è a mani vuote riparte;
@@ -361,16 +407,47 @@ static func tick(game_data: GameData, world: World, now: float, effects: GameEff
 				# tenuto. In tutti e due i casi esperienza militare +8 (al posto del +10 della razzia subita).
 				var walls_held := not party.band_breach.is_empty() and bool(party.band_breach.get(BandBreachService.GIVEN_UP, false))
 				var loot := BandRaidService.finish_raid(party, world)
-				if walls_held and loot.is_empty():
-					party.band_outcome = VisitorTypes.BandOutcome.REPELLED_BY_WALLS
+				# Chi era scappato riprende il lavoro subito, non quando la banda esce dalla mappa (2026-12-07, richiesta
+				# utente); resta lontano dalla banda (BandRaidService.keep_clear).
+				DangerFleeService.end_danger(individuals, BandRaidService.danger_id(party))
+				# Incendio alla partenza (2026-12-06): solo se le mura non li hanno respinti.
+				if not walls_held:
+					BandRaidService.burn_on_leave(party, world, game_data, now, effects)
+				# Scontro (2026-12-07, passo 2a): a mani vuote e senza rapiti dopo aver combattuto = respinta combattendo.
+				var fought := BandFightService.fought(party.band_combat)
+				# Banda rotta (2026-12-07, BandFightService.REPORT_ROUTED): respinta combattendo anche col bottino o i rapiti.
+				if BandFightService.is_routed(party):
+					party.band_outcome = VisitorTypes.BandOutcome.REPELLED_BY_FIGHT
+				elif loot.is_empty() and party.band_kidnapped.is_empty() and (walls_held or fought):
+					party.band_outcome = VisitorTypes.BandOutcome.REPELLED_BY_FIGHT if fought 						else VisitorTypes.BandOutcome.REPELLED_BY_WALLS
 				BandHistoryService.record_outcome(game_data, party, now)
-				if walls_held:
+				# Esperienza militare: una sola voce, al posto del +10 della razzia subita (decisione 2026-12-07).
+				if party.band_outcome == VisitorTypes.BandOutcome.REPELLED_BY_FIGHT:
+					MilitaryExperienceService.add_repelled_by_fight(world)
+				elif fought:
+					MilitaryExperienceService.add_raid_fought(world)
+				elif walls_held:
 					MilitaryExperienceService.add_walls_held(world)
 				else:
 					MilitaryExperienceService.add_raid_suffered(world)
-				if effects != null:
+				if effects != null and party.band_outcome == VisitorTypes.BandOutcome.REPELLED_BY_FIGHT:
+					effects.notify(NotificationTypes.NotificationPopupType.BAND_REPELLED,
+						GameContext.tr_text("notification_band_repelled_by_fight"), false, NotificationTypes.target_party(party.id))
+				elif effects != null and fought:
+					# Scontro (2026-12-07, richiesta utente): avviso generico, i dettagli (uccisi, feriti, liberati, nemici
+					# caduti) nel resoconto che si apre quando escono dalla mappa.
+					effects.notify(NotificationTypes.NotificationPopupType.BAND_RAID_LOOT,
+						GameContext.tr_text("notification_band_raid_fought_kidnapped" if not party.band_kidnapped.is_empty()
+							else "notification_band_raid_fought"), false, NotificationTypes.target_party(party.id))
+				elif effects != null:
 					# Il bottino in breve; il resoconto si apre da solo quando escono dalla mappa (GameScene._on_band_raid_suffered).
-					if walls_held and loot.is_empty():
+					# Con dei rapiti (2026-12-06, richiesta utente: un avviso solo, i nomi nel resoconto) l'avviso lo dice, al
+					# posto degli altri.
+					if not party.band_kidnapped.is_empty():
+						effects.notify(NotificationTypes.NotificationPopupType.BAND_RAID_LOOT,
+							GameContext.tr_text("notification_band_raid_kidnapped").format({"count": party.band_kidnapped.size()}),
+							false, NotificationTypes.target_party(party.id))
+					elif walls_held and loot.is_empty():
 						effects.notify(NotificationTypes.NotificationPopupType.BAND_REPELLED,
 							GameContext.tr_text("notification_band_repelled_by_walls"), false, NotificationTypes.target_party(party.id))
 					elif walls_held:
@@ -385,6 +462,17 @@ static func tick(game_data: GameData, world: World, now: float, effects: GameEff
 			continue
 		if party.phase != VisitorTypes.Phase.STAYING:
 			continue
+		BandTalkService.log_talker_status(party, individuals, now)
+		# Parlaci (2026-12-06, richiesta utente): finché qualcuno viene a parlare, e poi per il tempo della risposta, la
+		# banda aspetta anche oltre la fine della sosta.
+		var talk_wait := BandTalkService.wait_for_talk(party, individuals, now, effects)
+		# Accettiamo (2026-12-06): si aspetta la consegna; consegnato tutto = se ne va in pace; scaduto = razzia intera.
+		var tribute := BandTalkService.tick_tribute(party, game_data, now, effects)
+		if tribute == BandTalkService.TributeState.PAID:
+			_leave_paid(party, game_data, world, now, effects, individuals)
+			continue
+		if tribute == BandTalkService.TributeState.WAITING:
+			continue
 		if party.depart_day < 0.0:
 			var stay_days := randf_range(STAY_DAYS_MIN, STAY_DAYS_MAX)
 			party.depart_day = now + stay_days
@@ -397,10 +485,12 @@ static func tick(game_data: GameData, world: World, now: float, effects: GameEff
 				effects.notify(NotificationTypes.NotificationPopupType.BAND_ARRIVED,
 					GameContext.tr_text("notification_band_arrived_known" if has_defense() else "notification_band_arrived")
 						.format({"count": party.members.size()}), false, NotificationTypes.target_party(party.id))
-		elif now >= party.depart_day:
+		elif (now >= party.depart_day and not talk_wait) or tribute == BandTalkService.TributeState.FAILED:
 			# Fine sosta (2026-12-03, richiesta utente — passo 2, prima delle scelte del giocatore): attaccano o no secondo
 			# l'atteggiamento finale. Per ora l'attacco è solo l'avviso; poi se ne vanno comunque.
 			var attack := will_raid(party)
+			# Chi stava venendo a parlare torna al lavoro (2026-12-06, BandTalkService).
+			BandTalkService.recall_talker(party, individuals)
 			if DebugLogging.ENABLED:
 				print("[BAND] Banda #%d fine sosta: atteggiamento %d: %s." % [party.id, party.band_attitude,
 					"ATTACCA" if attack else "se ne va"])
@@ -412,6 +502,8 @@ static func tick(game_data: GameData, world: World, now: float, effects: GameEff
 				BandHistoryService.record_raid_start(game_data, party, now)
 				continue
 			party.band_outcome = VisitorTypes.BandOutcome.NOTHING_TO_TAKE if attack else VisitorTypes.BandOutcome.LEFT_IN_PEACE
+			# Consegnato in parte e poi niente da razziare (2026-12-06): si portano via almeno quello.
+			party.band_loot = (party.band_talk.get(BandTalkService.TRIBUTE, {}) as Dictionary).duplicate()
 			BandHistoryService.record_outcome(game_data, party)
 			# Attacco senza niente da prendere (2026-12-03, richiesta utente): un avviso che chiude quello d'attacco.
 			if attack and effects != null:

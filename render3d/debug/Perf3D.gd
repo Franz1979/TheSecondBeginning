@@ -10,7 +10,7 @@ extends RefCounted
 
 const INTERVAL := 3.0
 # Interruttore (2026-11-23): false = niente misure, niente righe [PERF3D], tasti F3/F4/F9-F12 inattivi.
-const ENABLED := false
+const ENABLED := false # spento per una prova (2026-12-06), da riaccendere
 
 static var _last := 0
 static var _frame: Dictionary = {} # voce -> usec di questo fotogramma
@@ -25,6 +25,9 @@ static var _frame_usec_max := 0
 static var _gpu_total := 0.0
 static var _gpu_max := 0.0
 static var _cpu_render_total := 0.0
+static var _process_total := 0.0 # TEMPORANEO (2026-12-06): media e peggiore del process di Godot sull'intervallo
+static var _process_max := 0.0
+static var _bench_sink := 0
 static var _draw_calls := 0
 static var _objects := 0
 static var _primitives := 0
@@ -123,6 +126,9 @@ static func tick(viewport: Viewport, view_3d_active: bool) -> void:
 	_gpu_total += gpu
 	_gpu_max = maxf(_gpu_max, gpu)
 	_cpu_render_total += RenderingServer.viewport_get_measured_render_time_cpu(rid)
+	var process_ms := Performance.get_monitor(Performance.TIME_PROCESS) * 1000.0
+	_process_total += process_ms
+	_process_max = maxf(_process_max, process_ms)
 	_draw_calls += int(Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME))
 	_objects += int(Performance.get_monitor(Performance.RENDER_TOTAL_OBJECTS_IN_FRAME))
 	_primitives += int(Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME))
@@ -155,6 +161,14 @@ static func tick(viewport: Viewport, view_3d_active: bool) -> void:
 	for split_key in ["draw 3d", "draw ombre", "draw 2d", "oggetti 3d", "oggetti ombre", "oggetti 2d"]:
 		split_parts.append("%s %d" % [split_key, int(int(_split.get(split_key, 0)) / f)])
 	lines.append("[PERF3D]   divisi: " + ", ".join(split_parts))
+	# TEMPORANEO (2026-12-06): process medio sull'intervallo, tempo del fotogramma fuori da process e render CPU, e un banco
+	# di lavoro fisso (sempre lo stesso conto): se il banco sale, è il processore che va più piano (calore/risparmio).
+	# Il "process" di Godot qui non è affidabile (esce più lungo del fotogramma intero): stampato solo il banco CPU.
+	lines.append("[PERF3D]   tempi: banco CPU %.2f ms" % _cpu_bench())
+	lines.append(_canvas_count_line(viewport)) # TEMPORANEO (2026-12-07): chi fa crescere gli oggetti 2D
+	var drawer_line := TaskAssignmentPanel.debug_count_line() # TEMPORANEO misura del cassetto (2026-12-07)
+	if drawer_line != "":
+		lines.append(drawer_line)
 	_split.clear()
 	var names := _total.keys()
 	names.sort_custom(func(a, b): return int(_total[a]) > int(_total[b]))
@@ -181,10 +195,22 @@ static func tick(viewport: Viewport, view_3d_active: bool) -> void:
 	_gpu_total = 0.0
 	_gpu_max = 0.0
 	_cpu_render_total = 0.0
+	_process_total = 0.0
+	_process_max = 0.0
 	_draw_calls = 0
 	_objects = 0
 	_primitives = 0
 	_start = now
+
+
+# TEMPORANEO (2026-12-06): lavoro fisso, sempre uguale; il suo tempo dice solo quanto va veloce il processore adesso.
+static func _cpu_bench() -> float:
+	var start := Time.get_ticks_usec()
+	var x := 0
+	for i in range(100000):
+		x += (i * 7) % 13
+	_bench_sink = x
+	return (Time.get_ticks_usec() - start) / 1000.0
 
 
 static func _read_keys() -> void:
@@ -215,3 +241,52 @@ static func _pressed(key: Key) -> bool:
 	var was := bool(_keys_down.get(key, false))
 	_keys_down[key] = down
 	return down and not was
+
+
+# TEMPORANEO (2026-12-07, oggetti 2D che crescono con la vista 3D): elementi 2D visibili raggruppati per CanvasLayer e
+# per figlio diretto del CanvasLayer (il pannello); "mondo" = fuori da ogni CanvasLayer. "a schermo" = Control il cui
+# rettangolo tocca lo schermo (i Node2D contano sempre). In testa il numero totale di nodi, per vedere se crescono.
+static func _canvas_count_line(viewport: Viewport) -> String:
+	var groups: Dictionary = {} # "layer/pannello" -> [visibili, a schermo]
+	var screen := viewport.get_visible_rect()
+	for child in viewport.get_children():
+		_canvas_count_walk(child, "mondo", "", groups, screen)
+	var keys := groups.keys()
+	keys.sort_custom(func(a, b): return int(groups[a][0]) > int(groups[b][0]))
+	var parts := PackedStringArray()
+	for i in range(mini(keys.size(), 10)):
+		var key: String = keys[i]
+		parts.append("%s %d (a schermo %d)" % [key, int(groups[key][0]), int(groups[key][1])])
+	return "[PERF3D]   2D: nodi %d | %s" % [int(Performance.get_monitor(Performance.OBJECT_NODE_COUNT)), ", ".join(parts)]
+
+
+static func _canvas_count_walk(node: Node, layer: String, panel: String, groups: Dictionary, screen: Rect2) -> void:
+	if node is CanvasLayer:
+		if not (node as CanvasLayer).visible:
+			return
+		layer = String(node.name)
+		panel = ""
+	elif node is CanvasItem:
+		if not (node as CanvasItem).visible:
+			# Un CanvasLayer sotto un nodo nascosto si disegna lo stesso: si scende solo a cercare quelli.
+			for child in node.get_children():
+				_canvas_count_walk_layers_only(child, groups, screen)
+			return
+		if panel == "":
+			panel = String(node.name)
+		var key := "%s/%s" % [layer, panel]
+		var entry: Array = groups.get(key, [0, 0])
+		entry[0] = int(entry[0]) + 1
+		if not (node is Control) or (node as Control).get_global_rect().intersects(screen):
+			entry[1] = int(entry[1]) + 1
+		groups[key] = entry
+	for child in node.get_children():
+		_canvas_count_walk(child, layer, panel, groups, screen)
+
+
+static func _canvas_count_walk_layers_only(node: Node, groups: Dictionary, screen: Rect2) -> void:
+	if node is CanvasLayer:
+		_canvas_count_walk(node, "", "", groups, screen)
+		return
+	for child in node.get_children():
+		_canvas_count_walk_layers_only(child, groups, screen)

@@ -63,7 +63,7 @@ static func print_chain(text: String) -> void:
 # Righe [INGREDIENTI] della regola "niente posto senza ingredienti per un ciclo" (2026-12-05, richiesta utente —
 # ProductionEvictionService.update_input_gate): un ordine "Produci" trattenuto in coda perché mancano gli ingredienti, e
 # quando li ha e può prendere il posto. Solo ai cambi di stato. Accese per la prova; da spegnere a prova finita.
-const SHOW_INPUT_GATE_LOGS := true
+const SHOW_INPUT_GATE_LOGS := false
 
 static func print_input_gate(text: String) -> void:
 	if SHOW_INPUT_GATE_LOGS:
@@ -483,7 +483,7 @@ const SHOW_JOB_BOARD_LOGS := false
 # Tempi della lista dei lavori (2026-10-24, fase 0 dell'assegnatore, docs/progetto_assegnatore_unico_lavori.md —
 # JobBoardTimingService): [JOB BOARD TIMING] per ogni domanda "c'è un lavoro per lui?" calcolata sopra 2 ms (voce per
 # voce) e un riepilogo al secondo (chiamanti, liste rifatte, picco del fotogramma). Acceso per la misura; solo log.
-const SHOW_JOB_BOARD_TIMING_LOGS := false
+const SHOW_JOB_BOARD_TIMING_LOGS := false # TEMPORANEO acceso per gli ordini Produci (2026-12-07); spento per una prova, da riaccendere
 # Tempi della pesca (2026-10-31, misura temporanea — richiesta utente): [FISH TIMING] quando un tentativo di pesca
 # (FishAction._attempt) o la scelta di un altro punto (FishAction._series_spot_empty) supera FISH_TIMING_SLOW_MSEC. La
 # parte della bacheca (bersaglio, riva raggiungibile, presa) esce in [JOB BOARD TIMING]. Da togliere dopo la misura.

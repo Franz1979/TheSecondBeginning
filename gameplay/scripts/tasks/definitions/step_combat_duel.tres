@@ -1,0 +1,8 @@
+[gd_resource type="Resource" script_class="TaskStepDefinition" format=3]
+
+[ext_resource type="Script" uid="uid://d3sri3tos2u4f" path="res://gameplay/scripts/tasks/task_step_definition.gd" id="1_step_duel"]
+
+[resource]
+script = ExtResource("1_step_duel")
+action_type = 64
+step_description = "task_combat_duel_step"

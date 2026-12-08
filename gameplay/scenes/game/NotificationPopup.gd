@@ -35,6 +35,7 @@ const VISIT_TYPES: Array[NotificationTypes.NotificationPopupType] = [
 	NotificationTypes.NotificationPopupType.BAND_RAID_LOOT,
 	NotificationTypes.NotificationPopupType.BAND_RAID_NOTHING,
 	NotificationTypes.NotificationPopupType.BAND_REPELLED,
+	NotificationTypes.NotificationPopupType.MERCHANT_DEAL_EXPIRED,
 	# Mercanti o famiglia stanchi di aspettare davanti al cancello chiuso (2026-12-05).
 	NotificationTypes.NotificationPopupType.VISITORS_GAVE_UP,
 ]

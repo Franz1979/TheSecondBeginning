@@ -41,6 +41,8 @@ static func collect(ctx: GameContext, provider: Dictionary, _assigned: Dictionar
 		if not building_signatures.has(building_id):
 			_storage_answers_by_building.erase(building_id)
 	var storage_by_resource: Dictionary = {}
+	# Massimo delle scorte (2026-12-07): le risorse arrivate al massimo non contano come "da portare".
+	var at_max := VillageStockService.names_at_max(ctx.game_data, ctx.world) if not ctx.game_data.ground_piles.is_empty() else {}
 	for pile in ctx.game_data.ground_piles:
 		if pile.resources.is_empty() or not pile.carcasses.is_empty() or GroundPileService.is_locked(pile):
 			continue
@@ -57,7 +59,12 @@ static func collect(ctx: GameContext, provider: Dictionary, _assigned: Dictionar
 		if timing:
 			JobBoardTimingService.add("mucchi: righe, nome", part_started)
 			part_started = JobBoardTimingService.now()
-		var blocked_reason := "" if is_assigned or has_storage(ctx.world, pile, storage_by_resource, building_signatures) else GameContext.tr_text("task_assignment_pile_no_storage")
+		var blocked_reason := ""
+		if not is_assigned:
+			if is_all_at_max(pile, at_max):
+				blocked_reason = GameContext.tr_text("task_assignment_pile_stock_at_max")
+			elif not has_storage(ctx.world, pile, storage_by_resource, building_signatures, at_max):
+				blocked_reason = GameContext.tr_text("task_assignment_pile_no_storage")
 		if timing:
 			JobBoardTimingService.add("mucchi: righe, magazzino", part_started)
 		listed_keys[key] = true
@@ -150,8 +157,11 @@ static func rejection(ctx: GameContext, worker: HumanIndividual, job: Dictionary
 	if assign_rejection != HumanIndividual.ASSIGN_OK:
 		return assign_rejection
 	var reachable := PathfindingService.reachability_for(worker)
+	var at_max := VillageStockService.names_at_max(ctx.game_data, ctx.world)
+	if is_all_at_max(pile, at_max):
+		return "scorte al massimo"
 	for resource_name in pile.get_resource_names():
-		if pile.get_quantity(resource_name) > 0 and worker.can_carry_one_unit_when_empty(resource_name) \
+		if pile.get_quantity(resource_name) > 0 and not at_max.has(resource_name) and worker.can_carry_one_unit_when_empty(resource_name) \
 				and WarehouseSelectionService.find_best(ctx.world, worker.position, worker.home_macro_coords, resource_name, 1, [], reachable) != null:
 			if timing: # TEMPORANEO misura bacheca
 				JobBoardTimingService.add("pile: magazzino", started)
@@ -311,9 +321,25 @@ static func _building_signatures(world: World) -> Dictionary:
 # Senza raggiungibilità né limite di distanza la risposta non dipende dalla posizione del mucchio: basta
 # WarehouseSelectionService.any_accepts (stessa risposta di find_best != null, un giro solo).
 # building_signatures (2026-10-28): con le firme degli edifici, le risposte per edificio dalla memoria del fornitore.
-static func has_storage(world: World, pile: GroundPile, by_resource: Dictionary = {}, building_signatures: Dictionary = {}) -> bool:
+# true se ogni risorsa presente nel mucchio è al massimo delle scorte (2026-12-07): il mucchio resta a terra, motivo
+# "Scorte al massimo". Un mucchio con anche solo una risorsa sotto il massimo resta prendibile (si porta solo quella).
+static func is_all_at_max(pile: GroundPile, at_max: Dictionary) -> bool:
+	if at_max.is_empty():
+		return false
+	var any_present := false
 	for resource_name in pile.get_resource_names():
 		if pile.get_quantity(resource_name) <= 0:
+			continue
+		any_present = true
+		if not at_max.has(resource_name):
+			return false
+	return any_present
+
+
+# `at_max` (2026-12-07, VillageStockService.names_at_max): risorse al massimo, saltate come se non ci fossero.
+static func has_storage(world: World, pile: GroundPile, by_resource: Dictionary = {}, building_signatures: Dictionary = {}, at_max: Dictionary = {}) -> bool:
+	for resource_name in pile.get_resource_names():
+		if pile.get_quantity(resource_name) <= 0 or at_max.has(resource_name):
 			continue
 		if not by_resource.has(resource_name):
 			by_resource[resource_name] = WarehouseSelectionService.any_accepts(

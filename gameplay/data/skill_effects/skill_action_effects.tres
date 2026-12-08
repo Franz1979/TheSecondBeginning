@@ -60,6 +60,11 @@ effects_by_action_key = {
 "skill": "skill_hunting",
 "skill_max": 1000.0
 },
+"combat_strike": {
+"bonus": 0.5,
+"skill": "skill_military",
+"skill_max": 1000.0
+},
 "rite": {
 "bonus": 0.5,
 "skill": "skill_ritual",

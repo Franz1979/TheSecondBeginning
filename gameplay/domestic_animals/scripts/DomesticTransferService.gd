@@ -9,6 +9,9 @@ extends RefCounted
 # TakeAnimalsAction, KeepAnimalAction con voci "animal_id"). Stateless, statico.
 
 const SKILL_EFFECT_KEY := "husbandry"
+# Voce di KeepAnimalAction di un animale con "Sposta" (2026-12-06): id dell'edificio da cui parte, per tornarci se all'arrivo
+# non c'è più posto da nessuna parte.
+const MOVE_FROM_KEY := "move_from"
 
 
 # true per un edificio d'allevamento (conigliera, pollaio: specie fissa), false per la tettoia delle gabbie.
@@ -44,7 +47,7 @@ static func waiting_animals(game_data: GameData, world: World, species: String) 
 	var result: Array[DomesticAnimal] = []
 	for animal in game_data.domestic_animals:
 		if animal.species != species or animal.is_wild or animal.building_id < 0 or animal.slaughter_requested \
-				or animal.carried_by >= 0:
+				or animal.carried_by >= 0 or animal.move_requested:
 			continue
 		if is_breeding_building(WarehouseManagerService.find_building(world, animal.building_id)):
 			continue
@@ -132,7 +135,8 @@ static func shelter_waiting(game_data: GameData, shelter: Building) -> Array[Dom
 	if shelter == null:
 		return result
 	for animal in game_data.domestic_animals:
-		if animal.building_id == shelter.id and not animal.is_wild and not animal.slaughter_requested and animal.carried_by < 0:
+		if animal.building_id == shelter.id and not animal.is_wild and not animal.slaughter_requested and animal.carried_by < 0 \
+				and not animal.move_requested:
 			# Specie grosse (2026-11-19, stalla passo 1): in braccio no, si porteranno con la cavezza (passo 2). Intanto
 			# restano nel recinto: contano in attesa (waiting_animals), quindi non si macellano se una stalla ha posto.
 			if KeptAnimalService.is_big_species(animal.species):
@@ -142,9 +146,97 @@ static func shelter_waiting(game_data: GameData, shelter: Building) -> Array[Dom
 	return result
 
 
-# Quelli di shelter_waiting la cui specie ha posto in un edificio d'allevamento (contando i posti prenotati `reserved`).
+# --- Sposta (2026-12-06, richiesta utente: svuotare una tettoia senza demolirla) ---
+
+# Animali piccoli di `shelter` con l'ordine "Sposta", non in trasporto né da macellare, in ordine di id. I grossi andranno
+# con la cavezza (passo 3).
+static func move_waiting(game_data: GameData, shelter: Building) -> Array[DomesticAnimal]:
+	var result: Array[DomesticAnimal] = []
+	if shelter == null:
+		return result
+	for animal in game_data.domestic_animals:
+		if animal.building_id != shelter.id or not animal.move_requested or animal.slaughter_requested or animal.carried_by >= 0:
+			continue
+		if KeptAnimalService.is_big_species(animal.species):
+			continue
+		result.append(animal)
+	result.sort_custom(func(a: DomesticAnimal, b: DomesticAnimal) -> bool: return a.id < b.id)
+	return result
+
+
+# Destinazione di "Sposta" per `animal` che sta in `from`: l'edificio più vicino dello stesso tipo (tettoia → tettoia,
+# allevamento → allevamento), diverso da `from`, con posto per la sua specie (contando i posti prenotati `reserved`; un
+# selvatico mai in allevamento). null se nessuno.
+static func move_target(game_data: GameData, world: World, animal: DomesticAnimal, from: Building, reserved: Array) -> Building:
+	var best: Building = null
+	var best_distance := INF
+	if world == null or animal == null or from == null:
+		return best
+	var macro := Vector2i(from.macro_x, from.macro_y)
+	for building in world.buildings:
+		if building == from or KeptAnimalService.is_breeding(building) != KeptAnimalService.is_breeding(from):
+			continue
+		if not KeptAnimalService.has_room_for(game_data, building, animal.species, reserved, animal.is_wild):
+			continue
+		var distance := Vector2(Vector2i(building.macro_x, building.macro_y) - macro).length()
+		if distance < best_distance:
+			best_distance = distance
+			best = building
+	return best
+
+
+# Animali di `building` a cui si può dare o togliere "Sposta" dal pannello: piccoli, non da macellare, non in trasporto.
+static func move_candidates(game_data: GameData, building: Building) -> Array[DomesticAnimal]:
+	var result: Array[DomesticAnimal] = []
+	if building == null:
+		return result
+	for animal in DomesticAnimalService.get_kept_animals(game_data, building.id):
+		if animal.slaughter_requested or animal.carried_by >= 0 or KeptAnimalService.is_big_species(animal.species):
+			continue
+		result.append(animal)
+	return result
+
+
+# Pulsante sulla riga di un animale: mette o toglie l'ordine "Sposta" (non a chi è già in braccio o da macellare).
+static func toggle_move(animal: DomesticAnimal) -> void:
+	if animal == null or animal.carried_by >= 0 or animal.slaughter_requested:
+		return
+	animal.move_requested = not animal.move_requested
+
+
+# "Sposta tutti" / "Annulla": l'ordine a tutti i move_candidates di `building` (`on`), o tolto a tutti.
+static func set_move_all(game_data: GameData, building: Building, on: bool) -> void:
+	for animal in move_candidates(game_data, building):
+		animal.move_requested = on
+
+
+# Quanti di `animals` (stessa tettoia `from`) trovano posto con "Sposta", prenotando un posto a testa in una copia di
+# `reserved`. Per il pannello: il pulsante si accende solo se c'è posto.
+static func movable_count(game_data: GameData, world: World, animals: Array[DomesticAnimal], from: Building,
+		reserved: Array) -> int:
+	var simulated := reserved.duplicate()
+	var count := 0
+	for animal in animals:
+		var target := move_target(game_data, world, animal, from, simulated)
+		if target == null:
+			continue
+		simulated.append({"building_id": target.id, "species": animal.species})
+		count += 1
+	return count
+
+
+# Quelli da portare via da `shelter` adesso: con "Sposta" e un posto di destinazione, poi (solo dalla tettoia delle gabbie)
+# i domestici di shelter_waiting la cui specie ha posto in un edificio d'allevamento (contando i posti prenotati `reserved`).
 static func transferable(game_data: GameData, world: World, shelter: Building, reserved: Array) -> Array[DomesticAnimal]:
 	var result: Array[DomesticAnimal] = []
+	var simulated := reserved.duplicate()
+	for animal in move_waiting(game_data, shelter):
+		var target := move_target(game_data, world, animal, shelter, simulated)
+		if target != null:
+			simulated.append({"building_id": target.id, "species": animal.species})
+			result.append(animal)
+	if is_breeding_building(shelter):
+		return result
 	var room := {}
 	for animal in shelter_waiting(game_data, shelter):
 		if not room.has(animal.species):
@@ -190,20 +282,29 @@ static func pick_for_transfer(game_data: GameData, world: World, individuals: Ar
 	var space_left := free_space(worker)
 	var today := game_data.get_absolute_day()
 	var macro := Vector2i(shelter.macro_x, shelter.macro_y)
-	for animal in shelter_waiting(game_data, shelter):
+	# Prima gli ordini "Sposta" (2026-12-06), poi i domestici della tettoia verso l'allevamento.
+	var moving := move_waiting(game_data, shelter)
+	var candidates: Array[DomesticAnimal] = moving.duplicate()
+	if not is_breeding_building(shelter):
+		candidates.append_array(shelter_waiting(game_data, shelter))
+	for animal in candidates:
 		var band := age_band_of(animal, today)
 		var space := KeptAnimalService.live_space(animal.species, band)
 		if space > space_left:
 			continue
-		var target := nearest_breeding_building(game_data, world, animal.species, macro, reserved)
+		var is_move := moving.has(animal)
+		var target := move_target(game_data, world, animal, shelter, reserved) if is_move \
+			else nearest_breeding_building(game_data, world, animal.species, macro, reserved)
 		if target == null:
 			continue
 		var entry := transfer_entry(animal, band, target.id)
+		if is_move:
+			entry[MOVE_FROM_KEY] = shelter.id
 		reserved.append(entry)
 		space_left -= space
 		animal.carried_by = worker.id
 		if not groups.has(target.id):
-			groups[target.id] = {"building": target, "entries": []}
+			groups[target.id] = {"building": target, "entries": [], "move": is_move}
 		groups[target.id]["entries"].append(entry)
 		DebugLogging.print_event("[TRANSFER] #%d %s prende %s #%d dalla tettoia #%d per %s #%d" % [worker.id, worker.name,
 			animal.species, animal.id, shelter.id, target.building_type_name, target.id])

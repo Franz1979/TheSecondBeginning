@@ -1,0 +1,14 @@
+[gd_resource type="Resource" script_class="StrategicHintRules" format=3]
+
+[ext_resource type="Script" path="res://gameplay/advice/scripts/StrategicHintRules.gd" id="1_hint"]
+
+[resource]
+script = ExtResource("1_hint")
+id = "waste_no_pit"
+title_key = "advice_waste_no_pit_title"
+paragraph_keys = Array[String](["advice_waste_no_pit_p1"])
+tip_keys = Array[String](["advice_waste_no_pit_tip_build"])
+trigger_days = 0
+repeat_days = 30
+min_population = 0
+visible_seconds = 25.0

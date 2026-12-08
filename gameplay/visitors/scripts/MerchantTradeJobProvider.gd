@@ -8,7 +8,7 @@ extends RefCounted
 #     aspetta ancora qualcuno del villaggio (MerchantVisitService.is_waiting_negotiator). Chi lo prende (adulti) va dai
 #     mercanti e tratta (trade_negotiate.tres: Walk -> MerchantNegotiateAction).
 #   - Passo B, "Porta ai mercanti" ("trade:<id carovana>:<posto>", al più MerchantVisitService.MAX_CARRIERS insieme,
-#     richiesta utente: "carichi divisi col tetto di 3"): dopo la trattativa (MerchantVisitService.is_delivering) le merci
+#     richiesta utente: "carichi divisi col tetto di 3", 6 dal 2026-12-06): dopo la trattativa (MerchantVisitService.is_delivering) le merci
 #     offerte vanno portate. Ogni lavoro è un carico: una risorsa, quanto entra nello zaino (vuoto) di chi lo prende, dal
 #     magazzino più vicino (trade_deliver.tres: Walk -> Retrieve -> Walk ai mercanti -> MerchantDeliverAction). Si
 #     mostrano tanti posti liberi quanti carichi restano da assegnare (stima a LOAD_SPACE_ESTIMATE per carico).
@@ -16,7 +16,10 @@ extends RefCounted
 
 const TASK_NAME := "task_trade_negotiate_name"
 const DELIVER_TASK_NAME := "task_trade_deliver_name"
-const TASK_NAMES: Array[String] = [TASK_NAME, DELIVER_TASK_NAME]
+# Consegna alla banda dopo Accettiamo (2026-12-06, BandTalkService.accept): stesso lavoro, nome e passi suoi (band_deliver.tres).
+const BAND_DELIVER_TASK_NAME := "task_band_deliver_name"
+const DELIVER_TASK_NAMES: Array[String] = [DELIVER_TASK_NAME, BAND_DELIVER_TASK_NAME]
+const TASK_NAMES: Array[String] = [TASK_NAME, DELIVER_TASK_NAME, BAND_DELIVER_TASK_NAME]
 const KIND := "trade"
 const ROLE_NEGOTIATE := "negotiate"
 const ROLE_DELIVER := "deliver"
@@ -51,6 +54,7 @@ static func collect(ctx: GameContext, provider: Dictionary, _assigned: Dictionar
 			for resource_name in left:
 				left_space += float(left[resource_name]) * maxf(1.0, MerchantVisitService.unit_space(resource_name))
 			var open_loads := ceili(left_space / LOAD_SPACE_ESTIMATE)
+			var band := party.party_type == VisitorTypes.PartyType.BAND
 			for slot in range(MerchantVisitService.MAX_CARRIERS):
 				var assigned := carriers.has(slot)
 				if not assigned:
@@ -58,7 +62,9 @@ static func collect(ctx: GameContext, provider: Dictionary, _assigned: Dictionar
 						continue
 					open_loads -= 1
 				jobs.append(_job(party, provider, "%s:%d:%d" % [KIND, party.id, slot], ROLE_DELIVER, slot, assigned,
-					"task_trade_deliver_job_name", "task_trade_deliver_job_tooltip", "consegna %d alla carovana #%d" % [slot + 1, party.id]))
+					"task_band_deliver_job_name" if band else "task_trade_deliver_job_name",
+					"task_band_deliver_job_tooltip" if band else "task_trade_deliver_job_tooltip",
+					("consegna %d alla banda #%d" if band else "consegna %d alla carovana #%d") % [slot + 1, party.id]))
 	return jobs
 
 
@@ -132,7 +138,8 @@ static func build_task(ctx: GameContext, worker: HumanIndividual, job: Dictionar
 static func _build_deliver_task(ctx: GameContext, worker: HumanIndividual, party: VisitorParty, slot: int) -> Task:
 	if not worker.carried_resources.is_empty() or worker.max_carry_capacity <= 0.0:
 		return null
-	var definition := TaskDefinitionCache.get_definition(TaskBuilderService.TRADE_DELIVER_TASK_DEFINITION_PATH)
+	var definition := TaskDefinitionCache.get_definition(TaskBuilderService.BAND_DELIVER_TASK_DEFINITION_PATH
+		if party.party_type == VisitorTypes.PartyType.BAND else TaskBuilderService.TRADE_DELIVER_TASK_DEFINITION_PATH)
 	if definition == null:
 		return null
 	var others: Array = []
@@ -227,7 +234,7 @@ static func _deliver_task_of(member: HumanIndividual, party_id: int) -> Task:
 	if member == null:
 		return null
 	for task in JobWorkScanService.open_tasks(member):
-		if task.task_name == DELIVER_TASK_NAME and int(task.context.get(MerchantVisitService.CONTEXT_PARTY_ID, -1)) == party_id:
+		if DELIVER_TASK_NAMES.has(task.task_name) and int(task.context.get(MerchantVisitService.CONTEXT_PARTY_ID, -1)) == party_id:
 			return task
 	return null
 
@@ -266,7 +273,7 @@ static func workers(ctx: GameContext, job: Dictionary) -> Array[HumanIndividual]
 			if not deliver and task.task_name == TASK_NAME:
 				result.append(member)
 				break
-			if deliver and task.task_name == DELIVER_TASK_NAME and int(task.context.get(MerchantVisitService.CONTEXT_SLOT, -1)) == slot:
+			if deliver and DELIVER_TASK_NAMES.has(task.task_name) and int(task.context.get(MerchantVisitService.CONTEXT_SLOT, -1)) == slot:
 				result.append(member)
 				break
 	return result

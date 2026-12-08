@@ -85,8 +85,7 @@ func _resolve_member_apparel_colors(member: Dictionary) -> void:
 		return
 	# Banda (2026-12-01): tinta e copricapo propri di ciascuno (vedi BAND_CLOTHES_COLORS), fissi per membro.
 	if member.get("role", VisitorTypes.MemberRole.ADULT) == VisitorTypes.MemberRole.BAND_MEMBER:
-		var rng := RandomNumberGenerator.new()
-		rng.seed = hash([party.id if party != null else 0, _member_body_colors.size()])
+		var rng := _band_member_rng(party.id if party != null else 0, _member_body_colors.size())
 		_member_body_colors.append(BAND_CLOTHES_COLORS[rng.randi() % BAND_CLOTHES_COLORS.size()])
 		if rng.randf() < BAND_CAP_CHANCE:
 			_member_cap_colors.append(BAND_CAP_COLORS[rng.randi() % BAND_CAP_COLORS.size()])
@@ -125,7 +124,32 @@ func _draw() -> void:
 		var angle := VisitorService.get_member_facing(party, i).angle()
 		draw_set_transform(VisitorService.get_member_position(party, i) * CELL_SIZE, angle, Vector2.ONE * member_scale)
 		_draw_member(member, phase, i)
+		# Rapito al seguito (2026-12-06, BandRaidService.try_kidnap): dietro il suo razziatore, coi suoi colori.
+		var captive: Dictionary = member.get("captive", {})
+		# Rapito nello stato "rapito" (2026-12-07): lo disegna la sua vista di abitante; qui solo quelli dei salvataggi precedenti.
+		if not captive.is_empty() and int(captive.get("individual_id", -1)) == -1:
+			draw_set_transform(BandRaidService.captive_position(party, i) * CELL_SIZE, angle,
+				Vector2.ONE * _resolve_member_scale(captive))
+			_draw_figure(captive, phase, captive_body_color(captive), Color(0, 0, 0, 0))
 	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+
+
+# Colore del busto del rapito (salvato al rapimento; letto anche dal 3D).
+# Tinta dei vestiti dell'uomo `index` della banda `party_id` (2026-12-07): la stessa del disegno, per il corpo a terra
+# (CombatService.kill_enemy).
+static func band_body_color(party_id: int, index: int) -> Color:
+	return BAND_CLOTHES_COLORS[_band_member_rng(party_id, index).randi() % BAND_CLOTHES_COLORS.size()]
+
+
+static func _band_member_rng(party_id: int, index: int) -> RandomNumberGenerator:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = hash([party_id, index])
+	return rng
+
+
+static func captive_body_color(captive: Dictionary) -> Color:
+	var html := String(captive.get("body_color", ""))
+	return Color.html(html) if html != "" and Color.html_is_valid(html) else HumanIndividualView.SKIN_COLOR
 
 
 # Stesse forme di HumanIndividualView._draw (gambe, busto, capelli lunghi per le donne, spalle, testa, viso,
@@ -133,11 +157,17 @@ func _draw() -> void:
 func _draw_member(member: Dictionary, phase: float, index: int) -> void:
 	if has_travois(member):
 		HumanIndividualView.draw_towed_travois_on(self)
+	var clothing_color: Color = _member_body_colors[index] if index < _member_body_colors.size() else HumanIndividualView.SKIN_COLOR
+	var cap_color: Color = _member_cap_colors[index] if index < _member_cap_colors.size() else Color(0, 0, 0, 0)
+	_draw_figure(member, phase, clothing_color, cap_color)
+
+
+# Una figura (membro o rapito al seguito) con i colori dati; calotta trasparente = nessun copricapo.
+func _draw_figure(member: Dictionary, phase: float, clothing_color: Color, cap_color: Color) -> void:
 	var skin := HumanIndividualView.SKIN_COLOR
 	var hair_color: Color = HumanIndividualView.HAIR_COLOR_BY_TRAIT.get(
 		member.get("hair_color", HumanTypes.HairColor.BROWN), HumanIndividualView.HAIR_COLOR_BY_TRAIT[HumanTypes.HairColor.BROWN]
 	)
-	var clothing_color: Color = _member_body_colors[index] if index < _member_body_colors.size() else HumanIndividualView.SKIN_COLOR
 	var is_female: bool = member.get("sex", HumanTypes.Sex.MALE) == HumanTypes.Sex.FEMALE
 	var leg_offset := _swing(phase, HumanIndividualView.LEG_SWING_FORWARD_AMPLITUDE, HumanIndividualView.LEG_SWING_BACKWARD_AMPLITUDE)
 	var leg_offset_other := _swing(-phase, HumanIndividualView.LEG_SWING_FORWARD_AMPLITUDE, HumanIndividualView.LEG_SWING_BACKWARD_AMPLITUDE)
@@ -157,10 +187,10 @@ func _draw_member(member: Dictionary, phase: float, index: int) -> void:
 	draw_circle(Vector2(_swing(phase, arm_amp_f, arm_amp_b), HumanIndividualView.SHOULDER_SIDE_OFFSET), HumanIndividualView.SHOULDER_RADIUS, clothing_color)
 	draw_circle(Vector2.ZERO, HumanIndividualView.HEAD_RADIUS, hair_color)
 	# Copricapo (2026-10-11): stessa calotta di HumanIndividualView._draw_head_cap.
-	if index < _member_cap_colors.size() and _member_cap_colors[index].a > 0.0:
+	if cap_color.a > 0.0:
 		draw_circle(
 			Vector2(-HumanIndividualView.HEAD_RADIUS * HumanIndividualView.HEAD_CAP_OFFSET_BACK, 0.0),
-			HumanIndividualView.HEAD_RADIUS * HumanIndividualView.HEAD_CAP_RADIUS_SCALE, _member_cap_colors[index]
+			HumanIndividualView.HEAD_RADIUS * HumanIndividualView.HEAD_CAP_RADIUS_SCALE, cap_color
 		)
 	# Viso: un ovale di pelle sul davanti della testa (approssima la lente testa/viso di HumanIndividualView).
 	_draw_ellipse(Vector2(HumanIndividualView.HEAD_RADIUS * 0.55, 0.0), HumanIndividualView.HEAD_RADIUS * 0.4,

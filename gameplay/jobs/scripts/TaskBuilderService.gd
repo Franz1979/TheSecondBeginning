@@ -38,6 +38,8 @@ const HEAL_TASK_DEFINITION_PATH := "res://gameplay/scripts/tasks/definitions/hea
 const TRADE_NEGOTIATE_TASK_DEFINITION_PATH := "res://gameplay/scripts/tasks/definitions/trade_negotiate.tres"
 # Porta ai mercanti (2026-11-29, passo B): Walk al magazzino -> Retrieve -> Walk ai mercanti -> MerchantDeliverAction.
 const TRADE_DELIVER_TASK_DEFINITION_PATH := "res://gameplay/scripts/tasks/definitions/trade_deliver.tres"
+# Porta alla banda (2026-12-06, Accettiamo): come trade_deliver.tres, coi passi a nome della banda.
+const BAND_DELIVER_TASK_DEFINITION_PATH := "res://gameplay/scripts/tasks/definitions/band_deliver.tres"
 # Animale venduto ai mercanti (2026-11-29, passo 2a): stesso nome di task del carico, presa dall'edificio invece del magazzino.
 const TRADE_DELIVER_ANIMAL_TASK_DEFINITION_PATH := "res://gameplay/scripts/tasks/definitions/trade_deliver_animal.tres"
 

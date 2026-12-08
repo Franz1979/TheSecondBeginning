@@ -68,10 +68,21 @@ func _resolve(individual: Variant, context: Dictionary) -> void:
 		# Selvatico appena catturato (voce senza animal_id): solo tettoie (2026-11-17, richiesta utente). Domestico comprato dai
 		# mercanti (2026-11-29, "domestic"): come un domestico.
 		var wild := moving == null and not bool(entry.get("domestic", false))
+		# "Sposta" (2026-12-06): un selvatico resta selvatico anche spostato (mai in allevamento).
+		var move_from := int(entry.get(DomesticTransferService.MOVE_FROM_KEY, -1))
+		if moving != null and move_from >= 0:
+			wild = moving.is_wild
+			# Riportato a casa (nessun posto altrove all'arrivo): resta lì, l'ordine "Sposta" resta per quando ci sarà posto.
+			if building != null and moving.building_id == building.id:
+				moving.carried_by = -1
+				DebugLogging.print_event("[TRANSFER] #%d %s: %s #%d riportato nella %s #%d" % [individual.id, individual.name,
+					species, moving.id, building.building_type_name, building.id])
+				continue
 		if KeptAnimalService.has_room_for(game_data, building, species, reserved, wild):
 			if moving != null:
 				moving.building_id = building.id
 				moving.carried_by = -1
+				moving.move_requested = false
 				if led_id >= 0:
 					LedAnimalService.finish(game_data, led_id)
 				DebugLogging.print_event("[TRANSFER] #%d %s: %s #%d nella %s #%d" % [individual.id, individual.name, species,
@@ -91,7 +102,16 @@ func _resolve(individual: Variant, context: Dictionary) -> void:
 			continue
 		var macro: Vector2i = Vector2i(building.macro_x, building.macro_y) if building != null else individual.home_macro_coords
 		var other: Building = null
-		if moving != null:
+		if moving != null and move_from >= 0:
+			# "Sposta": un altro edificio dello stesso tipo con posto, altrimenti di nuovo a casa.
+			var origin := WarehouseManagerService.find_building(world, move_from)
+			other = DomesticTransferService.move_target(game_data, world, moving, origin, reserved) if origin != null else null
+			if other == null and origin != null and origin.id == moving.building_id:
+				other = origin
+			if other == null:
+				other = DomesticTransferService.nearest_breeding_building(game_data, world, species, macro, reserved) \
+					if not moving.is_wild else null
+		elif moving != null:
 			other = DomesticTransferService.nearest_breeding_building(game_data, world, species, macro, reserved)
 		else:
 			var micro := Vector2i(building.micro_x, building.micro_y) if building != null else Vector2i(-1, -1)
@@ -147,7 +167,11 @@ func _insert_reroutes(individual: Variant, rerouted: Dictionary) -> void:
 	for group in rerouted.values():
 		steps.append(WalkAction.new(walk_point(individual, group["building"])))
 		steps.append(KeepAnimalAction.new(group["building"], group["entries"]))
-		descriptions.append("task_transfer_animals_step_walk_hutch" if _is_transfer else "task_empty_trap_step_walk_shelter")
+		var is_move := Dictionary((group["entries"] as Array)[0]).has(DomesticTransferService.MOVE_FROM_KEY)
+		if is_move:
+			descriptions.append("task_transfer_animals_step_walk_target")
+		else:
+			descriptions.append("task_transfer_animals_step_walk_hutch" if _is_transfer else "task_empty_trap_step_walk_shelter")
 		descriptions.append("task_transfer_animals_step_place" if _is_transfer else "task_empty_trap_step_keep_animal")
 	task.insert_steps_after_current(steps, descriptions)
 

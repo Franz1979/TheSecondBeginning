@@ -118,6 +118,8 @@ const RESOURCE_ICON_NODES := {
 	"oat_cake": preload("res://simulation/scripts/ui/OatCakeIcon.gd"),
 	# Paglia (2026-11-15): covone di steli legati (StrawIcon).
 	"straw": preload("res://simulation/scripts/ui/StrawIcon.gd"),
+	# Fieno (2026-12-06): mucchietto sciolto di erba secca verde-gialla, senza laccio (HayIcon).
+	"hay": preload("res://simulation/scripts/ui/HayIcon.gd"),
 	# Letame (2026-11-17): mucchio bruno con fili di paglia (ManureIcon).
 	"manure": preload("res://simulation/scripts/ui/ManureIcon.gd"),
 	# Segale selvatica (2026-11-15, era il miglio): la stessa spiga, grigio-verde (WildRyeIcon).
@@ -481,6 +483,14 @@ static func get_resource_icon_node(resource_name: String) -> Control:
 		apparel_icon.resource_name = resource_name
 		return apparel_icon
 	return null
+
+
+# true se get_resource_icon_node darebbe un'icona disegnata (non un'immagine): senza crearla (2026-12-07, BakedIcon).
+static func has_drawn_resource_icon(resource_name: String) -> bool:
+	if RESOURCE_ICON_NODES.has(resource_name):
+		return true
+	var rules := CaloricCalculator.get_caloric_source_rules(resource_name)
+	return rules != null and rules.category == SecondaryResourceTypes.Category.APPAREL
 
 
 # "" se building_type_name non ha ancora un'icona emoji qui (es. "pebble_circle", che ne ha una

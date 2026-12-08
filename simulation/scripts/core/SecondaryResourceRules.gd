@@ -354,6 +354,24 @@ extends Resource
 # suo e uno della munizione, e probabilità di colpire e danno usano la forza d'attacco della munizione (HuntService).
 @export var required_ammo_category: int = -1
 
+@export_group("Combat")
+# Valori di guerra (2026-12-06, richiesta utente — scontro con la banda). Solo per il combattimento contro uomini: la
+# caccia NON li legge (resta su attack_power). Li hanno gli oggetti con categoria COMBAT, più le munizioni (le frecce: il
+# danno di un tiro d'arco è quello della munizione, come nella caccia). In guerra si colpisce da lontano solo con le armi a
+# munizioni (required_ammo_category >= 0, oggi l'arco, gittata max_range); tutte le altre, lance comprese, solo corpo a
+# corpo (decisione 2026-12-06: la lancia in guerra non si scaglia).
+#   colpisce? = curva(combat_handling) × skill Militare di chi attacca × difesa di chi è colpito
+#   danno     = combat_attack × armatura di chi è colpito (oggi 1, neutra)
+# Quanto è facile andare a segno con l'oggetto (entra in una curva x / (x + K), mai 100%). 0 = non serve a colpire.
+@export var combat_handling: int = 0
+# Danno di un colpo a segno, sulla scala della salute degli uomini (HumanRules.base_max_health, 5000). 0 = non fa male.
+@export var combat_attack: int = 0
+# Quanto aiuta a parare nel corpo a corpo (abbassa la probabilità di essere colpiti). Con più oggetti si sommano le
+# difese di un'arma e di uno scudo; tra due armi conta la migliore.
+@export var combat_defense: int = 0
+# Quanto aiuta a parare i colpi a distanza (frecce, lance lanciate); 0 = non para da lontano (le armi), alto = scudo.
+@export var combat_ranged_defense: int = 0
+
 @export_group("Trap")
 # Trappole da piazzare (2026-11-07, capanna del trappoliere — TrapService). Lavoro della zona in cui va (WorkAreaTypes.JOBS:
 # "hunt" per le trappole di terra, "fish" per quelle d'acqua); "" = non è una trappola.

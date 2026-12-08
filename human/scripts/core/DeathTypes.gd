@@ -27,4 +27,10 @@ enum DeathCause {
 	# Sete (2026-10-30, richiesta utente): ThirstService.DEHYDRATION_DAYS giorni con l'acqua nel corpo a zero
 	# (ThirstService.apply_drain, morte immediata da GameSimulation.tick_frame).
 	DEHYDRATION,
+	# Rapimento (2026-12-06, richiesta utente — razzia della banda, BandRaidService.try_kidnap): la persona lascia il
+	# villaggio viva, portata via dalla banda. Stessa uscita della morte (GameTimeService._kill_individual: famiglia,
+	# casa, lavori, felicità) ma senza corpo e senza il popup di morte (l'avviso è della banda).
+	KIDNAPPED,
+	# Ucciso in combattimento (2026-12-07, richiesta utente — CombatService.kill_villager): salute a 0 per un colpo.
+	KILLED_IN_COMBAT,
 }

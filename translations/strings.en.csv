@@ -109,6 +109,7 @@ task_assignment_requeue_tooltip,Takes the job away from whoever is doing it and 
 task_assignment_burial_cannot_cancel,A burial cannot be cancelled.
 task_assignment_pile_cannot_cancel,A pile cannot be cancelled.
 task_assignment_pile_no_storage,No storage accepts it
+task_assignment_pile_stock_at_max,Stock at maximum
 task_assignment_setting_collect_piles,Collect abandoned piles
 task_assignment_setting_collect_piles_tooltip,Piles on the ground that no one is carrying away enter the queue and are taken to storage by whoever is free.
 pending_pile,Pile · {resources}
@@ -431,6 +432,9 @@ death_cause_starvation,starvation
 death_cause_illness,illness
 death_cause_wounds,wounds
 death_cause_dehydration,dehydration
+death_cause_kidnapped,"kidnapping"
+death_cause_killed_in_combat,killed in combat
+combat_enemy_body_name,Band stranger
 birth_verb_male,born
 birth_verb_female,born
 offspring_word_male,son
@@ -652,6 +656,7 @@ task_reject_too_young,{name} is too young to {activity}.
 task_reject_age_not_allowed,{name} is not the right age to {activity}.
 task_reject_low_stamina,{name} does not have enough energy to {activity}: rest first.
 task_reject_sick,{name} is too weak to {activity}: sick and must rest.
+task_reject_captive,{name} cannot {activity}: kidnapped by the band.
 task_reject_generic,{name} cannot {activity} right now.
 task_activity_hunt,go hunting
 task_activity_produce,produce
@@ -1090,6 +1095,7 @@ quarry_order_dialog_count,Stones to quarry
 quarry_series_stopped,"{name}: quarrying stopped at {done}/{total}: {reason}"
 series_stop_no_storage,no storage has room for {resource}
 series_stop_no_room,has no room to carry {resource}
+series_stop_stock_at_max,stock at maximum for {resource}
 series_stop_no_tool,missing the tool for {tools}
 series_stop_no_rock,no rock with stone in the area
 series_stop_zone_gone,the area is no longer available
@@ -1371,6 +1377,8 @@ pending_stock_dry_rack_full,Drying rack full
 pending_stock_dry_missing,Missing: {resource}
 pending_stock_dry_blocked,No drying rack with room or nothing to bring
 pending_stock_feeder_blocked,"Feeder full, or no storage with this food"
+pending_stock_feeder_blocked_full,Feeder full
+pending_stock_feeder_blocked_no_food,No food for these animals in the storehouses
 pending_stock_bedding_blocked,"Bedding full, or no storage with straw"
 pending_stock_manure_blocked,"No manure to take away, or no manure heap or Pit with room"
 pending_stock_live_product_blocked,"Nothing to collect, or no storage with room"
@@ -1705,6 +1713,8 @@ village_naming_confirmation_confirm,Name it
 notification_village_named,The village is now called {village}
 domestic_animal_dog,Dog
 game_info_tab_animals,Animals
+game_info_tab_agriculture,Agriculture
+agriculture_tab_placeholder,Agriculture tab: coming soon.
 domestic_animals_empty,No domestic animals.
 domestic_animal_male,male
 domestic_animal_female,female
@@ -1721,7 +1731,7 @@ discovery_first_domesticated_wolf_gift_p1,"If a wolf can live with us, perhaps o
 discovery_first_domesticated_wolf_gift_p2,"The villagers begin to look differently at the animals they hunt: some of them, one day, might stay in the village instead of ending up on the fire."
 idea_village_chief,Village chief
 idea_village_chief_summary,The village recognizes a leader.
-idea_village_chief_description,"Among those who sit in the circle, one alone speaks for all: the village chief."
+idea_village_chief_description,"Among those who sit in the circle, one alone speaks for all: the village chief. With a band of strangers you will be able to show your strength and, when talking to them, offer less than they ask."
 idea_role_assignment,Role assignment
 idea_role_assignment_summary,Everyone has a fixed task in the village.
 idea_role_assignment_description,"The chief entrusts each person with a role: who coordinates the work, who keeps the stores."
@@ -1782,6 +1792,9 @@ rite_village_assembly_name,Village grand council
 task_village_assembly_name,Village grand council
 notification_political_rite_success,{rite}: the meeting went well
 notification_political_rite_quarrel,{rite}: the meeting ended in a quarrel
+notification_star_vigil_clear,"Star vigil: clear sky, the village saw the stars"
+notification_star_vigil_seen_by_guide,"Star vigil: cloudy sky, but the guide spotted a star through the clouds"
+notification_star_vigil_cloudy,"Star vigil: cloudy sky, no stars"
 building_selection_village_center,This building is the village center
 individual_loyalty_frozen_tooltip,Loyalty is born when the village receives a name
 warehouse_rule_fuel_edit_tooltip,"Wanted fuel stock, per building type"
@@ -1821,9 +1834,12 @@ notification_wild_animal_attack,{species}: {name} was attacked!
 task_flee_name,Fleeing danger
 task_flee_step_run,Running to shelter
 task_flee_step_wait,Waiting in shelter
+task_captive_name,Kidnapped
+task_captive_step,Dragged away by the band
 danger_predator,Predator
 danger_fire,Fire
 wound_bite,bite
+wound_battle,battle wound
 illness_wound_infection,infection
 notification_wild_animal_driven_off,"{species}: driven off by {names}"
 wild_animal_driven_off_dogs,the dogs ({count})
@@ -2070,7 +2086,7 @@ building_kept_species_any_fixed,Any (now {species})
 building_kept_species_tooltip,"Species kept here, one only. None: the shelter stays up but takes no animals, and drop baskets don't count it. Any: the first animal to enter decides it, until the shelter is empty again. Catches of other species are butchered on the spot."
 building_kept_species_eats,They eat: {foods} (calories per unit).
 building_kept_species_locked_tooltip,"With animals inside the species can't be changed: the shelter must be empty first."
-building_kept_animal_row,"{name}, {sex}, age {age}"
+building_kept_animal_row,"{name} {sex}, age {age}"
 idea_animal_husbandry,Animal Husbandry
 idea_animal_husbandry_summary,"Domesticated animals leave the cages: each species has its own building, where it eats, breeds and makes a mess. Hay will feed them in winter."
 idea_animal_husbandry_description,"Those who have learned to catch animals alive and keep them in cages realize that, with the right shelter and steady care, they can live and multiply beside the village. Each domesticated species will have its own building, which keeps only domestic animals: it can be built once that species has been domesticated in the cage shelter (the rabbit hutch with the first domestic rabbit, the chicken coop with the first hen)."
@@ -2291,7 +2307,7 @@ building_crop_sown_line,Sown {sown} oz · they sprout in {season}
 building_crop_sprouted_line,Sown {sown} oz → sprouts: {sprouts}
 building_crop_sprouted_tooltip,"While the species is wild, each ounce sown sprouts, and each sprout ripens, with a chance equal to its domestication progress: at first little comes up. The yield per plant also grows with progress. Every ounce sown, sprout and plant reaped earns domestication points."
 building_crop_next_mature,"They ripen in {season}, then Reaping"
-building_crop_ready_line,"Ripe plants: {mature} → reap by the end of {season}, or they rot"
+building_crop_ready_line,"Ripe plants: {mature} → reap by the end of {season}"
 building_integrity_hint,"Wear of the building: it drops over time and can be repaired."
 building_integrity_not_fertility,It is not the soil fertility.
 crop_phase_empty,empty
@@ -2393,7 +2409,7 @@ notification_domestic_no_breeding_room,"{count} {species} in the {shelter} must 
 task_assignment_kind_husbandry,Husbandry
 task_assignment_kind_military,Military
 task_transfer_animals_name,Moving animals
-task_transfer_animals_step_walk_shelter,Going to the cage shelter
+task_transfer_animals_step_walk_shelter,Going to the animals to carry
 task_transfer_animals_step_take,Taking the animals
 task_transfer_animals_step_walk_hutch,Going to the breeding pen
 task_transfer_animals_step_place,Settling the animals
@@ -2410,6 +2426,17 @@ task_lead_animal_step_walk_from_pen,To the pen
 task_lead_animal_step_walk_stable,To the stable with the animal
 task_lead_animal_step_place_stable,Settling the animal in the stable
 building_kept_animal_in_transit,being moved
+task_transfer_animals_step_walk_target,Going to the new home
+building_kept_animal_to_move,to be moved
+building_kept_animal_move_tooltip,"Move this animal to the nearest {building} with room: someone carries it there (Transfer animals job, Husbandry row)."
+building_kept_animal_move_cancel_tooltip,Cancel moving this animal.
+building_kept_animal_move_in_transit_tooltip,It is already being carried away.
+building_kept_animal_move_slaughter_tooltip,"It is marked for slaughter: cancel the slaughter first to move it."
+building_kept_move_no_room_tooltip,"To move the animals you need another {building} with room for their species."
+building_kept_move_all,Move all
+building_kept_move_all_cancel,Cancel move
+building_kept_move_all_tooltip,"Carry all animals to other {building} with room (Transfer animals job, Husbandry row). There is room for {fits} of {count} now: the others wait here until room frees up. Also useful to empty the building before demolishing it."
+building_kept_move_all_cancel_tooltip,Cancel moving the animals not yet picked up.
 notification_domestic_animal_extinct,"{domestic}: extinct, no domestic animal is left. To get it back, catch wild ones alive ({wild}) and keep them in the {shelter}: their young will be born domestic."
 notification_domestic_plant_extinct,"{domestic}: extinct, no domestic seed is left in storage or in the fields. To get it back, sow {wild} in the {garden}: the harvest will give domestic seed again."
 options_show_grid,Show the microcell grid
@@ -2520,6 +2547,13 @@ advice_homeless_domestic_animals_tip_study,Research Animal Husbandry: it unlocks
 advice_homeless_domestic_animals_tip_build_rabbit_hutch,Build a Rabbit hutch: the domestic young will be brought there automatically and the shelter will be free for new captures.
 advice_homeless_domestic_animals_tip_build_chicken_coop,Build a Chicken coop: the domestic young will be brought there automatically and the shelter will be free for new captures.
 advice_homeless_domestic_animals_tip_build_other,Build: {building}. The domestic young will be brought there automatically and the shelter will be free for new captures.
+advice_waste_no_pit_title,Waste with no pit
+advice_waste_no_pit_p1,"The village waste is piling up near the center: {count} debris on the ground, bothering whoever lives nearby. More arrives every month."
+advice_waste_no_pit_none,The village has no Waste pit.
+advice_waste_no_pit_full,The Waste pits are full or closed to waste.
+advice_waste_no_pit_tip_build,Build a Waste pit: the piles will be carried there by clearing.
+advice_waste_no_pit_tip_build_another,Build another Waste pit: the piles will be carried there by clearing.
+advice_waste_no_pit_tip_reopen,A Waste pit closed to waste still has room: reopen it from its panel.
 warehouse_column_quantity_tooltip,"How many the village has. The light-blue number in brackets is the borrowed part, on the belt of whoever is using it: it goes back to storage by itself and already counts toward the stock."
 random_event_building_fire_name,Building fire
 rubble_origin_fire,Fire of {building}
@@ -2582,6 +2616,10 @@ band_label_nature,Nature
 band_label_attitude,Attitude
 band_raiding_now,They are raiding the village!
 band_report_loot,Loot
+band_report_burned,"They set fire to: {buildings}"
+band_report_kidnapped,"They kidnapped: {people}"
+band_kidnapped_person,"{name} ({age} years old)"
+notification_band_raid_kidnapped,"The band raided the village and leaves: they kidnapped some of our people ({count}). Names in the report."
 band_report_by_building,Taken from
 band_outcome_left_in_peace,"They leave in peace, without touching the village."
 band_outcome_raid_success,Successful raid: they leave with the loot.
@@ -2599,8 +2637,8 @@ band_strength_stronger,Stronger than us
 band_hunger_fed,Well fed
 band_hunger_hungry,Hungry
 band_hunger_desperate,Desperate
-notification_band_raid_loot,"Successful raid: {loot}."
-notification_band_raid_loot_walls_held,"Raid succeeded only outside the walls: {loot}. The walls held."
+notification_band_raid_loot,"The band raided the village and leaves. No losses among our people."
+notification_band_raid_loot_walls_held,"The band raided outside the walls and leaves: the walls held. No losses among our people."
 notification_band_repelled_by_walls,"Raid repelled by the walls: the band gives up and leaves empty-handed."
 notification_band_raid_empty,"The band flees empty-handed."
 notification_band_raid_nothing,"The band finds nothing to take and leaves."
@@ -2612,6 +2650,7 @@ notification_migrants_blocked,"The arriving family can't find a way to the villa
 notification_merchants_blocked_exit,"The merchant caravan wants to leave but can't find a way out: open the gate."
 notification_migrants_blocked_exit,"The family wants to leave but can't find a way out: open the gate."
 notification_merchants_gave_up,"The merchant caravan got tired of waiting at the closed gate and leaves."
+notification_merchant_deal_expired,"The merchants have left: the deal fell through because the goods didn't arrive in time. What was already delivered goes back to the village."
 notification_migrants_gave_up,"The family got tired of waiting at the closed gate and leaves."
 notification_merchants_blocked_reminder,"The merchant caravan has been waiting at the closed gate for {days} days: if you don't open it, it leaves in {left} days."
 notification_migrants_blocked_reminder,"The family has been waiting at the closed gate for {days} days: if you don't open it, it leaves in {left} days."
@@ -2643,8 +2682,49 @@ military_tooltip,Military
 notification_band_arrived_known,"A band of {count} armed men has stopped near the village. Click on them to decide what to do."
 band_first_encounter,"Armed men we do not know. We do not know who they are or what they want, and we do not know how to approach them. Perhaps one day we will learn."
 band_dialog_exit,Leave
-band_option_approach,Approach
-band_option_approach_soon,"Approach the band: talk to them, or show your strength. (Not active yet.)"
+band_option_talk,Talk to them
+band_option_talk_tooltip,"Sends the nearest adult with empty hands, fed and rested, to talk with the band. The band waits for them at most 5 days. They talk for about an hour, then you will know what they want."
+band_option_talk_going,"Someone is already on the way to talk with the band."
+band_talk_going_line,"{name} is on the way to talk to the band. Once they have talked, you will see their demand here."
+band_talk_going_close_tooltip,"Closes the window. Once they have talked, click the band to see their demand."
+band_option_show_force,Show your strength
+band_option_show_force_tooltip,"The village gathers armed in front of the band, to make it clear that attacking is not worth it."
+band_option_needs_chief,Requires the Village chief idea.
+band_option_soon,(Not active yet.)
+band_demand_intro,"We talked with them. They ask for:"
+band_demand_stock,(we have {count})
+band_demand_take_time,Stall for time ({days} days before they attack)
+band_demand_take_time_tooltip,"Closes the window without answering: the demand stays valid and you can reopen it by clicking the band. If you do not answer in time, they attack."
+band_demand_nothing,"We talked with them. They see nothing worth asking for."
+band_demand_refused_line,"We refused: they did not take it well."
+band_demand_give,We accept
+band_demand_give_tooltip,"Hand over what they ask: in exchange they leave in peace."
+band_demand_offer_less,Bargain
+band_demand_offer_less_tooltip,"Bargain: propose to give less than they ask. They might accept, or take offense."
+band_demand_refuse,Refuse
+band_demand_refuse_tooltip,"Give nothing. The band's attitude worsens."
+band_demand_refused_tooltip,"You have already refused."
+band_demand_give_missing,"Missing from storage: {missing}."
+band_demand_accepted_line,"We accepted: we must deliver everything within {days} days, or they will keep what was brought and attack."
+band_demand_close_accepted_tooltip,"Closes the window. Deliveries are made by the ""Bring to the band"" jobs in the job list."
+notification_band_accepted,"We accepted: bring the band what it asks within {days} days."
+notification_band_tribute_half,"{days} days left to deliver to the band what it asks."
+notification_band_tribute_failed,"You did not deliver everything: the band keeps what you brought and attacks!"
+notification_band_paid,"The band took what it asked for and leaves in peace."
+band_outcome_paid,"We gave it what it asked for: it leaves in peace."
+band_report_tribute,Given to the band
+military_event_band_paid,Band paid off
+task_band_deliver_name,Bring to the band
+task_band_deliver_job_name,Bring to the band
+task_band_deliver_job_tooltip,"Take from storage a load of what we promised the band and bring it to where we talked with them."
+task_band_step_deliver,Puts the load down in front of the band
+notification_band_talk_nobody,"No adult with empty hands, fed and rested, can go and talk with the band."
+notification_band_tired_of_waiting,"The band got tired of waiting for someone to come and talk."
+notification_band_talk_lost,"{name} could not go and talk with the band. You can send someone else."
+task_band_talk_name,Talk with the band
+task_band_talk_step_walk,Goes to the band
+task_band_talk_step_talk,Talks with the band
+task_activity_band_talk,talk with the band
 military_tab_status,Status
 military_tab_events,Events
 military_status_none,No military ready: the village has no organized forces yet.
@@ -2663,6 +2743,7 @@ military_hours,"{hours} hours"
 military_hour_one,1 hour
 military_label_response,Our response
 military_response_none,no intervention
+military_response_spontaneous,spontaneous defence
 danger_band_raid,Raiders
 skill_military_label,Military
 skill_military_short,Mil.
@@ -2768,3 +2849,19 @@ carried_live_animals_tooltip,Carried alive: {count} × {species}
 carried_live_animals_destination,For: {buildings}
 domestic_plant_meadow,Hay meadow
 series_stop_no_hay,no grass to mow in the zone
+task_combat_duel_name,Fighting
+task_combat_duel_step,Facing a raider
+band_report_killed,"Killed: {people}"
+band_report_wounded,"Wounded: {people}"
+band_report_freed,"Freed: {people}"
+band_report_enemies_fallen,"Enemies fallen: {count}"
+band_report_enemies_fled,"Enemies fled wounded: {count}"
+band_report_routed,"Having lost half its men, the band broke and fled."
+band_report_dogs_fallen,"Dogs killed: {count}"
+band_report_dogs_wounded,"Dogs wounded: {count}"
+notification_band_repelled_by_fight,The band was repelled by fighting and leaves empty-handed.
+band_outcome_repelled_by_fight,Raid repelled by fighting: they leave empty-handed.
+military_event_band_repelled_by_fight,Band repelled by fighting
+notification_band_raid_fought,"The band raided the village and there was fighting. Details in the report."
+notification_band_raid_fought_kidnapped,"The band raided the village, there was fighting and some of our people were kidnapped. Details in the report."
+band_report_died_of_wounds_person,"{name} ({age} years old, died of wounds)"
