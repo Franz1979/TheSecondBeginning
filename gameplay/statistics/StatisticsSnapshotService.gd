@@ -44,6 +44,21 @@ static func record_year_end(game_data: GameData, human_individuals: Array[HumanI
 	_record_average_snapshots(game_data, human_individuals, folk)
 	_record_influence_snapshots(game_data, folk)
 	_record_building_snapshots(game_data, folk, world)
+	_record_wealth_snapshots(game_data, human_individuals, folk, world)
+
+
+# Ricchezza di fine anno (2026-12-09, WealthService): le tre parti del popolo e di ogni villaggio.
+static func _record_wealth_snapshots(game_data: GameData, human_individuals: Array[HumanIndividual], folk: Folk, world: World) -> void:
+	if world == null:
+		return
+	var wealth := WealthService.compute(game_data, world.buildings, human_individuals, folk)
+	_store_snapshot_point(game_data, game_data.wealth_snapshots, WealthService.sum_parts(wealth))
+	if folk == null:
+		return
+	for village in folk.villages:
+		if not game_data.village_wealth_snapshots.has(village.id):
+			game_data.village_wealth_snapshots[village.id] = {}
+		_store_snapshot_point(game_data, game_data.village_wealth_snapshots[village.id], WealthService.sum_parts(wealth, [village.id]))
 
 
 # Un punto per villaggio e anno (GameData.village_cohesion_snapshots), dopo il calo: il valore di fine anno.

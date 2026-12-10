@@ -41,12 +41,15 @@ const TAB_INFLUENCE := 3
 const TAB_BIRTHS := 4
 const TAB_MORTALITY := 5
 const TAB_BUILDINGS := 6
+# Ricchezza (2026-12-09, richiesta utente, WealthService): valore di adesso, per abitante, le tre parti e la storia.
+const TAB_WEALTH := 7
 # Colori delle tre serie e ordine di visualizzazione P, C, R.
 const INFLUENCE_DISPLAY := [
 	{"type": InfluenceService.InfluenceType.POLITICAL, "name": "statistics_influence_political", "color": Color(0.9, 0.45, 0.35)},
 	{"type": InfluenceService.InfluenceType.CULTURAL, "name": "statistics_influence_cultural", "color": Color(0.95, 0.8, 0.3)},
 	{"type": InfluenceService.InfluenceType.RELIGIOUS, "name": "statistics_influence_religious", "color": Color(0.6, 0.5, 0.95)},
-	# Esperienza militare (2026-12-05, MilitaryExperienceService): solo dagli avvenimenti, nessuna crescita prevista.
+	# Esperienza militare (2026-12-05, MilitaryExperienceService): nessuna crescita prevista a fine anno (la riga non mostra
+	# l'incremento; 2026-12-09 tolto "(solo dagli avvenimenti)": più avanti potrà crescere anche con degli edifici).
 	{"type": MilitaryExperienceService.SNAPSHOT_KEY, "name": "statistics_influence_military", "color": Color(0.75, 0.3, 0.3)},
 ]
 # Parametri della scheda Parametri, nell'ordine di VitalsAverageService.PARAMETERS: nome (chiave tr) e colore.
@@ -76,6 +79,14 @@ const SKILL_DISPLAY := {
 	"husbandry": {"name": "skill_husbandry_label", "short": "skill_husbandry_short", "color": Color(0.7, 0.45, 0.3)},
 	"military": {"name": "skill_military_label", "short": "skill_military_short", "color": Color(0.75, 0.3, 0.3)},
 }
+# Serie della scheda Ricchezza: il totale e le tre parti di WealthService, nell'ordine delle caselle della scena.
+const WEALTH_TOTAL := "total"
+const WEALTH_DISPLAY := [
+	{"part": WEALTH_TOTAL, "name": "statistics_wealth_series_total", "color": Color(0.95, 0.95, 0.95)},
+	{"part": WealthService.PART_GOODS, "name": "statistics_wealth_goods", "color": Color(0.95, 0.75, 0.3)},
+	{"part": WealthService.PART_ANIMALS, "name": "statistics_wealth_animals", "color": Color(0.7, 0.45, 0.3)},
+	{"part": WealthService.PART_BUILDINGS, "name": "statistics_wealth_buildings", "color": Color(0.45, 0.65, 0.9)},
+]
 # Didascalie dei grafici nella scena: percorso del Label -> chiave di traduzione.
 const CHART_CAPTIONS := [
 	["MarginContainer/VBoxContainer/TabContainer/MortalityTab/MortalityContent/CauseDistributionCaption", "statistics_caption_cause_distribution"],
@@ -91,6 +102,9 @@ const CHART_CAPTIONS := [
 	["MarginContainer/VBoxContainer/TabContainer/SkillsTab/SkillsContent/BestSkillsCaption", "statistics_caption_best_skills"],
 	["MarginContainer/VBoxContainer/TabContainer/BuildingsTab/BuildingsContent/BuildingsPerYearCaption", "statistics_caption_buildings_per_year"],
 	["MarginContainer/VBoxContainer/TabContainer/BuildingsTab/BuildingsContent/BuildingTypeDistributionCaption", "statistics_caption_building_type_distribution"],
+	["MarginContainer/VBoxContainer/TabContainer/WealthTab/WealthContent/WealthPerYearCaption", "statistics_caption_wealth_per_year"],
+	["MarginContainer/VBoxContainer/TabContainer/WealthTab/WealthContent/PerCapitaCaption", "statistics_caption_wealth_per_capita"],
+	["MarginContainer/VBoxContainer/TabContainer/WealthTab/WealthContent/PiesContainer/PiesCaption", "statistics_influence_pies_caption"],
 ]
 # Voce "tutto il popolo" del selettore (2026-10-12): Village.id parte da 1, quindi 0 è libero.
 const SCOPE_ALL := 0
@@ -172,6 +186,35 @@ const SCOPE_ALL := 0
 	$MarginContainer/VBoxContainer/TabContainer/InfluenceTab/InfluenceContent/PiesContainer/MilitaryPieChart,
 ]
 
+const _WEALTH_PATH := "MarginContainer/VBoxContainer/TabContainer/WealthTab/WealthContent/"
+# Righe dei valori (2026-12-09, richiesta utente): totale, le tre parti rientrate, per abitante, a colonne come una
+# tabellina: ℹ a sinistra, nome, valore allineato a destra, variazione da inizio anno. La ℹ al clic apre e chiude sotto la
+# riga la spiegazione del calcolo (chiave tr "statistics_wealth_info_<riga>"). Costruite da _build_wealth_rows in
+# ValuesBox: riga -> {"value": Label, "delta": Label}.
+const WEALTH_ROW_PER_CAPITA := "per_capita"
+const WEALTH_ROWS: Array[String] = [WEALTH_TOTAL, WealthService.PART_GOODS, WealthService.PART_ANIMALS,
+	WealthService.PART_BUILDINGS, WEALTH_ROW_PER_CAPITA]
+const WEALTH_INFO_BUTTON_TEXT := "ℹ"
+const WEALTH_PART_INDENT := 20.0
+const WEALTH_NAME_WIDTH := 140.0
+const WEALTH_VALUE_WIDTH := 90.0
+const WEALTH_ROW_NAMES := {
+	WEALTH_TOTAL: "statistics_wealth_row_total", WealthService.PART_GOODS: "statistics_wealth_goods",
+	WealthService.PART_ANIMALS: "statistics_wealth_animals", WealthService.PART_BUILDINGS: "statistics_wealth_buildings",
+	WEALTH_ROW_PER_CAPITA: "statistics_wealth_row_per_capita",
+}
+var _wealth_rows: Dictionary = {}
+@onready var wealth_checks: Array[CheckBox] = [
+	get_node(_WEALTH_PATH + "SeriesRow/TotalCheck"), get_node(_WEALTH_PATH + "SeriesRow/GoodsCheck"),
+	get_node(_WEALTH_PATH + "SeriesRow/AnimalsCheck"), get_node(_WEALTH_PATH + "SeriesRow/BuildingsCheck"),
+]
+@onready var wealth_per_year_chart: LineChart = get_node(_WEALTH_PATH + "WealthPerYearChart")
+@onready var wealth_per_capita_chart: LineChart = get_node(_WEALTH_PATH + "PerCapitaPerYearChart")
+@onready var wealth_pies_container: VBoxContainer = get_node(_WEALTH_PATH + "PiesContainer")
+@onready var wealth_villages_pie: PieChart = get_node(_WEALTH_PATH + "PiesContainer/VillagesPieChart")
+# Ricchezza di adesso (WealthService.compute), calcolata una volta per apertura e riusata al cambio di ambito e caselle.
+var _wealth_now: Dictionary = {}
+
 # Input dell'ultima apertura, tenuti per ricalcolare le schede al cambio di ambito (mai modificati qui).
 var _game_data: GameData = null
 var _human_individuals: Array[HumanIndividual] = []
@@ -198,6 +241,14 @@ func _ready() -> void:
 	tab_container.set_tab_title(TAB_MORTALITY, tr("statistics_tab_mortality"))
 	tab_container.set_tab_title(TAB_INFLUENCE, tr("statistics_tab_influence"))
 	tab_container.set_tab_title(TAB_SKILLS, tr("statistics_tab_skills"))
+	tab_container.set_tab_title(TAB_WEALTH, tr("statistics_tab_wealth"))
+	_build_wealth_rows()
+	for i in range(WEALTH_DISPLAY.size()):
+		wealth_checks[i].text = tr(WEALTH_DISPLAY[i]["name"])
+		wealth_checks[i].add_theme_color_override("font_color", WEALTH_DISPLAY[i]["color"])
+		wealth_checks[i].toggled.connect(func(_pressed: bool) -> void: _refresh_wealth_chart())
+	wealth_per_year_chart.set_axis_labels(tr("statistics_axis_year"), tr("statistics_axis_value"))
+	wealth_per_capita_chart.set_axis_labels(tr("statistics_axis_year"), tr("statistics_axis_value"))
 	for i in range(INFLUENCE_DISPLAY.size()):
 		influence_checks[i].text = tr(INFLUENCE_DISPLAY[i]["name"])
 		influence_checks[i].add_theme_color_override("font_color", INFLUENCE_DISPLAY[i]["color"])
@@ -251,6 +302,7 @@ func open_dialog(game_data: GameData, human_individuals: Array[HumanIndividual],
 	_human_individuals = human_individuals
 	_buildings = buildings
 	_folk = folk
+	_wealth_now = WealthService.compute(game_data, buildings, human_individuals, folk)
 	_fill_scope_selector(folk)
 	_refresh_all_tabs()
 	# Bugfix (richiesta utente, 2026-09-06 — "solo la tab Nascite ha il tasto chiudi"): NON più
@@ -309,6 +361,7 @@ func _refresh_all_tabs() -> void:
 	_refresh_skills_tab(individuals)
 	_refresh_buildings_tab(_scoped_buildings(), building_series)
 	_refresh_influence_tab()
+	_refresh_wealth_tab()
 
 
 func _scoped_individuals() -> Array[HumanIndividual]:
@@ -885,6 +938,163 @@ func _refresh_cohesion() -> void:
 			average_by_year[year] = float(average_by_year[year]) / float(count_by_year[year])
 		series.append({"data": average_by_year, "color": Color(0.95, 0.95, 0.95), "label": "Popolazione"})
 	cohesion_per_year_chart.set_series(series)
+
+
+# Scheda Ricchezza (2026-12-09, WealthService): valore di adesso del popolo (anche ciò che non ha villaggio) o del
+# villaggio scelto, con la variazione dalla fotografia di inizio anno (record_year_end la scrive sotto l'anno appena
+# iniziato); per abitante sugli abitanti di adesso; le tre parti; i due grafici per anno; per il popolo la torta dei
+# villaggi.
+func _refresh_wealth_tab() -> void:
+	var parts := _scoped_wealth_parts()
+	var total := _wealth_total(parts)
+	var history := _scoped_wealth_history()
+	var year := _game_data.year
+	var start_total := -1.0
+	if (history.get(WealthService.PART_GOODS, {}) as Dictionary).has(year):
+		start_total = _wealth_total_at(history, year)
+	_set_wealth_row(WEALTH_TOTAL, total, _wealth_delta_text(total, start_total))
+	var population := _scoped_individuals().size()
+	var per_capita := total / float(population) if population > 0 else 0.0
+	var start_population := int(_scoped_population_history().get(year, 0))
+	var start_per_capita := start_total / float(start_population) if start_total >= 0.0 and start_population > 0 else -1.0
+	_set_wealth_row(WEALTH_ROW_PER_CAPITA, per_capita, _wealth_delta_text(per_capita, start_per_capita))
+	for part in WealthService.PARTS:
+		_set_wealth_row(part, float(parts[part]), "")
+	_refresh_wealth_chart()
+	wealth_pies_container.visible = _scope_village_id == SCOPE_ALL
+	if wealth_pies_container.visible:
+		var shares := {}
+		for village in _scoped_villages():
+			shares[village.get_display_name()] = roundi(_wealth_total(WealthService.sum_parts(_wealth_now, [village.id])))
+		wealth_villages_pie.set_data(shares)
+
+
+# Solo le serie spuntate; l'anno in corso mostra il valore di adesso, come il grafico delle tradizioni. Per abitante:
+# il totale di ogni anno sugli abitanti dello stesso anno (population_snapshots), l'anno in corso sugli abitanti di adesso.
+func _refresh_wealth_chart() -> void:
+	if _game_data == null:
+		return
+	var history := _scoped_wealth_history()
+	var parts := _scoped_wealth_parts()
+	var year := _game_data.year
+	var series: Array = []
+	for i in range(WEALTH_DISPLAY.size()):
+		if not wealth_checks[i].button_pressed:
+			continue
+		var part: String = WEALTH_DISPLAY[i]["part"]
+		var by_year := {}
+		if part == WEALTH_TOTAL:
+			for history_year in history.get(WealthService.PART_GOODS, {}):
+				by_year[history_year] = _wealth_total_at(history, int(history_year))
+			by_year[year] = _wealth_total(parts)
+		else:
+			by_year = (history.get(part, {}) as Dictionary).duplicate()
+			by_year[year] = float(parts[part])
+		series.append({"data": by_year, "color": WEALTH_DISPLAY[i]["color"], "label": tr(WEALTH_DISPLAY[i]["name"])})
+	wealth_per_year_chart.set_series(series)
+	var population_history := _scoped_population_history()
+	var per_capita := {}
+	for history_year in history.get(WealthService.PART_GOODS, {}):
+		var people := int(population_history.get(int(history_year), 0))
+		if people > 0:
+			per_capita[history_year] = _wealth_total_at(history, int(history_year)) / float(people)
+	var population := _scoped_individuals().size()
+	if population > 0:
+		per_capita[year] = _wealth_total(parts) / float(population)
+	wealth_per_capita_chart.set_series([{
+		"data": per_capita, "color": WEALTH_DISPLAY[0]["color"], "label": tr("statistics_caption_wealth_per_capita"),
+	}])
+
+
+func _scoped_wealth_parts() -> Dictionary:
+	return WealthService.sum_parts(_wealth_now, [] if _scope_village_id == SCOPE_ALL else [_scope_village_id])
+
+
+func _scoped_wealth_history() -> Dictionary:
+	if _scope_village_id == SCOPE_ALL:
+		return _game_data.wealth_snapshots
+	return _game_data.village_wealth_snapshots.get(_scope_village_id, {})
+
+
+func _scoped_population_history() -> Dictionary:
+	if _scope_village_id == SCOPE_ALL:
+		return _game_data.population_snapshots
+	return _game_data.village_population_snapshots.get(_scope_village_id, {})
+
+
+func _wealth_total(parts: Dictionary) -> float:
+	var total := 0.0
+	for part in WealthService.PARTS:
+		total += float(parts.get(part, 0.0))
+	return total
+
+
+func _wealth_total_at(history: Dictionary, year: int) -> float:
+	var total := 0.0
+	for part in WealthService.PARTS:
+		total += float((history.get(part, {}) as Dictionary).get(year, 0.0))
+	return total
+
+
+# "(+120 da inizio anno)", vuoto senza fotografia di inizio anno (start < 0).
+func _wealth_delta_text(now: float, start: float) -> String:
+	if start < 0.0:
+		return ""
+	var delta := roundi(now - start)
+	return tr("statistics_wealth_delta").format({"delta": ("+" if delta >= 0 else "") + LineChart.format_thousands(delta)})
+
+
+# Righe dei valori nell'ordine di WEALTH_ROWS, a colonne di larghezza fissa così nomi e numeri si allineano: ℹ, rientro
+# (solo le parti), nome nel colore della parte, valore a destra, variazione. Sotto ogni riga la spiegazione, chiusa di
+# base, a capo sulle parole e più tenue.
+func _build_wealth_rows() -> void:
+	var box: VBoxContainer = get_node(_WEALTH_PATH + "ValuesBox")
+	for row_key in WEALTH_ROWS:
+		var indent_width := WEALTH_PART_INDENT if WealthService.PARTS.has(row_key) else 0.0
+		var row := HBoxContainer.new()
+		var button := Button.new()
+		button.text = WEALTH_INFO_BUTTON_TEXT
+		button.flat = true
+		button.toggle_mode = true
+		button.focus_mode = Control.FOCUS_NONE
+		button.tooltip_text = tr("statistics_wealth_info_tooltip")
+		row.add_child(button)
+		if indent_width > 0.0:
+			var indent := Control.new()
+			indent.custom_minimum_size.x = indent_width
+			row.add_child(indent)
+		var name_label := Label.new()
+		name_label.text = tr(WEALTH_ROW_NAMES[row_key])
+		name_label.custom_minimum_size.x = WEALTH_NAME_WIDTH - indent_width
+		for display in WEALTH_DISPLAY:
+			if display["part"] == row_key and row_key != WEALTH_TOTAL:
+				name_label.add_theme_color_override("font_color", display["color"])
+		row.add_child(name_label)
+		var value_label := Label.new()
+		value_label.custom_minimum_size.x = WEALTH_VALUE_WIDTH
+		value_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+		row.add_child(value_label)
+		var delta_label := Label.new()
+		delta_label.modulate = Color(1.0, 1.0, 1.0, 0.75)
+		row.add_child(delta_label)
+		var info := Label.new()
+		info.text = tr("statistics_wealth_info_" + row_key)
+		info.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		info.modulate = Color(1.0, 1.0, 1.0, 0.75)
+		var info_margin := MarginContainer.new()
+		info_margin.add_theme_constant_override("margin_left", int(button.get_combined_minimum_size().x + indent_width))
+		info_margin.add_theme_constant_override("margin_bottom", 6)
+		info_margin.add_child(info)
+		info_margin.visible = false
+		button.toggled.connect(func(pressed: bool) -> void: info_margin.visible = pressed)
+		box.add_child(row)
+		box.add_child(info_margin)
+		_wealth_rows[row_key] = {"value": value_label, "delta": delta_label}
+
+
+func _set_wealth_row(row_key: String, value: float, delta_text: String) -> void:
+	(_wealth_rows[row_key]["value"] as Label).text = LineChart.format_thousands(value)
+	(_wealth_rows[row_key]["delta"] as Label).text = delta_text
 
 
 # Villaggi dell'ambito: tutti quelli del popolo o solo quello scelto.

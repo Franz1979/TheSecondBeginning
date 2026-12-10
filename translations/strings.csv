@@ -314,6 +314,9 @@ ground_pile_used_tools_suffix,(usura: {uses})
 ground_pile_disappears_label,Sparisce tra {days} giorni
 ground_pile_terrain_header,Sul terreno qui
 building_ground_pile_caption,Mucchio a terra qui:
+building_harvest_on_ground_caption,Raccolto a terra:
+building_harvest_on_ground_line,{resources} ({piles} mucchi)
+building_harvest_on_ground_tooltip,"Il raccolto lasciato sui lotti dalla Mietitura. Lo portano via i lavori Mucchio: il seme va prima nei vasi del capanno fino a «Semi da tenere», il resto al granaio; paglia e fieno al Pagliaio."
 building_shared_microcell,Presente anche: {name} #{id} — {status}
 building_layer_materials,materiali {delivered}/{required}
 building_layer_labor,lavoro {done}/{required}
@@ -519,7 +522,7 @@ individual_supplies_tooltip_body,Riserva corporea (provviste esaurite): {current
 individual_thirst_label,Acqua:
 individual_health_label,Salute:
 individual_happiness_label,Felicità:
-individual_loyalty_label,Lealtà:
+individual_loyalty_label,Fiducia nel capo:
 individual_faith_label,Fede:
 individual_mind_section_label,Animo:
 individual_skills_section_label,Skills:
@@ -997,7 +1000,7 @@ building_assign_production_worker_button,Assegna
 building_assign_production_worker_tooltip,Scegli chi riprenderà questo ordine
 produce_keep_for_building_checkbox,Tieni per l'edificio
 produce_keep_for_building_tooltip,"Gli attrezzi prodotti vanno nell'Attrezzeria dell'edificio, se c'è posto"
-toolkit_caption,Attrezzeria ({used}/{types} tipi)
+toolkit_caption,Attrezzeria: {used} di {types} tipi di attrezzo
 toolkit_empty,vuota
 toolkit_click_to_return,Clic: rimetti nel magazzino
 toolkit_click_to_store,Clic: sposta un pezzo nell'Attrezzeria
@@ -1197,7 +1200,7 @@ human_type_stamina,Energia massima: {value}
 human_type_thirst,Acqua massima: {value}
 human_type_health,Salute massima: {value}
 human_type_happiness,Felicità massima: {value}
-human_type_loyalty,Lealtà massima: {value}
+human_type_loyalty,Fiducia massima: {value}
 human_type_faith,Fede massima: {value}
 human_type_can_have_children,Può avere figli
 human_type_cannot_have_children,Non può avere figli
@@ -1533,7 +1536,7 @@ statistics_param_health,Salute
 statistics_param_happiness,Felicità
 statistics_param_stamina,Stamina
 statistics_param_thirst,Acqua
-statistics_param_loyalty,Lealtà
+statistics_param_loyalty,Fiducia nel capo
 statistics_param_faith,Fede
 statistics_param_tooltip,"{name} media: {current}/{max} ({percent}%)"
 statistics_tab_skills,Skills
@@ -1600,16 +1603,16 @@ warehouse_rule_fuel_tooltip,"Tieni del combustibile nel deposito di ogni edifici
 warehouse_rule_fuel_type_tooltip,"Scorta di combustibile per ogni edificio di questo tipo. Il rifornimento parte quando scende sotto la metà. 0 = questo tipo non viene rifornito."
 drawer_order_fuel_row,{building}: porta {quantity} {resource}
 pending_stock_fuel_blocked,Edificio non disponibile o niente combustibile da portare
-warehouse_rule_water,Acqua per tettoia
+warehouse_rule_water,Livelli d'acqua negli edifici
 warehouse_rule_water_missing,mancano {count} giare
 pending_stock_water,Tettoie dell'acqua
 pending_stock_water_missing,"Mancano {count} giare nei magazzini per tenere le tettoie al loro livello d'acqua"
 building_info_shelter_target_general,Livello voluto:
 building_info_shelter_target_own,Livello voluto:
-building_info_shelter_target_excluded,"Livello voluto: esclusa dal WM"
-building_info_shelter_target_tooltip,"Acqua da tenere in questa tettoia. Se scende sotto, all'inventario il WM ordina di riempire le giare che servono. Toccando il valore la tettoia ne prende uno suo al posto del default del villaggio; 0 = il WM non la riempie mai. La tacchetta sulla barra segna il livello."
+building_info_shelter_target_excluded,"Livello voluto: escluso dal WM"
+building_info_shelter_target_tooltip,"Acqua da tenere in questo edificio. Se scende sotto, all'inventario il WM ordina di riempire le giare che servono (serve un travois). Toccando il valore l'edificio ne prende uno suo al posto del default del villaggio; 0 = il WM lo riempie solo quando un ordine già sull'edificio resta senz'acqua (la tettoia mai). Ogni viaggio riporta una giara piena (400)."
 building_info_shelter_target_reset,Torna al default del villaggio (Gestione scorte)
-warehouse_rule_water_tooltip,"Acqua da tenere in ogni Tettoia dell'acqua. Quando una tettoia scende sotto questo livello, all'inventario parte un ordine che riempie le giare che servono (serve un travois). 0 = regola spenta."
+warehouse_rule_water_tooltip,"Acqua da tenere negli edifici con le giare, per tipo (tettoia dell'acqua, forno…). Quando un edificio scende sotto il suo livello, all'inventario parte un ordine che riempie le giare che servono (serve un travois). Le tettoie prendono anche giare vuote dal magazzino; gli altri edifici usano solo le giare della loro Attrezzeria. Ogni edificio può avere un livello suo nel suo pannello. 0 = spento: il forno si riempie solo quando a un ordine già sul forno manca acqua, e una ricetta con l'acqua in coda resta ferma finché non lo riempi a mano."
 drawer_order_water_row,{building}: riempi {quantity} giare
 pending_stock_water_blocked,Tettoia non disponibile o nessuna giara da riempire
 building_teaching_stump,Ceppo dell'insegnamento
@@ -1766,7 +1769,7 @@ building_move_village_center_button,Sposta qui il centro del villaggio
 building_command_move_village_center_detail,"Il centro di {village} passa qui, per sempre"
 village_center_move_confirmation_title,Spostare il centro del villaggio?
 village_center_move_confirmation_text,"Spostare qui il centro di {village}? {building} diventa il centro del villaggio. Non si potrà tornare indietro: il vecchio centro resta in piedi, accetta ancora i pensieri ed è ancora un punto di assegnazione."
-village_center_move_confirmation_name,"Dai un nome al villaggio (vuoto = lo darai più avanti dal pannello del centro). La lealtà degli abitanti nasce con il nome. Una volta scelto, non si potrà più cambiare:"
+village_center_move_confirmation_name,"Dai un nome al villaggio (vuoto = lo darai più avanti dal pannello del centro). Una volta scelto, non si potrà più cambiare:"
 village_center_move_confirmation_confirm,Sposta il centro
 notification_village_center_movable,"{building} è pronto: dal suo pannello puoi spostarvi il centro di {village}"
 notification_village_center_moved,{building} è ora il centro di {village}
@@ -1779,7 +1782,61 @@ notification_village_named,Il villaggio si chiama ora {village}
 domestic_animal_dog,Cane
 game_info_tab_animals,Animali
 game_info_tab_agriculture,Agricoltura
-agriculture_tab_placeholder,Scheda dell'agricoltura: in arrivo.
+agriculture_tab_all,Tutte
+agriculture_reason_no_plot,Serve un orto o un campo finito.
+agriculture_meadow_auto,Mietitura automatica dei prati
+agriculture_meadow_auto_tooltip,"Accesa: d'estate, quando il prato è pronto da falciare, gli abitanti lo falciano da soli.
+Spenta: nessuno falcia, e il fieno non falciato si perde a fine estate.
+Un prato può decidere per conto suo con Sì o No nel suo pannello: questa regola vale solo per quelli lasciati su «Default»."
+agriculture_reason_no_meadow,Serve un Prato da foraggio finito.
+agriculture_haystack_slots,Posti nei pagliai
+agriculture_reason_no_haystack,Serve un Pagliaio finito.
+haystack_slot_straw,Paglia
+haystack_slot_hay,Fieno
+haystack_slot_any,Libero
+haystack_slot_rule,Default
+haystack_slots_rule_tooltip,"Cosa può andare in ogni posto dei pagliai. Paglia: solo paglia. Fieno: solo fieno. Libero: tutti e due.
+Con dei posti tenuti per la paglia, la paglia della mietitura trova sempre posto, anche con tanto fieno.
+Ogni pagliaio può cambiare i suoi posti nel suo pannello."
+haystack_slots_building_tooltip,"Cosa può andare in ogni posto di questo pagliaio. Paglia: solo paglia. Fieno: solo fieno. Libero: tutti e due. Default: come i Posti nei pagliai della scheda Agricoltura (scritto in grigio).
+Se un posto è già pieno di altro, si libera man mano che si usa."
+agriculture_tab_meadow,Prato da fieno
+agriculture_meadow_none,Nessun Prato da foraggio finito.
+agriculture_meadow_count,"Prati: {count}"
+agriculture_section_hay,Fieno
+agriculture_meadow_no_history,Nessuna falciatura ancora.
+agriculture_row_hay_mown,Fieno falciato
+agriculture_row_hay_lost,Fieno perso
+agriculture_row_lots_mown,Lotti falciati
+agriculture_reason_no_field,Serve un campo finito.
+agriculture_reason_no_warehouse,"Serve la Gestione scorte: è lei che porta i semi nei capanni dei campi."
+agriculture_reason_not_domesticated,"Specie non ancora addomesticata: si semina solo nell'orto."
+agriculture_section_choices,Scelte
+agriculture_section_domestic,Coltivato domestico (campi)
+agriculture_section_wild,Coltivato selvatico (orto)
+agriculture_no_history,Nessuna semina ancora.
+agriculture_in_progress,In corso
+agriculture_fertility,Fertilità media dei campi: {percent}%
+agriculture_average_yield,Resa media delle annate chiuse: {yield} once per oncia
+agriculture_last_year,Anno scorso
+agriculture_this_year,Quest'anno
+agriculture_row_sown,Once seminate
+agriculture_row_sprouts,Piantine nate
+agriculture_row_mature,Piante mature
+agriculture_row_reaped,Mietute / marcite
+agriculture_row_harvest,Once raccolte
+agriculture_row_yield,Resa
+agriculture_row_points,Punti addomesticazione
+agriculture_section_seeds,Semi
+agriculture_seeds_line,{seed}: {stock} in magazzino
+agriculture_seeds_sheds,{sheds} nei capanni dei campi
+agriculture_seeds_need,servono {need} once per seminare in {season}
+agriculture_summary_title,Ultimi raccolti
+agriculture_summary_line,"{species}: seminate {sown}, raccolte {harvest}, resa {yield}"
+agriculture_summary_hay_line,"Fieno: falciato {mown}, perso {lost}"
+agriculture_kind_field,campi
+agriculture_kind_garden,orto
+agriculture_sowing_seeds,semina in corso ({seeds} once portate)
 domestic_animals_empty,Nessun animale domestico.
 domestic_animal_male,maschio
 domestic_animal_female,femmina
@@ -1796,7 +1853,7 @@ discovery_first_domesticated_wolf_gift_p1,"Se un lupo può vivere con noi, forse
 discovery_first_domesticated_wolf_gift_p2,"Gli abitanti cominciano a guardare in modo diverso le prede che cacciano: alcune, un giorno, potrebbero restare al villaggio invece di finire sul fuoco."
 idea_village_chief,Capo villaggio
 idea_village_chief_summary,Il villaggio riconosce una guida.
-idea_village_chief_description,"Tra chi siede nel cerchio, uno solo parla per tutti: il capo del villaggio. Con una banda di stranieri si potrà mostrarsi in forze e, parlandoci, offrire meno di quanto chiedono."
+idea_village_chief_description,"Tra chi siede nel cerchio, uno solo parla per tutti: il capo del villaggio. Si costruisce la Capanna del capo villaggio e, quando è finita, il villaggio si riunisce al Cerchio sacro del consiglio per eleggerlo. Con una banda di stranieri si potrà mostrarsi in forze e, parlandoci, offrire meno di quanto chiedono."
 idea_role_assignment,Assegnazione dei ruoli
 idea_role_assignment_summary,Ognuno ha un compito fisso nel villaggio.
 idea_role_assignment_description,"Il capo affida a ciascuno il suo ruolo: chi coordina il lavoro, chi custodisce le scorte."
@@ -1851,17 +1908,36 @@ rite_council_of_elders_name,Consiglio degli anziani
 task_council_of_elders_name,Consiglio degli anziani
 political_rite_reject_not_center,Solo quando il Cerchio del consiglio è il centro del villaggio
 political_rite_reject_too_soon,Troppo presto: di nuovo tra {days} giorni
+political_rite_reject_no_chief,Solo quando il villaggio ha un capo
 political_rite_order_only_tooltip,Solo su ordine. Con il Capo villaggio si potrà programmare.
 domestic_animal_chicken,Gallina
 rite_village_assembly_name,Gran consiglio del villaggio
 task_village_assembly_name,Gran consiglio del villaggio
+rite_chief_election_name,Elezione del capo
+task_chief_election_name,Elezione del capo
+chief_election_dialog_title,Elezione del capo
+chief_election_dialog_intro,"Il villaggio {village} si è riunito al cerchio e propone i suoi candidati. Chi sarà il capo?"
+chief_election_age,{age} anni
+chief_election_sum,Somma: {sum}
+chief_election_vitals,Salute {health}% · Felicità {happiness}% · Fede {faith}%
+chief_election_family,Nella capanna del capo: {count}
+chief_election_trust,Fiducia media: {trust}%
+chief_election_trust_tooltip,"Fiducia che il villaggio avrebbe all'inizio in questo capo, in media. Ognuno la sente a modo suo: più il capo lo supera nelle skill dei candidati, più si fida; la famiglia del capo un po' di più."
+chief_election_elect,Eleggi
+chief_election_elect_tooltip,"Eleggi {name} capo del villaggio."
+notification_chief_elected,"{name} è il nuovo capo di {village}"
+individual_chief_title,Capo di {village}
+notification_chief_gone,"Il capo {name} non c'è più: {village} eleggerà un nuovo capo"
+chief_election_heir,"Parente di {name}, capo precedente"
+chief_election_heir_tooltip,"Per un parente del capo precedente la fiducia parte da quanto il capo precedente era amato: chi si fidava molto di lui si fida subito anche di questo candidato, chi non si fidava parte più in basso che con un estraneo."
 notification_political_rite_success,{rite}: la riunione è andata bene
 notification_political_rite_quarrel,{rite}: la riunione è finita in lite
 notification_star_vigil_clear,"Veglia delle stelle: cielo sereno, il villaggio ha visto le stelle"
 notification_star_vigil_seen_by_guide,"Veglia delle stelle: cielo coperto, ma la guida ha scorto una stella tra le nuvole"
 notification_star_vigil_cloudy,"Veglia delle stelle: cielo coperto, nessuna stella"
 building_selection_village_center,Questo edificio è il centro del villaggio
-individual_loyalty_frozen_tooltip,La lealtà nasce quando il villaggio riceve un nome
+individual_loyalty_frozen_tooltip,La fiducia nasce quando il villaggio elegge un capo
+individual_loyalty_child_tooltip,"I bambini non hanno ancora un'opinione sul capo: la fiducia nasce da ragazzi, da quella dei genitori"
 warehouse_rule_fuel_edit_tooltip,"Scorta di combustibile voluta, per tipo di edificio"
 warehouse_rule_fuel_empty,"Nessun edificio che usa combustibile ancora sbloccato"
 idea_star_knowledge,Conoscenza delle stelle
@@ -2067,7 +2143,7 @@ work_area_traps_reset_tooltip,Torna al default del villaggio (Gestione scorte)
 microcell_inspection_trap,"{trap}: catture {caught}/{capacity}"
 task_assignment_kind_trap,Trappole
 work_area_traps_default_tooltip,"D = vale il default del villaggio (Gestione scorte). Cambiando il numero la zona ne prende uno suo e qui compare ↺ per tornare al default."
-building_info_shelter_target_default_tooltip,"D = vale il default del villaggio (Gestione scorte). Cambiando il livello la tettoia ne prende uno suo e qui compare ↺ per tornare al default."
+building_info_shelter_target_default_tooltip,"D = vale il default del villaggio per questo tipo di edificio (Gestione scorte, Livelli d'acqua negli edifici). Cambiando il livello l'edificio ne prende uno suo e qui compare ↺ per tornare al default."
 task_empty_trap_name,Svuotare una trappola
 task_empty_trap_step_walk,Andando alla trappola
 task_empty_trap_step_empty,Svuotando la trappola
@@ -2142,6 +2218,8 @@ trap_place_item_blocked,"{trap} (serve una {building} finita)"
 warehouse_rule_traps_group,Trappole per zona
 warehouse_rule_traps_edit_tooltip,"Quante trappole di ogni tipo tenere montate in ogni zona di lavoro"
 warehouse_rule_traps_empty,Nessuna trappola ancora nota.
+warehouse_rule_water_edit_tooltip,"Quanta acqua tenere in ogni tipo di edificio con le giare"
+warehouse_rule_water_empty,Nessun edificio con le giare ancora noto.
 building_kept_animals,Animali:
 building_kept_animals_count,{count}/{max}
 building_kept_species,Animali ospitati:
@@ -2191,16 +2269,16 @@ discovery_first_domesticated_barley_gift_title,Una nuova idea: {idea}
 discovery_first_domesticated_barley_gift_p1,"Se una pianta può cambiare così, forse si possono scegliere i semi migliori e ripiantarli."
 container_no_room_reason,"{resource}: serve un {container} libero, montato nell'attrezzeria di una Capanna di stoccaggio."
 toolkit_container_fill,"Semi nei vasi: {quantity} / {capacity} once"
-toolkit_containers_caption,"Vasi ({count}/{max}) · semi {stored}/{capacity} once"
-toolkit_containers_empty,nessun vaso montato
+toolkit_containers_caption,"Vasi ({count}/{max}) · {stored}/{capacity} once"
+toolkit_containers_empty,nessun vaso
 toolkit_containers_caption_water,"Giare ({count}/{max}) · acqua {stored}/{capacity}"
 toolkit_container_fill_water,"Acqua nelle giare: {quantity} / {capacity}"
-toolkit_containers_empty_water,nessuna giara montata
+toolkit_containers_empty_water,nessuna giara
 toolkit_container_click_return_water,Clic: rimetti nel magazzino una giara vuota
 toolkit_container_click_blocked_water,"Le giare sono tutte occupate dall'acqua: non se ne può togliere nessuna"
-toolkit_storage_tooltip_water,"Giare dell'edificio: qui si montano le giare per l'acqua (clic sulla giara nel magazzino, oppure la regola del gestore scorte «Rifornisci le Attrezzerie»). L'acqua sta solo nelle giare montate, 400 ciascuna, e non occupa altro spazio. Le giare si riempiono alla riva o a una tettoia dell'acqua: ogni viaggio consuma un uso della giara. Una giara non si smonta se la sua acqua non entrerebbe nelle altre."
+toolkit_storage_tooltip_water,"Giare dell'edificio: qui si mettono le giare per l'acqua (clic sulla giara nel magazzino, oppure la regola del gestore scorte «Rifornisci le Attrezzerie»). L'acqua sta solo nelle giare di questo edificio, 400 ciascuna, e non occupa altro spazio. Le giare si riempiono alla riva o a una tettoia dell'acqua: ogni viaggio consuma un uso della giara. Una giara non si toglie se la sua acqua non entrerebbe nelle altre."
 building_info_toolkit_seed_jar_count_water,"Giare per l'acqua: fino a {max} ({capacity} d'acqua)"
-building_info_toolkit_water_jars,"Tiene le giare per l'acqua: solo quelle montate qui accolgono l'acqua"
+building_info_toolkit_water_jars,"Tiene le giare per l'acqua: l'acqua sta solo nelle giare di questo edificio"
 toolkit_tooltip_max,Al massimo {max} qui
 building_info_toolkit_seed_jar_count,"Vasi da semi: fino a {max} ({capacity} once)"
 carried_resource_tooltip_hay,Fieno
@@ -2222,19 +2300,19 @@ building_feeder_days_own,Valore di questa tettoia
 building_feeder_days_reset,"Torna al valore della specie"
 building_feeder_days_default_tooltip,"Segue il valore della specie nel pannello Animali."
 building_field_seeds_stored,"Semi nel capanno: {stored}/{level} (vasi: {capacity})"
-building_field_seeds_general,Semi da tenere: regola generale
+building_field_seeds_general,Semi da tenere
 building_field_seeds_none,Semi da tenere: nessuno
-building_field_seeds_own,Semi da tenere: valore suo
+building_field_seeds_own,Semi da tenere
 building_field_seeds_tooltip,"Once del seme del campo da tenere nel capanno, per la semina. Regola generale: quella del WM "Semi nei campi". Mai oltre i vasi montati. Il resto del raccolto va al granaio."
-building_field_seeds_reset,Torna alla regola generale
-building_field_seeds_default_tooltip,Segue la regola generale.
+building_field_seeds_reset,Torna al default
+building_field_seeds_default_tooltip,Segue il default (la regola generale).
 building_field_fertility,Fertilità: {percent}%
 building_field_fertility_tooltip,"Quante piantine arrivano a fare i semi. Ogni anno di mietitura cala del 10% (in proporzione ai lotti mietuti); il primo raccolto dopo un cambio di semenza invece la alza del 10%. Un anno senza semina (Semina e mietitura automatiche: No) la alza del 20%. Mai sotto il 30%."
 building_field_resting,A riposo quest'anno (maggese): niente semina.
-building_field_care,Cura del campo:
-building_field_care_rule,Come la regola ({remedy})
-building_field_care_threshold_general,Soglia di fertilità: regola generale
-building_field_care_threshold_own,Soglia di fertilità: valore suo
+building_field_care,Cura del campo
+building_field_care_rule,Default ({remedy})
+building_field_care_threshold_general,Soglia di fertilità
+building_field_care_threshold_own,Soglia di fertilità
 field_care_none,Niente
 field_care_fallow,Maggese
 field_care_retill,Rizollatura
@@ -2363,6 +2441,13 @@ building_crop_species_none,Nessuna
 building_crop_species_tooltip,"Specie da seminare qui, una sola. Si sceglie tra le piante già raccolte almeno una volta, anche senza semi nei vasi: la semina aspetterà i semi."
 building_crop_species_locked_tooltip,"La specie si cambia solo a terreno vuoto, dopo la mietitura."
 building_crop_state,Terreno: {state}
+building_crop_section_cultivation,Coltivazione
+building_crop_section_rules,Regole
+building_crop_workers,Numero massimo lavoratori
+building_crop_workers_tooltip,"Quanti abitanti al massimo lavorano insieme in questo terreno: chi semina, miete o rizolla un lotto e chi porta via un mucchio lasciato sui lotti. Gli altri lavori del terreno aspettano in coda finché qualcuno non finisce. D: segue la regola generale della scheda 🌾 Agricoltura; ↺: torna alla regola generale."
+agriculture_crop_workers,Numero massimo lavoratori per terreno
+agriculture_crop_workers_tooltip,"Quanti abitanti al massimo lavorano insieme in un orto, campo o prato: chi semina, miete o rizolla e chi porta via i mucchi lasciati sui lotti. Oltre il limite i lavori di quel terreno aspettano in coda. Ogni terreno può avere il suo numero nel suo pannello."
+crop_workers_blocked,Già {count} al lavoro qui
 building_crop_lots_total,{total} lotti
 building_crop_lots_empty,vuoti: {count}
 building_crop_lots_sowing,in semina: {count}
@@ -2391,8 +2476,10 @@ task_pit_drive_job_name,Spingi {animal} verso le fosse ({area})
 task_pit_drive_job_tooltip,"Andare dietro la mandria di {animal} vicina alla zona {area} e spaventarla: gli animali corrono verso la fossa più vicina e chi ci passa sopra può caderci. Nessun attrezzo."
 task_assignment_setting_pit_drive,Spingi le prede grosse verso le fosse
 task_assignment_setting_pit_drive_tooltip,"Quando una mandria grossa che si vede passa vicino a una zona con una fossa vuota, compare il lavoro (lista Trappole) di andarle dietro e spingerla verso la fossa. Spenta, nessuno lo fa."
-task_assignment_setting_cultivation,Semina e mietitura automatiche nei terreni
-task_assignment_setting_cultivation_tooltip,"Accesa: quando è stagione, Semina e Mietitura di orti e campi entrano da sole nella lista dei lavori. Vale per i terreni lasciati su ""Come il villaggio""; quelli su ""Sì"" o ""No"" fanno come hanno scelto."
+task_assignment_setting_cultivation,Semina e mietitura automatiche negli orti e nei campi
+task_assignment_setting_cultivation_tooltip,"Accesa: quando è stagione, gli abitanti seminano e mietono da soli orti e campi (i prati hanno la loro casella).
+Spenta: nessuno semina né miete, e le piante mature non mietute marciscono.
+Un terreno può decidere per conto suo con Sì o No nel suo pannello: questa regola vale solo per quelli lasciati su «Default»."
 task_sow_name,Semina
 task_sow_step_walk_source,Va a prendere i semi
 task_sow_step_take,Prende i semi
@@ -2413,16 +2500,31 @@ task_reap_job_name,Mieti {species} ({building})
 task_reap_job_tooltip,"Mietere col falcetto le piante mature di {species} in {building}. Il raccolto resta in un mucchio accanto, da portare in magazzino o granaio. Le piante non mietute entro la fine della stagione marciscono."
 building_crop_reaping,"mietitura in corso ({mature} piante, {percent}%)"
 sow_blocked_harvest_pile,Prima va portato via il raccolto
-building_crop_auto,Semina e mietitura automatiche:
+building_crop_auto,Semina e mietitura automatiche
 building_crop_auto_tooltip,"Sì: quando è stagione, Semina e Mietitura di questo terreno entrano da sole nella lista dei lavori.
 No: qui nessuno semina né miete (chi ha già iniziato finisce). Un anno senza semina fa riposare il terreno: la fertilità sale.
-Come il villaggio: segue la regola di assegnazione ""Semina e mietitura automatiche nei terreni"".
+Default: segue la casella ""Semina e mietitura automatiche"" della scheda 🌾 Agricoltura.
 Le piante mature non mietute marciscono a fine stagione."
-building_crop_auto_rule,Come il villaggio ({state})
+building_crop_auto_rule,Default ({state})
 building_crop_auto_yes,sì
 building_crop_auto_no,no
 building_crop_auto_always,Sì
 building_crop_auto_never,No
+building_crop_auto_reap,Mietitura automatica
+building_crop_auto_reap_tooltip,"Sì: quando il prato è pronto da falciare (in estate), la Mietitura entra da sola nella lista dei lavori.
+No: qui nessuno falcia (chi ha già iniziato finisce).
+Default: segue la casella ""Mietitura automatica dei prati"" della scheda 🌾 Agricoltura.
+Il fieno non falciato si perde a fine estate."
+building_meadow_lots,Lotti: {total}
+building_meadow_mown,falciati {count}
+building_meadow_growing,in crescita {count}
+building_meadow_ready,pronti da falciare {count}
+building_meadow_winter,a riposo per l'inverno {count}
+building_meadow_lots_tooltip,"Il prato nasce {base}×{base} ({base_lots} lotti più il capanno) e si allarga con gli Appezzamenti di prato costruiti accanto, fino a {max}×{max} ({max_lots} lotti)."
+building_meadow_season_ready,"Da mietere entro fine {season}"
+building_meadow_season_growing,"Diventa fieno in {season}, poi la Mietitura"
+building_meadow_season_mown,"Ricresce: di nuovo fieno in {season} dell'anno prossimo"
+building_meadow_season_winter,"A riposo: ricresce in primavera, fieno in {season}"
 carried_resource_tooltip_domestic_barley,Orzo
 carried_resource_tooltip_barley_groats,Semola d'orzo
 carried_resource_tooltip_domestic_wheat,Grano
@@ -2762,8 +2864,8 @@ toolkit_container_unit,"{name}: {quantity} / {capacity} once"
 toolkit_container_unit_water,"{name}: {quantity} / {capacity}"
 toolkit_container_unit_empty,Vaso vuoto
 toolkit_container_unit_empty_water,Giara vuota
-toolkit_container_unit_missing,Vaso non montato
-toolkit_container_unit_missing_water,Giara non montata
+toolkit_container_unit_missing,Posto libero per un vaso da semi
+toolkit_container_unit_missing_water,Posto libero per una giara dell'acqua
 toolkit_container_unit_uses,Usi rimasti: {uses} su {max}
 military_tooltip,Militare
 notification_band_arrived_known,"Una banda di {count} uomini armati si è fermata vicino al villaggio. Clicca su di loro per decidere cosa fare."
@@ -2835,7 +2937,7 @@ danger_band_raid,Razziatori
 skill_military_label,Militare
 skill_military_short,Mil.
 statistics_influence_military,Militare
-statistics_influence_value_events,{name}: {value} (solo dagli avvenimenti)
+statistics_influence_value_events,{name}: {value}
 military_experience_value,Esperienza militare: {value}
 military_gates_title,Cancelli
 military_gates_open_tooltip,Cancelli aperti
@@ -2864,3 +2966,28 @@ military_event_band_repelled_by_fight,Banda respinta combattendo
 notification_band_raid_fought,"La banda ha razziato il villaggio e ci sono stati scontri. I dettagli nel resoconto."
 notification_band_raid_fought_kidnapped,"La banda ha razziato il villaggio, ci sono stati scontri e ha rapito alcuni dei nostri. I dettagli nel resoconto."
 band_report_died_of_wounds_person,"{name} ({age} anni, morto per le ferite)"
+building_chief_hut,Capanna del capo villaggio
+build_bar_chief_hut_tooltip,Capanna del capo villaggio
+build_bar_chief_hut_description,"La casa del capo e della sua famiglia, con le comodità della capanna. Una sola per villaggio; si costruisce quando il Cerchio sacro del consiglio è il centro del villaggio. Nessun altro ci va ad abitare."
+build_bar_requires_council_center_tooltip,Richiede il Cerchio sacro del consiglio come centro del villaggio
+statistics_tab_wealth,Ricchezza
+statistics_wealth_delta,({delta} da inizio anno)
+statistics_wealth_series_total,Totale
+statistics_wealth_goods,Beni
+statistics_wealth_animals,Animali
+statistics_wealth_buildings,Edifici
+statistics_caption_wealth_per_year,Ricchezza per anno
+statistics_caption_wealth_per_capita,Ricchezza per abitante
+statistics_wealth_info_tooltip,Come si calcola
+statistics_wealth_info_total,"Somma di beni, animali ed edifici, ognuno al suo valore base: lo stesso prezzo base del mercante, senza il suo margine e senza contare le merci che cerca o non vuole. Non contano risorse selvatiche, terra, persone e idee. A ogni cambio d'anno se ne salva una fotografia: la differenza tra parentesi è rispetto a quella di inizio anno."
+statistics_wealth_info_goods,"Tutto ciò che il villaggio possiede: magazzini, postazioni e cantieri (anche le scorte riservate alle case), mucchi a terra (non quelli dei mercanti) e ciò che hanno gli abitanti: zaino, attrezzi alla cintura, vestiti e travois. Ogni unità al suo valore base; acqua e rifiuti valgono 0. Attrezzi e vestiti contano interi anche se consumati."
+statistics_wealth_info_animals,"Gli animali domestici e i selvatici tenuti, al valore base della loro specie. Le femmine valgono una volta e mezza, come al mercato; i cuccioli quanto gli adulti."
+statistics_wealth_info_buildings,"Gli edifici finiti: il valore dei materiali con cui si costruiscono (più i legnetti del cantiere), moltiplicato per l'Integrità, quindi una capanna danneggiata a metà vale la metà. Un edificio migliorato vale i materiali del suo livello. Cantieri, macerie ed edifici demoliti non contano qui: i materiali di un cantiere stanno nei Beni."
+statistics_wealth_info_per_capita,"La ricchezza totale divisa per gli abitanti di adesso. È il numero che dice se si sta meglio: se la ricchezza cresce solo perché cresce la gente, questo resta fermo. Per gli anni passati, la fotografia di inizio anno divisa per gli abitanti di quel momento."
+statistics_wealth_row_total,Ricchezza
+statistics_wealth_row_per_capita,Per abitante
+chronicle_tooltip,Storia
+chronicle_tab_events,Cronologia
+chronicle_tab_chiefs,Capi villaggio
+chronicle_events_empty,Ancora nessun avvenimento da raccontare.
+chronicle_chiefs_empty,Il villaggio non ha ancora avuto un capo.

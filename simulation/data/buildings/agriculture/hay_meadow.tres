@@ -17,6 +17,7 @@ required_idea_id = "agriculture"
 also_required_idea_id = "animal_husbandry"
 min_construction_days = 1
 required_labor = 1500
+construction_stage_thresholds = Array[float]([0.0, 0.5])
 max_builders = 6
 lifespan_years = 25
 max_durability = 100

@@ -1415,14 +1415,10 @@ func _model_entries(renderer: MicroCellRenderer) -> Array:
 	return entries
 
 
-# Prato da foraggio (2026-12-02): stadio dell'erba di un lotto. 2 piena = pronta da falciare; 0 rasa = appena falciata,
-# d'inverno o non ancora cresciuta; 1 in crescita = primavera e autunno.
+# Prato da foraggio (2026-12-02): stadio dell'erba di un lotto, CultivationService.MeadowLook (0 falciato, 1 in crescita,
+# 2 pronto da falciare, 3 inverno; dal 2026-12-08 l'inverno ha il suo aspetto, prima era la stoppia).
 static func meadow_stage(lot: CropLot, season: int) -> int:
-	if lot.phase == CultivationService.Phase.READY:
-		return 2
-	if lot.phase != CultivationService.Phase.SPROUTED or lot.perennial_done or season == GameTypes.Season.WINTER:
-		return 0
-	return 1
+	return CultivationService.meadow_look(lot, season)
 
 
 static func _meadow_building(entry: Dictionary, by_id: Dictionary) -> Building:
@@ -1454,7 +1450,7 @@ static func _meadow_stage_code(entry: Dictionary, by_id: Dictionary) -> int:
 	var season := CultivationService.current_season(GameSettings.active_game_data)
 	var code := 0
 	for lot in CultivationService.lots(building):
-		code = (code * 3 + meadow_stage(lot, season)) % 1000000007
+		code = (code * 4 + meadow_stage(lot, season)) % 1000000007
 	return code
 
 
@@ -1523,7 +1519,8 @@ static func _sized_load(item: String, space_used: float, space_capacity: float) 
 # Catasta dell'affumicatoio finito: ceppi se ha legna da ardere, fascine se ha bastoni (nel deposito).
 # Attrezzeria finita (2026-11-23) e capanna degli attrezzi agricoli (2026-11-28): un attrezzo per tipo pronto nei Prodotti
 # finiti (production_output), al suo posto (BuildingModels3D.TOOL_SHOWCASES). Pagliaio (2026-11-28): un covone per posto
-# pieno (HaystackShape.racks_full, come il 2D), più il mezzo covone (HALF_PILE_SUFFIX, has_half_rack). Vuota per gli altri edifici.
+# con dentro qualcosa, a quarti (dal 2026-12-09 per posto, paglia o fieno: HaystackSlotService; suffisso
+# BuildingModels3D.PILE_LEVEL_SUFFIX). Vuota per gli altri edifici.
 func _fuel_piles(entry: Dictionary, by_id: Dictionary) -> PackedStringArray:
 	var piles := PackedStringArray()
 	var type_name := String(entry.get("building_type_name", ""))
@@ -1535,12 +1532,22 @@ func _fuel_piles(entry: Dictionary, by_id: Dictionary) -> PackedStringArray:
 	var building: Building = by_id.get(int(entry.get("id", -1)))
 	if building == null:
 		return piles
+	# Posti del pagliaio (2026-12-09, richiesta utente — HaystackSlotService): ogni covone al suo posto, come la griglia
+	# del pannello (arrange), paglia o fieno secondo quello che c'è, a quarti di quel posto.
 	if haystack:
-		var full := HaystackShape.racks_full(building)
-		for i in range(full):
-			piles.append(BuildingModels3D.HAYSTACK_STACKS[i])
-		if HaystackShape.has_half_rack(building):
-			piles.append(BuildingModels3D.HAYSTACK_STACKS[full] + BuildingModels3D.HALF_PILE_SUFFIX)
+		var slots := HaystackSlotService.arrange(GameSettings.active_game_data, building,
+			BuildingStorageService.get_slot_breakdown(building))
+		for i in range(mini(slots.size(), HaystackShape.RACK_COUNT)):
+			var slot: Dictionary = slots[i]
+			if int(slot.get("quantity", 0)) <= 0:
+				continue
+			var capacity := maxf(float(slot.get("space_capacity", 0)), 1.0)
+			var level := clampi(roundi(float(slot.get("space_used", 0)) / capacity * HaystackShape.RACK_LEVELS), 1,
+				HaystackShape.RACK_LEVELS)
+			var is_hay := String(slot.get("resource_name", "")) == HaystackSlotService.HAY
+			var stacks := BuildingModels3D.HAYSTACK_HAY_STACKS if is_hay else BuildingModels3D.HAYSTACK_STACKS
+			var stack: String = stacks[i]
+			piles.append(stack if level >= HaystackShape.RACK_LEVELS else "%s%s%d" % [stack, BuildingModels3D.PILE_LEVEL_SUFFIX, level])
 		return piles
 	if not tools.is_empty():
 		for resource_name in tools:
@@ -2013,8 +2020,21 @@ func _add_ground_piles(snapshot: StoragePilesSnapshot3D, coords: Vector2i) -> vo
 		var names := _ground_pile_top_names(pile)
 		if names.is_empty():
 			continue
-		var tier := ground_pile_tier(pile)
 		var center := pile.get_position()
+		if _ground_pile_without_base(pile):
+			# Taglia dalla misura del mucchio; due risorse affiancate (2026-12-09, Piles3D.GROUND_NO_BASE_*).
+			var no_base_tier := ground_pile_tier(pile)
+			var size: float = Piles3D.GROUND_NO_BASE_TIER_SIZES[no_base_tier]
+			var no_base_radius: float = Piles3D.GROUND_BASE_RADIUS[no_base_tier]
+			for i in range(names.size()):
+				var side_offset: Vector2 = Piles3D.GROUND_NO_BASE_OFFSETS[mini(i, 1)]
+				var at: Vector2 = center if names.size() == 1 else center + side_offset * no_base_radius
+				var scale := float(Piles3D.GROUND_NO_BASE_SCALES[names[i]]) * size
+				if i > 0:
+					scale *= Piles3D.GROUND_NO_BASE_SECOND_SCALE
+				snapshot.add(at, names[i], hash([pile.id, i]), scale)
+			continue
+		var tier := ground_pile_tier(pile)
 		# Girata appena (seme = id): i sacchi restano dietro, verso nord, come li vede la camera di partenza.
 		var yaw := (float(posmod(hash(pile.id), 1000)) / 1000.0 - 0.5) * 2.0 * Piles3D.GROUND_BASE_YAW_JITTER
 		snapshot.add_ground_base(center, tier, yaw)
@@ -2023,6 +2043,14 @@ func _add_ground_piles(snapshot: StoragePilesSnapshot3D, coords: Vector2i) -> vo
 			var fraction: Vector2 = Piles3D.GROUND_TOP_OFFSETS[i]
 			var offset := Vector3(fraction.x * radius, 0.0, fraction.y * radius).rotated(Vector3.UP, yaw)
 			snapshot.add(center + Vector2(offset.x, offset.z), names[i], hash([pile.id, i]), Piles3D.GROUND_TOP_SCALES[i])
+
+
+# Solo risorse che stanno a terra da sole, senza la base dei sacchi (Piles3D.GROUND_NO_BASE_SCALES).
+static func _ground_pile_without_base(pile: GroundPile) -> bool:
+	for resource_name in pile.get_resource_names():
+		if not Piles3D.GROUND_NO_BASE_SCALES.has(resource_name):
+			return false
+	return true
 
 
 # Misura della base (0 piccolo, 1 medio, 2 grande) dallo spazio occupato; una risorsa senza regole conta 1 a unità.

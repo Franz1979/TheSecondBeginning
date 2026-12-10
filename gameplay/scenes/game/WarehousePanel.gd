@@ -84,18 +84,13 @@ signal order_repeats_changed(repeats: int)
 # fuel_rule_toggled / fuel_min_changed.
 signal fuel_rule_toggled(enabled: bool)
 signal fuel_min_changed(type_name: String, level: int)
-# Regola "Acqua per tettoia" (2026-11-07, giare passo 3): valore da GameScene (set_water_rule, prima di _ready); i cambi
-# escono con water_per_shelter_changed. L'acqua di ogni tettoia si legge nel pannello della tettoia, non qui.
-signal water_per_shelter_changed(level: int)
+# Regola "Livelli d'acqua negli edifici" (2026-12-09, prima "Acqua per tettoia" del 2026-11-07): righe per tipo da
+# GameScene (set_water_rule, prima di _ready e a ogni "Modifica…"); i cambi escono con water_level_changed. L'acqua di ogni
+# edificio si legge nel suo pannello, non qui.
+signal water_level_changed(type_name: String, level: int)
 # Regola "Trappole per zona" (2026-11-07, TrapService): numero voluto in ogni zona per tipo di trappola; una zona può avere
 # il proprio numero (pannello della zona). Valori da GameScene (set_trap_rule), i cambi escono con trap_per_zone_changed.
 signal trap_per_zone_changed(trap_name: String, level: int)
-# Regola "Semi nei campi" (2026-11-15, FieldSeedStockService): once da tenere nel capanno di ogni campo, per seme
-# domestico. Valori da GameScene (set_field_seed_rule), i cambi escono con field_seed_level_changed.
-signal field_seed_level_changed(seed_name: String, level: int)
-# Regola "Cura dei campi" (2026-11-15, FieldFertilityService): rimedio e soglia di fertilità generali.
-signal field_care_remedy_changed(remedy: int)
-signal field_care_threshold_changed(threshold: int)
 # Regola "Rifornisci le Attrezzerie" (2026-10-18, ToolkitStockService): accesa/spenta e pezzi voluti per tipo e attrezzo.
 signal toolkit_rule_toggled(enabled: bool)
 signal toolkit_target_changed(type_name: String, tool_name: String, level: int)
@@ -104,14 +99,11 @@ signal toolkit_target_changed(type_name: String, tool_name: String, level: int)
 # e set_toolkit_rule.
 signal rule_rows_refresh_requested
 var _fuel_rule_enabled: bool = false
-var _water_per_shelter: int = 0
-var _water_max: int = 0
+# [{"type", "name", "level", "max"}], una riga per tipo di edificio con le giare (WaterShelterStockService.get_rule_rows).
+var _water_rows: Array[Dictionary] = []
 var _water_missing: int = 0
 # [{"trap": nome, "level": int}], una riga per tipo di trappola.
 var _trap_rows: Array[Dictionary] = []
-var _field_seed_rows: Array[Dictionary] = []
-var _field_care_remedy: int = FieldFertilityService.DEFAULT_REMEDY
-var _field_care_threshold: int = FieldFertilityService.DEFAULT_THRESHOLD
 # Massimo del campo delle trappole per zona.
 const TRAP_LEVEL_MAX: int = 20
 const WATER_MISSING_COLOR := Color(0.95, 0.35, 0.30, 1.0)
@@ -322,125 +314,13 @@ func set_fuel_rule(enabled: bool, rows: Array[Dictionary]) -> void:
 
 
 # `max_level`: capienza d'acqua di una tettoia; `missing`: giare che mancano nei magazzini (riga rossa), all'ultimo Inventario.
-func set_water_rule(level: int, max_level: int, missing: int = 0) -> void:
-	_water_per_shelter = level
-	_water_max = max_level
+func set_water_rule(rows: Array[Dictionary], missing: int = 0) -> void:
+	_water_rows = rows.duplicate(true)
 	_water_missing = missing
 
 
 func set_trap_rule(rows: Array[Dictionary]) -> void:
 	_trap_rows = rows.duplicate(true)
-
-
-func set_field_care_rule(remedy: int, threshold: int) -> void:
-	_field_care_remedy = remedy
-	_field_care_threshold = threshold
-
-
-# Regola "Cura dei campi": rimedio a tendina e, sotto, la soglia di fertilità (a passi di 5).
-func _build_field_care_rule_rows() -> Control:
-	var box := VBoxContainer.new()
-	box.add_theme_constant_override("separation", 2)
-	var row := HBoxContainer.new()
-	row.add_theme_constant_override("separation", 6)
-	row.tooltip_text = TooltipText.wrap(tr("field_care_tooltip"))
-	var label := Label.new()
-	label.text = tr("warehouse_rule_field_care")
-	label.tooltip_text = TooltipText.wrap(row.tooltip_text)
-	label.mouse_filter = Control.MOUSE_FILTER_PASS
-	label.add_theme_font_size_override("font_size", LIST_FONT_SIZE)
-	label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	row.add_child(label)
-	var picker := OptionButton.new()
-	picker.focus_mode = Control.FOCUS_NONE
-	picker.add_theme_font_size_override("font_size", LIST_FONT_SIZE)
-	picker.tooltip_text = TooltipText.wrap(row.tooltip_text)
-	for remedy in FieldFertilityService.SELECTABLE_REMEDIES:
-		picker.add_item(tr(FieldFertilityService.remedy_key(remedy)), remedy)
-	picker.select(maxi(picker.get_item_index(_field_care_remedy), 0))
-	picker.item_selected.connect(func(index: int) -> void:
-		_field_care_remedy = picker.get_item_id(index)
-		field_care_remedy_changed.emit(_field_care_remedy)
-	)
-	row.add_child(picker)
-	box.add_child(row)
-	var threshold_row := HBoxContainer.new()
-	threshold_row.add_theme_constant_override("separation", 6)
-	threshold_row.tooltip_text = TooltipText.wrap(tr("field_care_threshold_tooltip"))
-	var threshold_label := Label.new()
-	threshold_label.text = tr("warehouse_rule_field_care_threshold")
-	threshold_label.tooltip_text = TooltipText.wrap(threshold_row.tooltip_text)
-	threshold_label.mouse_filter = Control.MOUSE_FILTER_PASS
-	threshold_label.add_theme_font_size_override("font_size", LIST_FONT_SIZE)
-	threshold_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	threshold_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	threshold_row.add_child(threshold_label)
-	threshold_row.add_child(build_level_field(_field_care_threshold, func(threshold: int) -> void:
-		_field_care_threshold = threshold
-		field_care_threshold_changed.emit(threshold)
-	, "field_care_threshold_tooltip", 5, 0, true, LEVEL_NONE_TEXT, 100))
-	box.add_child(threshold_row)
-	return box
-
-
-func set_field_seed_rule(rows: Array[Dictionary]) -> void:
-	_field_seed_rows = rows.duplicate(true)
-
-
-# Regola "Semi nei campi" (2026-11-15): una riga con "Modifica…", nel popup un seme domestico per riga, come le trappole.
-func _build_field_seed_rule_rows() -> Control:
-	var row := HBoxContainer.new()
-	row.add_theme_constant_override("separation", 6)
-	row.tooltip_text = TooltipText.wrap(tr("warehouse_rule_field_seeds_tooltip"))
-	var label := Label.new()
-	label.text = tr("warehouse_rule_field_seeds")
-	label.tooltip_text = TooltipText.wrap(row.tooltip_text)
-	label.mouse_filter = Control.MOUSE_FILTER_PASS
-	label.add_theme_font_size_override("font_size", LIST_FONT_SIZE)
-	label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	label.clip_text = true
-	label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	row.add_child(label)
-	var edit_button := Button.new()
-	edit_button.text = tr("warehouse_rule_toolkit_edit")
-	edit_button.tooltip_text = TooltipText.wrap(tr("warehouse_rule_field_seeds_tooltip"))
-	edit_button.focus_mode = Control.FOCUS_NONE
-	edit_button.add_theme_font_size_override("font_size", LIST_FONT_SIZE)
-	edit_button.pressed.connect(func() -> void:
-		_open_rule_popup(edit_button, "warehouse_rule_field_seeds", "warehouse_rule_field_seeds_empty", func() -> Array: return _field_seed_rows, _fill_field_seed_popup)
-	)
-	row.add_child(edit_button)
-	return row
-
-
-# Righe del popup dei semi: icona, nome e campo delle once per campo (a passi di 10, fino ai vasi del capanno).
-func _fill_field_seed_popup(box: VBoxContainer) -> void:
-	for entry in _field_seed_rows:
-		var seed_name := String(entry["resource"])
-		var row := HBoxContainer.new()
-		row.add_theme_constant_override("separation", 6)
-		row.tooltip_text = TooltipText.wrap(tr("warehouse_rule_field_seeds_tooltip"))
-		var icon_box := Control.new()
-		icon_box.custom_minimum_size = Vector2(LIST_ICON_SIDE, LIST_ICON_SIDE)
-		icon_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		var icon_node := IconRegistry.get_resource_icon_node(seed_name)
-		if icon_node != null:
-			icon_node.set_anchors_preset(Control.PRESET_FULL_RECT)
-			icon_node.mouse_filter = Control.MOUSE_FILTER_IGNORE
-			icon_box.add_child(icon_node)
-		row.add_child(icon_box)
-		var label := _toolkit_popup_label(IconRegistry.get_resource_display_name(seed_name))
-		label.tooltip_text = row.tooltip_text
-		label.mouse_filter = Control.MOUSE_FILTER_PASS
-		row.add_child(label)
-		var max_level := maxi(int(entry.get("max", 0)), 1)
-		row.add_child(build_level_field(mini(int(entry["level"]), max_level), func(level: int) -> void:
-			entry["level"] = level
-			field_seed_level_changed.emit(seed_name, level)
-		, "warehouse_rule_field_seeds_tooltip", 10, 0, true, LEVEL_NONE_TEXT, max_level))
-		box.add_child(row)
 
 
 # Regola "Trappole per zona": una riga per tipo di trappola, nome e campo compatto a destra (0 = nessuna).
@@ -500,7 +380,8 @@ func _fill_trap_popup(box: VBoxContainer) -> void:
 		box.add_child(row)
 
 
-# Regola "Acqua per tettoia": titolo con il campo compatto a destra (+ e − uno sopra l'altro, a passi di 100, 0 = spenta).
+# Regola "Livelli d'acqua negli edifici" (2026-12-09): una riga sola con "Modifica…", come trappole e combustibile; nel
+# popup una riga per tipo di edificio con le giare e il suo livello (a passi di 100, 0 = spento).
 func _build_water_rule_rows() -> Control:
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 6)
@@ -518,11 +399,36 @@ func _build_water_rule_rows() -> Control:
 	label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	row.add_child(label)
-	row.add_child(build_level_field(_water_per_shelter, func(level: int) -> void:
-		_water_per_shelter = level
-		water_per_shelter_changed.emit(level)
-	, "warehouse_rule_water_tooltip", 100, 0, true, LEVEL_NONE_TEXT, _water_max if _water_max > 0 else LEVEL_MAX))
+	var edit_button := Button.new()
+	edit_button.text = tr("warehouse_rule_toolkit_edit")
+	edit_button.tooltip_text = TooltipText.wrap(tr("warehouse_rule_water_edit_tooltip"))
+	edit_button.focus_mode = Control.FOCUS_NONE
+	edit_button.add_theme_font_size_override("font_size", LIST_FONT_SIZE)
+	edit_button.pressed.connect(func() -> void:
+		_open_rule_popup(edit_button, "warehouse_rule_water", "warehouse_rule_water_empty", func() -> Array: return _water_rows, _fill_water_popup)
+	)
+	row.add_child(edit_button)
 	return row
+
+
+# Righe del popup dell'acqua: per ogni tipo icona, nome e campo del livello (fino all'acqua di tutte le sue giare piene).
+func _fill_water_popup(box: VBoxContainer) -> void:
+	for entry in _water_rows:
+		var type_name := String(entry.get("type", ""))
+		var row := HBoxContainer.new()
+		row.add_theme_constant_override("separation", 6)
+		row.tooltip_text = TooltipText.wrap(tr("warehouse_rule_water_tooltip"))
+		row.add_child(IconRegistry.build_building_icon_box(type_name, LIST_ICON_SIDE))
+		var label := _toolkit_popup_label(tr(String(entry.get("name", type_name))))
+		label.tooltip_text = row.tooltip_text
+		label.mouse_filter = Control.MOUSE_FILTER_PASS
+		row.add_child(label)
+		var max_level := int(entry.get("max", 0))
+		row.add_child(build_level_field(int(entry.get("level", 0)), func(level: int) -> void:
+			entry["level"] = level
+			water_level_changed.emit(type_name, level)
+		, "warehouse_rule_water_tooltip", 100, 0, true, LEVEL_NONE_TEXT, max_level if max_level > 0 else LEVEL_MAX))
+		box.add_child(row)
 
 
 func set_banquet_rule(safe_only: bool) -> void:
@@ -539,14 +445,12 @@ const RULE_TOOLKIT := "toolkit"
 const RULE_TRAPS := "traps"
 # "Coltiva in automatico tutti i terreni" stava qui dal 2026-11-15 al 2026-12-05: ora è "Semina e mietitura automatiche
 # nei terreni" nelle Regole di assegnazione (TaskAssignmentPanel), perché non passa dall'inventario.
-# "Semi nei campi" (2026-11-15): con almeno un campo finito che tiene i semi (FieldSeedStoreService).
-const RULE_FIELD_SEEDS := "field_seeds"
+# "Semi nei campi" e "Cura dei campi" stavano qui dal 2026-11-15 al 2026-12-08: ora nella scheda 🌾 (AgriculturePanel).
 # Massimo dei giorni di cibo e di paglia (mangiatoie e lettiere: pannello Animali e pannello dell'edificio). Le due regole
 # stavano qui fino al 2026-11-17; ora sono per specie nel pannello Animali (richiesta utente).
 const FEEDER_DAYS_MAX := 60
 const BANQUET_BUILDING_TYPE := "feast_ground"
-var _available_rules: Dictionary = {RULE_BANQUET: true, RULE_WATER: true, RULE_TOOLKIT: true, RULE_TRAPS: true,
-	RULE_FIELD_SEEDS: true}
+var _available_rules: Dictionary = {RULE_BANQUET: true, RULE_WATER: true, RULE_TOOLKIT: true, RULE_TRAPS: true}
 
 
 func set_available_rules(available: Dictionary) -> void:
@@ -559,8 +463,7 @@ func get_available_rules() -> Dictionary:
 
 # {RULE_*: bool} dagli edifici finiti e non demoliti di `world`.
 static func available_rules_for(world: World) -> Dictionary:
-	var result := {RULE_BANQUET: false, RULE_WATER: false, RULE_TOOLKIT: false, RULE_TRAPS: false,
-		RULE_FIELD_SEEDS: false}
+	var result := {RULE_BANQUET: false, RULE_WATER: false, RULE_TOOLKIT: false, RULE_TRAPS: false}
 	if world == null:
 		return result
 	var trap_workstations: Array[String] = []
@@ -572,14 +475,12 @@ static func available_rules_for(world: World) -> Dictionary:
 			continue
 		if building.building_type_name == BANQUET_BUILDING_TYPE:
 			result[RULE_BANQUET] = true
-		if WaterJarService.is_shelter(building):
+		if WaterShelterStockService.type_has_water_jars(building.building_type_name):
 			result[RULE_WATER] = true
 		if BuildingToolkitService.type_has_toolkit(building.building_type_name):
 			result[RULE_TOOLKIT] = true
 		if trap_workstations.has(building.building_type_name):
 			result[RULE_TRAPS] = true
-		if FieldSeedStoreService.is_seed_store(building):
-			result[RULE_FIELD_SEEDS] = true
 	return result
 
 
@@ -976,9 +877,6 @@ func _build_rules_section() -> void:
 		DashedSeparator.add_item(_rules_box, _build_toolkit_rule_rows())
 	if bool(_available_rules.get(RULE_WATER, true)):
 		DashedSeparator.add_item(_rules_box, _build_water_rule_rows())
-	if bool(_available_rules.get(RULE_FIELD_SEEDS, true)):
-		DashedSeparator.add_item(_rules_box, _build_field_seed_rule_rows())
-		DashedSeparator.add_item(_rules_box, _build_field_care_rule_rows())
 	if bool(_available_rules.get(RULE_TRAPS, true)) and not _trap_rows.is_empty():
 		DashedSeparator.add_item(_rules_box, _build_trap_rule_rows())
 	if bool(_available_rules.get(RULE_BANQUET, true)):
@@ -1645,7 +1543,8 @@ func _food_ingredient_names(names: Array[String]) -> Array[String]:
 	var result: Array[String] = []
 	for resource_name in names:
 		var rules := CaloricCalculator.get_caloric_source_rules(resource_name)
-		if inputs.has(resource_name) and rules != null and rules.category != SecondaryResourceTypes.Category.FOOD:
+		# Granaglie fuori (2026-12-09, richiesta utente: farine e semola stavano due volte): hanno già la loro linguetta.
+		if inputs.has(resource_name) and rules != null and rules.category != SecondaryResourceTypes.Category.FOOD 				and rules.category != SecondaryResourceTypes.Category.GRAIN:
 			result.append(resource_name)
 	return result
 

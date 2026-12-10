@@ -1,7 +1,7 @@
 class_name PendingPanel
 extends VBoxContainer
 
-# Scheda "In sospeso" dell'info panel (2026-10-04, richiesta utente): elenco delle cose ferme — corpi non sepolti che
+# "In sospeso" (2026-10-04, richiesta utente; scheda dell'info panel, dal 2026-12-08 cassetto aperto dalla campanella): elenco delle cose ferme — corpi non sepolti che
 # nessuno ha in carico, poi lavori senza nessuno assegnato. Componente "muto" come gli altri pannelli: riceve le voci
 # già calcolate e ordinate da GameScene (set_entries) e segnala solo il clic (entry_activated); creato in codice.
 #
@@ -21,7 +21,6 @@ extends VBoxContainer
 signal entry_activated(entry: Dictionary)
 
 const CENTER_BUTTON_TEXT := "🎯"
-const TITLE_FONT_SIZE: int = 11
 const FONT_SIZE: int = 10
 # Riga del motivo sotto il nome: come le righe di stato del cassetto (TaskAssignmentPanel.LIST_FONT_SIZE - 2).
 const DETAIL_FONT_SIZE: int = 9
@@ -29,7 +28,6 @@ const DETAIL_MODULATE := Color(1, 1, 1, 0.7)
 const DISABLED_MODULATE := Color(1, 1, 1, 0.45)
 
 var _signature: String = "-"
-var _title_label: Label = null
 var _rows_box: VBoxContainer = null
 # Righe per chiave della voce: {"row": Control, "signature": String}; voce attuale di ogni chiave (il 🎯 manda questa).
 var _rows_by_key: Dictionary = {}
@@ -40,10 +38,7 @@ var _empty_label: Label = null
 func _ready() -> void:
 	add_theme_constant_override("separation", 4)
 	size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_title_label = Label.new()
-	_title_label.text = tr("pending_title")
-	_title_label.add_theme_font_size_override("font_size", TITLE_FONT_SIZE)
-	add_child(_title_label)
+	# Titolo "In sospeso" tolto (2026-12-08): ora è il titolo del cassetto (GameScene._toggle_pending_drawer).
 	_rows_box = VBoxContainer.new()
 	_rows_box.add_theme_constant_override("separation", 3)
 	_rows_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -51,13 +46,14 @@ func _ready() -> void:
 	_show_empty()
 
 
-# Scheda chiusa (2026-11-14, richiesta utente): le righe non si fanno se il pannello non si vede (numero e lampeggio della
-# linguetta li aggiorna GameScene comunque); l'ultimo elenco arrivato si mette in righe quando la scheda torna visibile.
+# Cassetto chiuso (2026-11-14, richiesta utente; dal 2026-12-08 cassetto invece di scheda): le righe non si fanno se il
+# pannello non si vede (numero e lampeggio della campanella li aggiorna GameScene comunque); l'ultimo elenco arrivato si
+# mette in righe quando il pannello torna visibile (anche rientrando nel cassetto).
 var _waiting_entries: Variant = null
 
 
 func _notification(what: int) -> void:
-	if what == NOTIFICATION_VISIBILITY_CHANGED and is_visible_in_tree() and _waiting_entries != null:
+	if (what == NOTIFICATION_VISIBILITY_CHANGED or what == NOTIFICATION_ENTER_TREE) and is_inside_tree() and is_visible_in_tree() and _waiting_entries != null:
 		var waiting: Array[Dictionary] = _waiting_entries
 		_waiting_entries = null
 		set_entries(waiting)

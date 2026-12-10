@@ -18,6 +18,9 @@ var labor: float = 0.0
 # Coltura perenne (2026-11-29, prato): true = già maturata (e mietuta o persa) in questa stagione di raccolto, così dopo la
 # Mietitura non torna matura prima della stagione di raccolto dell'anno dopo.
 var perennial_done: bool = false
+# Anno della semina (2026-12-08, registro della coltivazione): l'annata a cui vanno piantine, mature e raccolto; -1 = non
+# noto (seminato prima del registro: si usa l'anno corrente).
+var sown_year: int = -1
 
 
 func _init(p_microcell: Vector2i = Vector2i.ZERO) -> void:
@@ -35,7 +38,7 @@ static func cell_of_key(key: int) -> Vector2i:
 
 func to_dict() -> Dictionary:
 	return {"x": microcell.x, "y": microcell.y, "phase": phase, "sown": sown, "sprouts": sprouts, "mature": mature,
-		"seeds": seeds, "labor": labor, "perennial_done": perennial_done}
+		"seeds": seeds, "labor": labor, "perennial_done": perennial_done, "sown_year": sown_year}
 
 
 static func from_dict(data: Dictionary) -> CropLot:
@@ -47,4 +50,5 @@ static func from_dict(data: Dictionary) -> CropLot:
 	lot.seeds = int(data.get("seeds", 0))
 	lot.labor = float(data.get("labor", 0.0))
 	lot.perennial_done = bool(data.get("perennial_done", false))
+	lot.sown_year = int(data.get("sown_year", -1))
 	return lot

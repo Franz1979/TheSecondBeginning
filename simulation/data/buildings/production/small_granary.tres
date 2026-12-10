@@ -25,6 +25,8 @@ storage_space_per_slot = 1000
 loose_categories = Array[int]([6])
 accepted_categories = Array[int]([6])
 categories_locked = true
+storage_accepted_panel_groups = Array[String](["domestic_grains", "processed_grains"])
+storage_is_warehouse = true
 durability_multiplier_by_category = Array[float]([1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 2.5])
 required_materials = {
 "clay": 200,

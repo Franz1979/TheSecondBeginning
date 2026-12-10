@@ -1,0 +1,38 @@
+[gd_resource type="Resource" script_class="BuildingRules" format=3]
+
+[ext_resource type="Script" uid="uid://b8pl3yflicmtn" path="res://simulation/scripts/core/BuildingRules.gd" id="1_chief_hut"]
+
+[resource]
+script = ExtResource("1_chief_hut")
+building_name = "building_chief_hut"
+required_idea_id = "village_chief"
+construction_stage_thresholds = Array[float]([0.0, 0.4])
+required_labor = 4500
+max_builders = 2
+lifespan_years = 40
+storage_slot_count = 6
+storage_space_per_slot = 100
+durability_multiplier_by_category = Array[float]([1.1, 1.1, 1.0, 1.0, 1.0, 1.8, 1.0])
+required_materials = {
+"dried_hide": 12,
+"fiber_rope": 12,
+"smoked_hide": 6,
+"stick": 120,
+"stone": 10,
+"wood": 30
+}
+max_durability = 180
+defense = 40
+required_space = 4
+footprint = Vector2i(2, 2)
+visibility_radius = 5
+rest_multiplier = 1.6
+home_wellbeing_multiplier = 1.2
+max_residents = 8
+heating_fuel_per_day_by_season = Array[float]([0.7, 0.0, 0.0, 0.3])
+fuel_stock_min = 20
+residency_assignment_tier = 10
+is_unique = true
+required_village_center_tier = 2
+fire_risk_per_year = 0.02
+fire_burn_days = 3.0

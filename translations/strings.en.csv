@@ -178,6 +178,9 @@ ground_pile_used_tools_suffix,(remaining uses of used pieces: {uses})
 ground_pile_disappears_label,Disappears in {days} days
 ground_pile_terrain_header,On the ground here
 building_ground_pile_caption,Pile on the ground here:
+building_harvest_on_ground_caption,Harvest on the ground:
+building_harvest_on_ground_line,{resources} ({piles} piles)
+building_harvest_on_ground_tooltip,"The harvest left on the lots by Reaping. Pile jobs carry it away: the seed goes first into the shed's jars up to «Seeds to keep», the rest to the granary; straw and hay to the Haystack."
 building_shared_microcell,Also present: {name} #{id} — {status}
 building_layer_materials,materials {delivered}/{required}
 building_layer_labor,work {done}/{required}
@@ -289,7 +292,7 @@ individual_supplies_tooltip_body,Body reserve (supplies depleted): {current}/{ma
 individual_thirst_label,Water:
 individual_health_label,Health:
 individual_happiness_label,Happiness:
-individual_loyalty_label,Loyalty:
+individual_loyalty_label,Trust in the chief:
 individual_faith_label,Faith:
 individual_mind_section_label,Mind:
 individual_skills_section_label,Skills:
@@ -937,7 +940,7 @@ building_assign_production_worker_button,Assign
 building_assign_production_worker_tooltip,Choose who will resume this order
 produce_keep_for_building_checkbox,Keep for the building
 produce_keep_for_building_tooltip,"Produced tools go to the building's toolkit, if there is room"
-toolkit_caption,Toolkit ({used}/{types} types)
+toolkit_caption,Toolkit: {used} of {types} tool types
 toolkit_empty,empty
 toolkit_click_to_return,Click: put it back in storage
 toolkit_click_to_store,Click: move one piece to the toolkit
@@ -1137,7 +1140,7 @@ human_type_stamina,Max energy: {value}
 human_type_thirst,Max water: {value}
 human_type_health,Max health: {value}
 human_type_happiness,Max happiness: {value}
-human_type_loyalty,Max loyalty: {value}
+human_type_loyalty,Max trust: {value}
 human_type_faith,Max faith: {value}
 human_type_can_have_children,Can have children
 human_type_cannot_have_children,Cannot have children
@@ -1472,7 +1475,7 @@ statistics_param_health,Health
 statistics_param_happiness,Happiness
 statistics_param_stamina,Stamina
 statistics_param_thirst,Water
-statistics_param_loyalty,Loyalty
+statistics_param_loyalty,Trust in the chief
 statistics_param_faith,Faith
 statistics_param_tooltip,"Average {name}: {current}/{max} ({percent}%)"
 statistics_tab_skills,Skills
@@ -1535,16 +1538,16 @@ warehouse_rule_fuel_tooltip,"Keep fuel in the storage of every building that bur
 warehouse_rule_fuel_type_tooltip,"Fuel stock for each building of this type. Supply starts when it drops below half. 0 = this type is not supplied."
 drawer_order_fuel_row,{building}: bring {quantity} {resource}
 pending_stock_fuel_blocked,Building not available or no fuel to bring
-warehouse_rule_water,Water per shelter
+warehouse_rule_water,Water levels in buildings
 warehouse_rule_water_missing,{count} jars missing
 pending_stock_water,Water shelters
 pending_stock_water_missing,"{count} jars missing in the warehouses to keep the shelters at their water level"
 building_info_shelter_target_general,Wanted level:
 building_info_shelter_target_own,Wanted level:
 building_info_shelter_target_excluded,"Wanted level: excluded from the WM"
-building_info_shelter_target_tooltip,"Water to keep in this shelter. When it drops below, at the inventory the WM orders to fill the jars needed. Changing the value gives this shelter its own instead of the village default; 0 = the WM never fills it. The tick on the bar marks the level."
+building_info_shelter_target_tooltip,"Water to keep in this building. When it drops below, at the inventory the WM orders to fill the jars needed (a travois is required). Changing the value gives this building its own instead of the village default; 0 = the WM fills it only when an order already on the building runs out of water (the shelter never). Each trip brings back a full jar (400)."
 building_info_shelter_target_reset,Back to the village default (Stock management)
-warehouse_rule_water_tooltip,"Water to keep in every Water shelter. When a shelter drops below this level, the inventory starts an order that fills the jars needed (a travois is required). 0 = rule off."
+warehouse_rule_water_tooltip,"Water to keep in buildings with jars, by type (water shelter, oven…). When a building drops below its level, the inventory starts an order that fills the jars needed (a travois is required). Shelters also take empty jars from the storage; other buildings only use the jars in their toolkit. Each building can have its own level in its panel. 0 = off: the oven is filled only when an order already on it lacks water, and a queued recipe with water stays stuck until you fill it by hand."
 drawer_order_water_row,{building}: fill {quantity} jars
 pending_stock_water_blocked,Shelter not available or no jar to fill
 building_teaching_stump,Teaching stump
@@ -1701,7 +1704,7 @@ building_move_village_center_button,Move the village center here
 building_command_move_village_center_detail,"The center of {village} moves here, for good"
 village_center_move_confirmation_title,Move the village center?
 village_center_move_confirmation_text,"Move the center of {village} here? {building} becomes the village center. This cannot be undone: the old center stays standing, still accepts thoughts and is still an assignment point."
-village_center_move_confirmation_name,"Name the village (empty = name it later from the center's panel). The inhabitants' loyalty is born with the name. Once chosen, it can no longer be changed:"
+village_center_move_confirmation_name,"Name the village (empty = name it later from the center's panel). Once chosen, it can no longer be changed:"
 village_center_move_confirmation_confirm,Move the center
 notification_village_center_movable,"{building} is ready: from its panel you can move the center of {village} there"
 notification_village_center_moved,{building} is now the center of {village}
@@ -1714,7 +1717,61 @@ notification_village_named,The village is now called {village}
 domestic_animal_dog,Dog
 game_info_tab_animals,Animals
 game_info_tab_agriculture,Agriculture
-agriculture_tab_placeholder,Agriculture tab: coming soon.
+agriculture_tab_all,All
+agriculture_reason_no_plot,A finished garden or field is needed.
+agriculture_meadow_auto,Automatic meadow reaping
+agriculture_meadow_auto_tooltip,"On: in summer, when the meadow is ready to mow, villagers mow it on their own.
+Off: nobody mows, and hay not mown is lost at the end of summer.
+A meadow can decide for itself with Yes or No in its panel: this rule only applies to meadows left on «Default»."
+agriculture_reason_no_meadow,A finished Hay meadow is needed.
+agriculture_haystack_slots,Haystack slots
+agriculture_reason_no_haystack,A finished Haystack is needed.
+haystack_slot_straw,Straw
+haystack_slot_hay,Hay
+haystack_slot_any,Free
+haystack_slot_rule,Default
+haystack_slots_rule_tooltip,"What each haystack slot may hold. Straw: straw only. Hay: hay only. Free: both.
+With slots kept for straw, the straw from reaping always finds room, even with lots of hay.
+Each haystack can change its slots in its own panel."
+haystack_slots_building_tooltip,"What each slot of this haystack may hold. Straw: straw only. Hay: hay only. Free: both. Default: as the Haystack slots in the Agriculture tab (written in grey).
+If a slot is already full of something else, it frees up as it is used."
+agriculture_tab_meadow,Hay meadow
+agriculture_meadow_none,No finished Hay meadow.
+agriculture_meadow_count,"Meadows: {count}"
+agriculture_section_hay,Hay
+agriculture_meadow_no_history,Nothing mown yet.
+agriculture_row_hay_mown,Hay mown
+agriculture_row_hay_lost,Hay lost
+agriculture_row_lots_mown,Lots mown
+agriculture_reason_no_field,A finished field is needed.
+agriculture_reason_no_warehouse,"Stock management is needed: it brings the seeds to the field sheds."
+agriculture_reason_not_domesticated,"Species not yet domesticated: it is sown only in the garden."
+agriculture_section_choices,Choices
+agriculture_section_domestic,Domestic crops (fields)
+agriculture_section_wild,Wild crops (garden)
+agriculture_no_history,Nothing sown yet.
+agriculture_in_progress,In progress
+agriculture_fertility,Average field fertility: {percent}%
+agriculture_average_yield,Average yield of closed seasons: {yield} oz per oz
+agriculture_last_year,Last year
+agriculture_this_year,This year
+agriculture_row_sown,Oz sown
+agriculture_row_sprouts,Seedlings
+agriculture_row_mature,Ripe plants
+agriculture_row_reaped,Reaped / rotten
+agriculture_row_harvest,Oz harvested
+agriculture_row_yield,Yield
+agriculture_row_points,Domestication points
+agriculture_section_seeds,Seeds
+agriculture_seeds_line,{seed}: {stock} in storage
+agriculture_seeds_sheds,{sheds} in the field sheds
+agriculture_seeds_need,{need} oz needed to sow in {season}
+agriculture_summary_title,Latest harvests
+agriculture_summary_line,"{species}: sown {sown}, harvested {harvest}, yield {yield}"
+agriculture_summary_hay_line,"Hay: mown {mown}, lost {lost}"
+agriculture_kind_field,fields
+agriculture_kind_garden,garden
+agriculture_sowing_seeds,sowing under way ({seeds} oz brought)
 domestic_animals_empty,No domestic animals.
 domestic_animal_male,male
 domestic_animal_female,female
@@ -1731,7 +1788,7 @@ discovery_first_domesticated_wolf_gift_p1,"If a wolf can live with us, perhaps o
 discovery_first_domesticated_wolf_gift_p2,"The villagers begin to look differently at the animals they hunt: some of them, one day, might stay in the village instead of ending up on the fire."
 idea_village_chief,Village chief
 idea_village_chief_summary,The village recognizes a leader.
-idea_village_chief_description,"Among those who sit in the circle, one alone speaks for all: the village chief. With a band of strangers you will be able to show your strength and, when talking to them, offer less than they ask."
+idea_village_chief_description,"Among those who sit in the circle, one alone speaks for all: the village chief. The Village chief's hut is built and, once finished, the village gathers at the Sacred council circle to elect the chief. With a band of strangers you will be able to show your strength and, when talking to them, offer less than they ask."
 idea_role_assignment,Role assignment
 idea_role_assignment_summary,Everyone has a fixed task in the village.
 idea_role_assignment_description,"The chief entrusts each person with a role: who coordinates the work, who keeps the stores."
@@ -1786,17 +1843,36 @@ rite_council_of_elders_name,Council of elders
 task_council_of_elders_name,Council of elders
 political_rite_reject_not_center,Only when the Council circle is the village center
 political_rite_reject_too_soon,Too soon: again in {days} days
+political_rite_reject_no_chief,Only when the village has a chief
 political_rite_order_only_tooltip,Only on order. With the Village chief it can be scheduled.
 domestic_animal_chicken,Chicken
 rite_village_assembly_name,Village grand council
 task_village_assembly_name,Village grand council
+rite_chief_election_name,Election of the chief
+task_chief_election_name,Election of the chief
+chief_election_dialog_title,Election of the chief
+chief_election_dialog_intro,"The village {village} has gathered at the circle and puts forward its candidates. Who will be the chief?"
+chief_election_age,{age} years old
+chief_election_sum,Total: {sum}
+chief_election_vitals,Health {health}% · Happiness {happiness}% · Faith {faith}%
+chief_election_family,In the chief's hut: {count}
+chief_election_trust,Average trust: {trust}%
+chief_election_trust_tooltip,"Trust the village would start with in this chief, on average. Everyone feels it their own way: the more the chief surpasses them in the candidates' skills, the more they trust; the chief's family a bit more."
+chief_election_elect,Elect
+chief_election_elect_tooltip,"Elect {name} chief of the village."
+notification_chief_elected,"{name} is the new chief of {village}"
+individual_chief_title,Chief of {village}
+notification_chief_gone,"Chief {name} is gone: {village} will elect a new chief"
+chief_election_heir,"Relative of {name}, previous chief"
+chief_election_heir_tooltip,"For a relative of the previous chief, trust starts from how much the previous chief was loved: those who trusted the previous chief a lot trust this candidate right away, those who didn't start lower than with an outsider."
 notification_political_rite_success,{rite}: the meeting went well
 notification_political_rite_quarrel,{rite}: the meeting ended in a quarrel
 notification_star_vigil_clear,"Star vigil: clear sky, the village saw the stars"
 notification_star_vigil_seen_by_guide,"Star vigil: cloudy sky, but the guide spotted a star through the clouds"
 notification_star_vigil_cloudy,"Star vigil: cloudy sky, no stars"
 building_selection_village_center,This building is the village center
-individual_loyalty_frozen_tooltip,Loyalty is born when the village receives a name
+individual_loyalty_frozen_tooltip,Trust is born when the village elects a chief
+individual_loyalty_child_tooltip,"Children have no opinion on the chief yet: trust is born as teenagers, from their parents' trust"
 warehouse_rule_fuel_edit_tooltip,"Wanted fuel stock, per building type"
 warehouse_rule_fuel_empty,"No fuel-burning building unlocked yet"
 idea_star_knowledge,Star knowledge
@@ -2002,7 +2078,7 @@ work_area_traps_reset_tooltip,Back to the village default (Stock management)
 microcell_inspection_trap,"{trap}: catches {caught}/{capacity}"
 task_assignment_kind_trap,Traps
 work_area_traps_default_tooltip,"D = the village default applies (Stock management). Changing the number gives the zone its own, and ↺ appears here to go back to the default."
-building_info_shelter_target_default_tooltip,"D = the village default applies (Stock management). Changing the level gives the shelter its own, and ↺ appears here to go back to the default."
+building_info_shelter_target_default_tooltip,"D = the village default for this building type applies (Stock management, Water levels in buildings). Changing the level gives the building its own, and ↺ appears here to go back to the default."
 task_empty_trap_name,Emptying a trap
 task_empty_trap_step_walk,Going to the trap
 task_empty_trap_step_empty,Emptying the trap
@@ -2077,6 +2153,8 @@ trap_place_item_blocked,"{trap} (needs a finished {building})"
 warehouse_rule_traps_group,Traps per zone
 warehouse_rule_traps_edit_tooltip,"How many traps of each type to keep set in every work zone"
 warehouse_rule_traps_empty,No traps known yet.
+warehouse_rule_water_edit_tooltip,"How much water to keep in each type of building with jars"
+warehouse_rule_water_empty,No building with jars known yet.
 building_kept_animals,Animals:
 building_kept_animals_count,{count}/{max}
 building_kept_species,Animals kept:
@@ -2124,16 +2202,16 @@ discovery_first_domesticated_barley_gift_title,A new idea: {idea}
 discovery_first_domesticated_barley_gift_p1,"If a plant can change like this, perhaps the best seeds can be chosen and planted again."
 container_no_room_reason,"{resource}: needs a free {container}, set up in the toolkit of a Storage hut."
 toolkit_container_fill,"Seeds in the jars: {quantity} / {capacity} ounces"
-toolkit_containers_caption,"Jars ({count}/{max}) · seeds {stored}/{capacity} ounces"
-toolkit_containers_empty,no jars set up
+toolkit_containers_caption,"Jars ({count}/{max}) · {stored}/{capacity} ounces"
+toolkit_containers_empty,no jars
 toolkit_containers_caption_water,"Water jars ({count}/{max}) · water {stored}/{capacity}"
 toolkit_container_fill_water,"Water in the jars: {quantity} / {capacity}"
-toolkit_containers_empty_water,no water jars set up
+toolkit_containers_empty_water,no water jars
 toolkit_container_click_return_water,Click: put an empty water jar back in storage
 toolkit_container_click_blocked_water,"All jars hold water: none can be removed"
 toolkit_storage_tooltip_water,"Building jars: water jars are set up here (click a jar in the storage, or the stock manager rule «Restock the toolkits»). Water stays only in the jars set up here, 400 each, and takes no other room. Jars are filled at the river bank or at a water shelter: every trip wears the jar by one use. A jar can't be removed if its water wouldn't fit in the others."
 building_info_toolkit_seed_jar_count_water,"Water jars: up to {max} ({capacity} water)"
-building_info_toolkit_water_jars,"Holds water jars: only the ones set up here take in water"
+building_info_toolkit_water_jars,"Holds water jars: water stays only in this building's jars"
 toolkit_tooltip_max,At most {max} here
 building_info_toolkit_seed_jar_count,"Seed jars: up to {max} ({capacity} ounces)"
 carried_resource_tooltip_hay,Hay
@@ -2155,19 +2233,19 @@ building_feeder_days_own,This shelter's value
 building_feeder_days_reset,"Back to the species value"
 building_feeder_days_default_tooltip,"Follows the species value in the Animals panel."
 building_field_seeds_stored,"Seeds in the shed: {stored}/{level} (jars: {capacity})"
-building_field_seeds_general,Seeds to keep: general rule
+building_field_seeds_general,Seeds to keep
 building_field_seeds_none,Seeds to keep: none
-building_field_seeds_own,Seeds to keep: own value
+building_field_seeds_own,Seeds to keep
 building_field_seeds_tooltip,"Ounces of the field's seed to keep in the shed for sowing. General rule: the WM "Seeds in the fields" rule. Never beyond the jars in place. The rest of the harvest goes to the granary."
-building_field_seeds_reset,Back to the general rule
-building_field_seeds_default_tooltip,Follows the general rule.
+building_field_seeds_reset,Back to default
+building_field_seeds_default_tooltip,Follows the default (the general rule).
 building_field_fertility,Fertility: {percent}%
 building_field_fertility_tooltip,"How many seedlings get to make seeds. Every harvest year lowers it by 10% (in proportion to the lots reaped); the first harvest after a change of seed raises it by 10% instead. A year without sowing (Automatic sowing and reaping: No) raises it by 20%. Never below 30%."
 building_field_resting,Resting this year (fallow): no sowing.
-building_field_care,Field care:
-building_field_care_rule,As the rule ({remedy})
-building_field_care_threshold_general,Fertility threshold: general rule
-building_field_care_threshold_own,Fertility threshold: own value
+building_field_care,Field care
+building_field_care_rule,Default ({remedy})
+building_field_care_threshold_general,Fertility threshold
+building_field_care_threshold_own,Fertility threshold
 field_care_none,Nothing
 field_care_fallow,Fallow
 field_care_retill,Re-tilling
@@ -2295,6 +2373,13 @@ building_crop_species_none,None
 building_crop_species_tooltip,"Species sown here, only one. Choose among plants gathered at least once, even with no seeds in jars: sowing will wait for seeds."
 building_crop_species_locked_tooltip,"The species can only be changed when the land is empty, after reaping."
 building_crop_state,Land: {state}
+building_crop_section_cultivation,Cultivation
+building_crop_section_rules,Rules
+building_crop_workers,Maximum workers
+building_crop_workers_tooltip,"How many villagers at most work together on this plot: sowing, reaping or re-tilling a lot, and carrying away a pile left on the lots. The plot's other jobs wait in the queue until someone finishes. D: follows the general rule in the 🌾 Agriculture tab; ↺: back to the general rule."
+agriculture_crop_workers,Maximum workers per plot
+agriculture_crop_workers_tooltip,"How many villagers at most work together on a garden, field or meadow: sowing, reaping or re-tilling, and carrying away the piles left on the lots. Beyond the limit that plot's jobs wait in the queue. Each plot can have its own number in its panel."
+crop_workers_blocked,Already {count} working here
 building_crop_lots_total,{total} lots
 building_crop_lots_empty,empty: {count}
 building_crop_lots_sowing,being sown: {count}
@@ -2323,8 +2408,10 @@ task_pit_drive_job_name,Drive {animal} toward the pits ({area})
 task_pit_drive_job_tooltip,"Get behind the {animal} herd near zone {area} and scare it: the animals run toward the nearest pit and those crossing it may fall in. No tools."
 task_assignment_setting_pit_drive,Drive big game toward the pits
 task_assignment_setting_pit_drive_tooltip,"When a visible big herd passes near a zone with an empty pit, a job (Traps list) appears to get behind it and drive it toward the pit. Off: nobody does it."
-task_assignment_setting_cultivation,Automatic sowing and reaping on plots
-task_assignment_setting_cultivation_tooltip,"On: in season, Sowing and Reaping of gardens and fields enter the job list on their own. Applies to plots left on ""As the village""; those on ""Yes"" or ""No"" do as they chose."
+task_assignment_setting_cultivation,Automatic sowing and reaping in gardens and fields
+task_assignment_setting_cultivation_tooltip,"On: when in season, villagers sow and reap gardens and fields on their own (meadows have their own box).
+Off: nobody sows or reaps, and ripe plants left unreaped rot.
+A plot can decide for itself with Yes or No in its panel: this rule only applies to plots left on «Default»."
 task_sow_name,Sowing
 task_sow_step_walk_source,Going to fetch seeds
 task_sow_step_take,Taking seeds
@@ -2345,16 +2432,31 @@ task_reap_job_name,Reap {species} ({building})
 task_reap_job_tooltip,"Reap the ripe {species} plants in {building} with the sickle. The harvest is left in a pile nearby, to be carried to a storehouse or granary. Plants not reaped by the end of the season rot."
 building_crop_reaping,"reaping in progress ({mature} plants, {percent}%)"
 sow_blocked_harvest_pile,The harvest must be carried away first
-building_crop_auto,Automatic sowing and reaping:
+building_crop_auto,Automatic sowing and reaping
 building_crop_auto_tooltip,"Yes: in season, Sowing and Reaping for this plot enter the job list on their own.
 No: nobody sows or reaps here (whoever has already started finishes). A year without sowing lets the soil rest: fertility goes up.
-As the village: follows the assignment rule ""Automatic sowing and reaping on plots"".
+Default: follows the ""Automatic sowing and reaping"" box in the 🌾 Agriculture tab.
 Ripe plants not reaped rot at the end of the season."
-building_crop_auto_rule,As the village ({state})
+building_crop_auto_rule,Default ({state})
 building_crop_auto_yes,yes
 building_crop_auto_no,no
 building_crop_auto_always,Yes
 building_crop_auto_never,No
+building_crop_auto_reap,Automatic reaping
+building_crop_auto_reap_tooltip,"Yes: when the meadow is ready to mow (in summer), Reaping enters the job list on its own.
+No: nobody mows here (whoever has already started finishes).
+Default: follows the ""Automatic meadow reaping"" box in the 🌾 Agriculture tab.
+Hay not mown is lost at the end of summer."
+building_meadow_lots,Lots: {total}
+building_meadow_mown,mown {count}
+building_meadow_growing,growing {count}
+building_meadow_ready,ready to mow {count}
+building_meadow_winter,resting for winter {count}
+building_meadow_lots_tooltip,"The meadow starts at {base}×{base} ({base_lots} lots plus the shed) and grows with the Meadow plots built next to it, up to {max}×{max} ({max_lots} lots)."
+building_meadow_season_ready,"Reap by the end of {season}"
+building_meadow_season_growing,"It turns to hay in {season}, then Reaping"
+building_meadow_season_mown,"Growing back: hay again in {season} next year"
+building_meadow_season_winter,"Resting: grows back in spring, hay in {season}"
 carried_resource_tooltip_domestic_barley,Barley
 carried_resource_tooltip_barley_groats,Barley groats
 carried_resource_tooltip_domestic_wheat,Wheat
@@ -2675,8 +2777,8 @@ toolkit_container_unit,"{name}: {quantity} / {capacity} ounces"
 toolkit_container_unit_water,"{name}: {quantity} / {capacity}"
 toolkit_container_unit_empty,Empty jar
 toolkit_container_unit_empty_water,Empty jar
-toolkit_container_unit_missing,Jar not mounted
-toolkit_container_unit_missing_water,Jar not mounted
+toolkit_container_unit_missing,Free place for a seed jar
+toolkit_container_unit_missing_water,Free place for a water jar
 toolkit_container_unit_uses,Uses left: {uses} of {max}
 military_tooltip,Military
 notification_band_arrived_known,"A band of {count} armed men has stopped near the village. Click on them to decide what to do."
@@ -2748,7 +2850,7 @@ danger_band_raid,Raiders
 skill_military_label,Military
 skill_military_short,Mil.
 statistics_influence_military,Military
-statistics_influence_value_events,{name}: {value} (from events only)
+statistics_influence_value_events,{name}: {value}
 military_experience_value,Military experience: {value}
 military_gates_title,Gates
 military_gates_open_tooltip,Open gates
@@ -2865,3 +2967,29 @@ military_event_band_repelled_by_fight,Band repelled by fighting
 notification_band_raid_fought,"The band raided the village and there was fighting. Details in the report."
 notification_band_raid_fought_kidnapped,"The band raided the village, there was fighting and some of our people were kidnapped. Details in the report."
 band_report_died_of_wounds_person,"{name} ({age} years old, died of wounds)"
+building_chief_hut,Village chief's hut
+build_bar_chief_hut_tooltip,Village chief's hut
+build_bar_chief_hut_description,"The home of the chief and their family, with the comforts of the hut. One per village; it can be built once the Sacred council circle is the village center. No one else moves in."
+build_bar_requires_council_center_tooltip,Requires the Sacred council circle as the village center
+
+statistics_tab_wealth,Wealth
+statistics_wealth_delta,({delta} since the start of the year)
+statistics_wealth_series_total,Total
+statistics_wealth_goods,Goods
+statistics_wealth_animals,Animals
+statistics_wealth_buildings,Buildings
+statistics_caption_wealth_per_year,Wealth per year
+statistics_caption_wealth_per_capita,Wealth per inhabitant
+statistics_wealth_info_tooltip,How it is calculated
+statistics_wealth_info_total,"Sum of goods, animals and buildings, each at its base value: the merchant's base price, without his margin and without the goods he wants or refuses. Wild resources, land, people and ideas do not count. A snapshot is saved at every new year: the difference in brackets is from the start-of-year snapshot."
+statistics_wealth_info_goods,"Everything the village owns: storehouses, workstations and building sites (including supplies reserved for homes), ground piles (not the merchants' ones) and what the inhabitants have: backpack, belt tools, clothes and travois. Each unit at its base value; water and waste are worth 0. Tools and clothes count in full even when worn."
+statistics_wealth_info_animals,"Domestic animals and the wild ones kept, at their species' base value. Females are worth one and a half times as much, as at the market; young ones as much as adults."
+statistics_wealth_info_buildings,"Finished buildings: the value of their construction materials (plus the building-site sticks), multiplied by Integrity, so a half-damaged hut is worth half. An upgraded building is worth the materials of its level. Building sites, rubble and demolished buildings do not count here: a site's materials are in Goods."
+statistics_wealth_info_per_capita,"Total wealth divided by the current inhabitants. This is the number that tells whether life is getting better: if wealth grows only because the population grows, it stays flat. For past years, the start-of-year snapshot divided by the inhabitants at that time."
+statistics_wealth_row_total,Wealth
+statistics_wealth_row_per_capita,Per inhabitant
+chronicle_tooltip,History
+chronicle_tab_events,Chronicle
+chronicle_tab_chiefs,Village chiefs
+chronicle_events_empty,No events to tell yet.
+chronicle_chiefs_empty,The village has not had a chief yet.

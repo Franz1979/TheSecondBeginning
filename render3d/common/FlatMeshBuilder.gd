@@ -55,6 +55,11 @@ func is_empty() -> bool:
 	return _vertices.is_empty()
 
 
+# [vertici, normali, colori] così come sono, per chi incolla più pezzi in una superficie sola (prato da foraggio).
+func arrays() -> Array:
+	return [_vertices, _normals, _colors]
+
+
 func build() -> ArrayMesh:
 	var mesh := ArrayMesh.new()
 	if _vertices.is_empty():

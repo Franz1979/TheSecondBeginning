@@ -355,6 +355,8 @@ const BUILDING_ICON_NODES := {
 	"field_plot": preload("res://simulation/scripts/ui/FieldPlotIcon.gd"),
 	# Filatoio (2026-11-15, segnaposto): lo stesso disegno della mappa (PlaceholderBuildingShapes).
 	"spinning_hut": preload("res://simulation/scripts/ui/SpinningHutIcon.gd"),
+	# Capanna del capo villaggio (2026-12-08): vista di fronte, come le altre capanne.
+	"chief_hut": preload("res://simulation/scripts/ui/ChiefHutIcon.gd"),
 	# Capanna del contadino (2026-11-15): lo stesso disegno della mappa (PlaceholderBuildingShapes).
 	"farmer_hut": preload("res://simulation/scripts/ui/FarmerHutIcon.gd"),
 	# Orto delle prove (2026-11-15): lo stesso disegno della mappa (PlaceholderBuildingShapes).

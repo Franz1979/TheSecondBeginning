@@ -371,7 +371,7 @@ static func _convoke(
 		var skip := _skip_reason(member, game_data)
 		# Veglia delle stelle (2026-10-29, richiesta utente): chi ha un bisogno urgente è convocato lo stesso, con la task
 		# in coda dietro il bisogno; finito il bisogno va al cerchio, se non arriva entro l'alba è assente.
-		if skip == SKIP_URGENT_NEED and rules is StarVigilRiteRules:
+		if skip == SKIP_URGENT_NEED and is_scheduled(rules):  # anche l'elezione del capo (2026-12-09)
 			TaskQueueService.push_follow_up_task(
 				member, build_attend_task(member, building, false, rules.task_label_key, int(record.get("uid", -1)))
 			)
@@ -393,9 +393,16 @@ static func _convoke(
 		rules.id, organizer.id, organizer.name, building.id, called.size(), ", ".join(called)
 	])
 	# Chi era già arrivato (l'organizzatore) può bastare a far cominciare un rito con pochi partecipanti. Non la Veglia
-	# delle stelle (2026-10-29), che comincia a un'ora fissa (StarVigilService.tick).
-	if not (rules is StarVigilRiteRules) and _count_counting(record) >= rules.min_participants:
+	# delle stelle (2026-10-29), che comincia a un'ora fissa (StarVigilService.tick), né l'elezione del capo (2026-12-09,
+	# ChiefElectionService.tick).
+	if not is_scheduled(rules) and _count_counting(record) >= rules.min_participants:
 		_begin(record, building, rules)
+
+
+# Raduni che cominciano e finiscono dal giro al secondo del loro servizio, non con gli arrivi né con l'attesa contata dalle
+# SocialRiteAttendAction: Veglia delle stelle (StarVigilService.tick) ed elezione del capo (ChiefElectionService.tick).
+static func is_scheduled(rules: SocialRiteRules) -> bool:
+	return rules is StarVigilRiteRules or rules is ChiefElectionRiteRules
 
 
 # Inizio del raduno (prima dentro on_arrival).
@@ -477,8 +484,9 @@ static func on_arrival(building: Building, individual: HumanIndividual, game_dat
 		counts = rules.counted_age_bands.has(age_band) if not rules.counted_age_bands.is_empty() else age_band != HumanTypes.AgeBand.CHILD
 	participants[key] = {"counts": counts}
 	log_event("#%d %s arriva all'edificio #%d%s." % [individual.id, individual.name, building.id, "" if counts else " (non conta)"])
-	# Veglia delle stelle (2026-10-29): non comincia con gli arrivi ma all'alba del suo giorno (StarVigilService.tick).
-	if rules is StarVigilRiteRules:
+	# Veglia delle stelle (2026-10-29): non comincia con gli arrivi ma all'alba del suo giorno (StarVigilService.tick);
+	# elezione del capo (2026-12-09): con la quota di adulti (ChiefElectionService.tick).
+	if is_scheduled(rules):
 		return false
 	if String(record["phase"]) != PHASE_WAITING or _count_counting(record) < rules.min_participants:
 		return false
@@ -500,8 +508,9 @@ static func advance(building: Building, delta: float, individuals: Array, game_d
 	if int(record.get("_frame", -1)) == frame:
 		return
 	record["_frame"] = frame
-	# Veglia delle stelle (2026-10-29): inizio, presenti e fine a ore fisse in StarVigilService.tick, niente attesa che scade.
-	if rules is StarVigilRiteRules:
+	# Veglia delle stelle (2026-10-29): inizio, presenti e fine a ore fisse in StarVigilService.tick, niente attesa che scade;
+	# elezione del capo (2026-12-09): attesa e fine in ChiefElectionService.tick.
+	if is_scheduled(rules):
 		return
 	# In preparazione nessuna scadenza (2026-10-16): l'organizzatore porta il materiale, si annulla con la X.
 	if String(record["phase"]) == PHASE_PREPARING:
@@ -605,6 +614,11 @@ static func _finish(record: Dictionary, building: Building, rules: SocialRiteRul
 	if rules is StarVigilRiteRules:
 		game_data.building_runtime.last_social_rite_end_day[building.id] = game_data.get_absolute_day()
 		StarVigilService.on_finished(record, building, rules as StarVigilRiteRules, present, individuals, game_data)
+		return
+	# Elezione del capo (2026-12-09): effetti del raduno e candidati (ChiefElectionService.on_finished).
+	if rules is ChiefElectionRiteRules:
+		game_data.building_runtime.last_social_rite_end_day[building.id] = game_data.get_absolute_day()
+		ChiefElectionService.on_finished(record, building, rules as ChiefElectionRiteRules, present, game_data)
 		return
 	var share := float(present.size())
 	var banquet := rules as BanquetRiteRules

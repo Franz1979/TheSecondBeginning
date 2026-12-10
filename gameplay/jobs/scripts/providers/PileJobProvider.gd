@@ -43,6 +43,9 @@ static func collect(ctx: GameContext, provider: Dictionary, _assigned: Dictionar
 	var storage_by_resource: Dictionary = {}
 	# Massimo delle scorte (2026-12-07): le risorse arrivate al massimo non contano come "da portare".
 	var at_max := VillageStockService.names_at_max(ctx.game_data, ctx.world) if not ctx.game_data.ground_piles.is_empty() else {}
+	# Mucchi sui lotti di un terreno (2026-12-08, CropWorkerLimitService): contano nel suo "al lavoro insieme".
+	var lot_piles := CropWorkerLimitService.lot_pile_keys(ctx.world) if not ctx.game_data.ground_piles.is_empty() else {}
+	var busy := CropWorkerLimitService.busy_counts(ctx, lot_piles) if not lot_piles.is_empty() else {}
 	for pile in ctx.game_data.ground_piles:
 		if pile.resources.is_empty() or not pile.carcasses.is_empty() or GroundPileService.is_locked(pile):
 			continue
@@ -61,7 +64,11 @@ static func collect(ctx: GameContext, provider: Dictionary, _assigned: Dictionar
 			part_started = JobBoardTimingService.now()
 		var blocked_reason := ""
 		if not is_assigned:
-			if is_all_at_max(pile, at_max):
+			var field: Building = lot_piles.get(key)
+			var field_reason := CropWorkerLimitService.blocked_reason(ctx.game_data, field, busy) if field != null else ""
+			if field_reason != "":
+				blocked_reason = field_reason
+			elif is_all_at_max(pile, at_max):
 				blocked_reason = GameContext.tr_text("task_assignment_pile_stock_at_max")
 			elif not has_storage(ctx.world, pile, storage_by_resource, building_signatures, at_max):
 				blocked_reason = GameContext.tr_text("task_assignment_pile_no_storage")
@@ -139,6 +146,9 @@ static func rejection(ctx: GameContext, worker: HumanIndividual, job: Dictionary
 	if not (job["target"] is GroundPile):
 		return "mucchio svuotato"
 	var pile: GroundPile = job["target"]
+	var limit_rejection := CropWorkerLimitService.rejection(ctx, worker, CropWorkerLimitService.building_of_pile(ctx.world, pile))
+	if limit_rejection != "":
+		return limit_rejection
 	var macro_state: MacroCellState = null
 	if ctx.live_cells.has(pile.macro_coords):
 		macro_state = ctx.world.get_cell_state_at(pile.macro_coords.x, pile.macro_coords.y)

@@ -130,6 +130,8 @@ signal crop_species_changed(building: Building, species: String)
 signal crop_auto_mode_changed(building: Building, mode: int)
 # Livello dei semi nel capanno del campo (2026-11-15, passo 3a): -1 = regola generale, 0 = nessuno, > 0 = suo.
 signal field_seed_level_changed(building: Building, level: int)
+# Al lavoro insieme nel terreno (2026-12-08, CropWorkerLimitService): -1 = regola generale.
+signal crop_worker_limit_changed(building: Building, limit: int)
 # "Porta al deposito" dell'edificio (2026-11-16, Building.production_deliver): 1 = sì, 0 = no. Esce quando si tocca la spunta.
 signal production_deliver_changed(building: Building, value: int)
 # Cura del campo (2026-11-15, FieldFertilityService): rimedio e soglia del campo, -1 = come la regola.
@@ -186,6 +188,8 @@ const COMMAND_ICON_DISABLED_MODULATE := Color(1, 1, 1, 0.35)
 # lavoro di demolizione non è iniziato (DemolishAction.LABOR_KEY a 0); GameScene chiude le Demolish Task e toglie
 # il flag.
 signal demolition_cancel_requested(building: Building)
+# Posti del pagliaio (2026-12-09, HaystackSlotService): scelta del posto `index` ("rule" = come la regola generale).
+signal haystack_slot_changed(building: Building, index: int, choice: String)
 
 # Colore della scritta di stato "In demolizione" (2026-09-27): arancio, demolizione iniziata e non più annullabile.
 const DEMOLITION_IN_PROGRESS_STATUS_COLOR := Color(1.0, 0.55, 0.15, 1.0)
@@ -388,6 +392,9 @@ var _container_grid: HFlowContainer = null
 # righe su una sola riga tagliate con i puntini (testo intero nel tooltip): il pannello non si allarga mai.
 const BURIED_FONT_SIZE: int = 10
 const BURIED_ROW_INDENT: int = 8
+# Stadi del prato nella riga dei lotti, per CultivationService.MeadowLook (MOWN, GROWING, READY, WINTER).
+const MEADOW_LOOK_KEYS: Array[String] = ["building_meadow_mown", "building_meadow_growing", "building_meadow_ready",
+	"building_meadow_winter"]
 var _buried_box: VBoxContainer = null
 # Animali tenuti (2026-11-12, tettoia delle gabbie): specie scelta e elenco, sotto i sepolti.
 var _kept_box: VBoxContainer = null
@@ -437,7 +444,17 @@ var _waste_bar: ProgressBar = null
 var _waste_fill_style: StyleBoxFlat = null
 # Tettoia dell'acqua (2026-11-07): riga "Livello voluto" sotto la barra dell'acqua e tacchetta del livello sulla barra.
 var _shelter_target_row: HBoxContainer = null
-var _shelter_target_key: String = ""
+# Livello voluto negli edifici con le giare nell'Attrezzeria (2026-12-09, il forno): stessa riga della tettoia, in fondo
+# all'Attrezzeria, sotto le giare. La chiave dell'ultima costruzione sta nel meta "key" di ciascuna riga.
+var _jars_target_row: HBoxContainer = null
+# Vasi/giare dell'Attrezzeria (titolo, posti, barra e livello) in una casella sola (2026-12-09, richiesta utente): negli
+# edifici con le giare dell'acqua sale in cima, sopra il Magazzino, come l'acqua della tettoia; negli altri resta in fondo
+# all'Attrezzeria.
+var _container_box: VBoxContainer = null
+# Barra dell'acqua degli edifici con le giare (2026-12-09, come la tettoia): sotto le giare, con la tacchetta del livello.
+var _jars_water_bar_margin: MarginContainer = null
+var _jars_water_bar: ProgressBar = null
+var _jars_target_tick: ColorRect = null
 var _shelter_target_tick: ColorRect = null
 
 
@@ -1487,7 +1504,7 @@ func _refresh_waste(building: Building) -> void:
 		return
 	_shelter_target_row.visible = false
 	_shelter_target_tick.visible = false
-	_shelter_target_key = ""
+	_shelter_target_row.set_meta("key", "")
 	var capacity: int = building.rules.waste_capacity if building.rules != null else 0
 	var show := building.is_complete and capacity > 0
 	_waste_label.visible = show
@@ -1533,29 +1550,57 @@ const SHELTER_TARGET_TICK_COLOR := Color(1.0, 0.85, 0.35, 1.0)
 
 
 # Livello voluto della tettoia (2026-11-07, richiesta utente — solo col WM sbloccato): "Livello voluto: regola generale"
-# con il campo compatto del WM che mostra il valore generale; toccandolo la tettoia prende un valore suo (0 = esclusa dal
-# WM) e compare ↺ per tornare alla regola generale. Sulla barra, la tacchetta del livello. La riga si ricostruisce solo
-# quando cambia qualcosa, per non perdere il fuoco del campo.
+# con il campo compatto del WM che mostra il livello del tipo (dal 2026-12-09, GameData.stock_water_by_type); toccandolo
+# la tettoia prende un valore suo (0 = esclusa dal WM) e compare ↺ per tornare alla regola generale. Sulla barra, la
+# tacchetta del livello.
 func _refresh_shelter_target(building: Building, capacity: int) -> void:
 	var available := WaterShelterStockService.is_rule_available()
-	var general := GameSettings.active_game_data.stock_water_per_shelter if GameSettings.active_game_data != null else 0
-	var override := building.water_target_override
 	var target := WaterShelterStockService.target_for(building, GameSettings.active_game_data)
-	_shelter_target_row.visible = available
 	_shelter_target_tick.visible = available and target > 0 and capacity > 0
 	if _shelter_target_tick.visible:
 		var fraction := clampf(float(target) / float(capacity), 0.0, 1.0)
 		_shelter_target_tick.anchor_left = fraction
 		_shelter_target_tick.anchor_right = fraction
+	_fill_water_target_row(_shelter_target_row, building, capacity, available)
+
+
+# Livello voluto del forno e degli altri edifici con le giare nell'Attrezzeria (2026-12-09): la stessa riga, fino all'acqua
+# di tutte le giare del tipo piene (le giare che mancano arrivano con «Rifornisci le Attrezzerie»).
+func _refresh_jars_target(building: Building) -> void:
+	var show := building != null and building.is_complete and WaterJarService.has_water_jars(building)
+	var available := show and WaterShelterStockService.is_rule_available()
+	# Barra dell'acqua (come la tettoia): acqua delle giare presenti su quella che conterrebbero piene; tacchetta al livello.
+	_jars_water_bar_margin.visible = show
+	_jars_target_tick.visible = false
+	if show:
+		var capacity := WaterJarService.water_room(building)
+		_jars_water_bar.max_value = float(maxi(capacity, 1))
+		_jars_water_bar.value = float(WaterJarService.shelter_water(building))
+		var target := WaterShelterStockService.target_for(building, GameSettings.active_game_data)
+		_jars_target_tick.visible = available and target > 0 and capacity > 0
+		if _jars_target_tick.visible:
+			var fraction := clampf(float(target) / float(capacity), 0.0, 1.0)
+			_jars_target_tick.anchor_left = fraction
+			_jars_target_tick.anchor_right = fraction
+	_fill_water_target_row(_jars_target_row, building, WaterShelterStockService.max_level_for_type(building.building_type_name) if show else 0,
+		available)
+
+
+# Riga "Livello voluto" in `row` (tettoia o edificio con le giare), visibile solo con `available`. Si ricostruisce solo
+# quando cambia qualcosa (meta "key"), per non perdere il fuoco del campo.
+func _fill_water_target_row(row: HBoxContainer, building: Building, capacity: int, available: bool) -> void:
+	row.visible = available
 	if not available:
-		_shelter_target_key = ""
+		row.set_meta("key", "")
 		return
+	var general := WaterShelterStockService.level_for_type(building.building_type_name, GameSettings.active_game_data)
+	var override := building.water_target_override
 	var key := "%d:%d:%d:%d" % [building.id, override, general, capacity]
-	if key == _shelter_target_key:
+	if key == String(row.get_meta("key", "")):
 		return
-	_shelter_target_key = key
-	for child in _shelter_target_row.get_children():
-		_shelter_target_row.remove_child(child)
+	row.set_meta("key", key)
+	for child in row.get_children():
+		row.remove_child(child)
 		child.queue_free()
 	var label := Label.new()
 	label.add_theme_font_size_override("font_size", 10)
@@ -1570,13 +1615,13 @@ func _refresh_shelter_target(building: Building, capacity: int) -> void:
 	else:
 		label.text = tr("building_info_shelter_target_own")
 	label.tooltip_text = TooltipText.wrap(tr("building_info_shelter_target_tooltip"))
-	_shelter_target_row.add_child(label)
+	row.add_child(label)
 	var shown := override if override >= 0 else general
-	_shelter_target_row.add_child(WarehousePanel.build_level_field(shown, func(level: int) -> void:
+	row.add_child(WarehousePanel.build_level_field(shown, func(level: int) -> void:
 		water_target_changed.emit(building, level)
 	, "building_info_shelter_target_tooltip", 100, 0, true, WarehousePanel.LEVEL_NONE_TEXT, capacity))
 	# Riquadro fisso in fondo (2026-11-07, come la riga delle trappole nella zona): "D" col default del villaggio, ↺ col
-	# valore proprio della tettoia (riporta al default); sempre della stessa misura, così la riga non si sposta.
+	# valore proprio dell'edificio (riporta al default); sempre della stessa misura, così la riga non si sposta.
 	var marker := Button.new()
 	marker.text = "↺" if override >= 0 else "D"
 	marker.focus_mode = Control.FOCUS_NONE
@@ -1589,7 +1634,7 @@ func _refresh_shelter_target(building: Building, capacity: int) -> void:
 	else:
 		marker.mouse_default_cursor_shape = Control.CURSOR_ARROW
 		marker.tooltip_text = TooltipText.wrap(tr("building_info_shelter_target_default_tooltip"))
-	_shelter_target_row.add_child(marker)
+	row.add_child(marker)
 
 
 # Materiali per la riparazione (2026-10-10, Building.repair_materials): didascalia e chip delle risorse presenti con la
@@ -1789,6 +1834,23 @@ func _refresh_crop(building: Building) -> void:
 		return
 	_kept_box.visible = true
 	_kept_box.add_child(HSeparator.new())
+	# Riordino in sezioni (2026-12-08, richiesta utente: pannello disordinato): "Coltivazione" (coltura, terreno con la
+	# stagione, fertilità) e "Regole" (automatico, cura del campo, semi da tenere), con le caselle allineate a destra.
+	_kept_box.add_child(_build_crop_section_title("building_crop_section_cultivation"))
+	# Prato da foraggio (2026-12-08, richiesta utente: pannello ricalcato su quello del campo): coltura fissa, niente semi,
+	# fertilità né cura del campo (il fieno di un lotto è fisso, Maggese e Rizollatura lì non fanno niente). Restano una riga
+	# dei lotti con gli stadi del prato, "Mietitura automatica" e l'Attrezzeria.
+	var perennial_rules := DomesticPlantCalculator.get_rules(building.crop_species) if building.crop_species != "" else null
+	if perennial_rules != null and CultivationService.is_perennial(perennial_rules):
+		# Righe un po' distanziate (2026-12-08, richiesta utente: pannello troppo compresso).
+		var meadow_box := VBoxContainer.new()
+		meadow_box.add_theme_constant_override("separation", 6)
+		_kept_box.add_child(meadow_box)
+		_add_meadow_lots_row(game_data, building, perennial_rules, meadow_box)
+		_add_crop_rules_title()
+		_kept_box.add_child(_indented(_build_crop_auto_row(game_data, building, true)))
+		_add_crop_worker_row(game_data, building)
+		return
 	var species_row := HBoxContainer.new()
 	species_row.add_theme_constant_override("separation", 6)
 	var title := Label.new()
@@ -1817,19 +1879,25 @@ func _refresh_crop(building: Building) -> void:
 		crop_species_changed.emit(target, choices[index])
 	)
 	species_row.add_child(picker)
-	_kept_box.add_child(species_row)
-	# Stato (2026-11-15, passo 2 dei campi; righe riviste il 2026-12-05, richiesta utente): "Terreno: <fase>" e sotto poche
-	# righe secondo la fase. Un lotto (l'orto): conti e prossimo passo con la stagione. Più lotti (il campo): una riga per
-	# fase presente. Prato (perenne): solo la fase.
+	_kept_box.add_child(_indented(species_row))
+	# Stato (2026-11-15, passo 2 dei campi; righe riviste il 2026-12-05 e il 2026-12-08, richiesta utente): "Terreno: <fase>"
+	# e sotto i conti (once seminate → piantine nate) e il prossimo passo con la stagione. Nel campo (più lotti) la prima
+	# riga elenca le fasi presenti; conti e stagione vengono dalla fase più avanti, sommati sui suoi lotti.
 	var crop_lots := CultivationService.lots(building)
 	var lot: CropLot = crop_lots[0] if not crop_lots.is_empty() else CropLot.new()
+	var multi := crop_lots.size() > 1
+	var sown_total := lot.sown
+	var sprouts_total := lot.sprouts
+	var mature_total := lot.mature
 	var crop_rules := DomesticPlantCalculator.get_rules(building.crop_species) if building.crop_species != "" else null
 	var state := tr(CultivationService.phase_key(lot.phase))
 	var detail_lines: Array[String] = []
 	var counts_line := ""
-	if crop_lots.size() > 1:
+	if multi:
 		var counts := {"empty": 0, "sowing": 0, "sown": 0, "sprouted": 0, "ready": 0}
 		for each in crop_lots:
+			if each.phase > lot.phase:
+				lot = each
 			match each.phase:
 				CultivationService.Phase.SOWN:
 					counts["sown"] += 1
@@ -1839,14 +1907,23 @@ func _refresh_crop(building: Building) -> void:
 					counts["ready"] += 1
 				_:
 					counts["sowing" if each.seeds > 0 else "empty"] += 1
-		state = tr("building_crop_lots_total").format({"total": crop_lots.size()})
-		for phase_name in ["empty", "sowing", "sown", "sprouted", "ready"]:
+		sown_total = 0
+		sprouts_total = 0
+		mature_total = 0
+		for each in crop_lots:
+			if each.phase == lot.phase:
+				sown_total += each.sown
+				sprouts_total += each.sprouts
+				mature_total += each.mature
+		var parts: Array[String] = [tr("building_crop_lots_total").format({"total": crop_lots.size()})]
+		for phase_name in ["ready", "sprouted", "sown", "sowing", "empty"]:
 			if int(counts[phase_name]) > 0:
-				detail_lines.append(tr("building_crop_lots_" + phase_name).format({"count": counts[phase_name]}))
-	elif crop_rules != null and not CultivationService.is_perennial(crop_rules):
+				parts.append(tr("building_crop_lots_" + phase_name).format({"count": counts[phase_name]}))
+		state = " · ".join(parts)
+	if crop_rules != null and not CultivationService.is_perennial(crop_rules):
 		match lot.phase:
 			CultivationService.Phase.EMPTY:
-				if lot.seeds > 0:
+				if lot.seeds > 0 and not multi:
 					var required := CultivationService.sowing_labor(building)
 					state = tr("building_crop_sowing").format({"seeds": lot.seeds,
 						"percent": int(100.0 * lot.labor / required) if required > 0.0 else 0})
@@ -1855,18 +1932,18 @@ func _refresh_crop(building: Building) -> void:
 				else:
 					detail_lines.append(tr("building_crop_next_sow").format({"season": _crop_season_name(crop_rules.sowing_season)}))
 			CultivationService.Phase.SOWN:
-				detail_lines.append(tr("building_crop_sown_line").format({"sown": lot.sown,
+				detail_lines.append(tr("building_crop_sown_line").format({"sown": sown_total,
 					"season": _crop_season_name((crop_rules.sowing_season + 1) % 4)}))
 			CultivationService.Phase.SPROUTED:
-				counts_line = tr("building_crop_sprouted_line").format({"sown": lot.sown, "sprouts": lot.sprouts})
+				counts_line = tr("building_crop_sprouted_line").format({"sown": sown_total, "sprouts": sprouts_total})
 				detail_lines.append(tr("building_crop_next_mature").format({"season": _crop_season_name(crop_rules.harvest_season)}))
 			CultivationService.Phase.READY:
-				if lot.labor > 0.0:
+				if lot.labor > 0.0 and not multi:
 					var reap_required := CultivationService.reaping_labor(building)
 					state = tr("building_crop_reaping").format({"mature": lot.mature,
 						"percent": int(100.0 * lot.labor / reap_required) if reap_required > 0.0 else 0})
 				else:
-					detail_lines.append(tr("building_crop_ready_line").format({"mature": lot.mature,
+					detail_lines.append(tr("building_crop_ready_line").format({"mature": mature_total,
 						"season": _crop_season_name(crop_rules.harvest_season)}))
 	_kept_box.add_child(_build_buried_label(tr("building_crop_state").format({"state": state}), BURIED_ROW_INDENT))
 	# Seminate → nate: nell'orto (specie ancora selvatica) il tooltip spiega perché ne nascono poche.
@@ -1883,32 +1960,145 @@ func _refresh_crop(building: Building) -> void:
 		if FieldFertilityService.retill_pending(building) > 0:
 			_kept_box.add_child(_build_buried_label(tr("building_field_retill").format({
 				"left": FieldFertilityService.retill_pending(building), "total": CultivationService.lots(building).size()}), BURIED_ROW_INDENT))
+	_add_crop_rules_title()
+	_kept_box.add_child(_indented(_build_crop_auto_row(game_data, building, false)))
+	_add_crop_worker_row(game_data, building)
+	if FieldFertilityService.applies_to(building):
 		_add_field_care_rows(game_data, building)
-	# "Semina e mietitura automatiche" (2026-11-15, nomi rivisti il 2026-12-05): come il villaggio (regola di assegnazione, con il suo stato di oggi), sì, no.
+	if FieldSeedStoreService.is_seed_store(building):
+		_add_field_seed_rows(game_data, building)
+
+
+# "Al lavoro insieme" del terreno (2026-12-08, CropWorkerLimitService), con D / ↺ come i semi da tenere. Non nell'orto
+# (un lotto solo: al lavoro c'è sempre al massimo uno).
+func _add_crop_worker_row(game_data: GameData, building: Building) -> void:
+	if CultivationService.lots(building).size() <= 1:
+		return
+	var override := building.crop_worker_limit
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 4)
+	var label := Label.new()
+	label.add_theme_font_size_override("font_size", BURIED_FONT_SIZE)
+	label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	label.mouse_filter = Control.MOUSE_FILTER_PASS
+	label.text = tr("building_crop_workers")
+	label.tooltip_text = TooltipText.wrap(tr("building_crop_workers_tooltip"))
+	row.add_child(label)
+	var target := building
+	row.add_child(WarehousePanel.build_level_field(CropWorkerLimitService.limit(game_data, building), func(value: int) -> void:
+		crop_worker_limit_changed.emit(target, value)
+	, "building_crop_workers_tooltip", 1, CropWorkerLimitService.MIN_LIMIT, true, WarehousePanel.LEVEL_NONE_TEXT,
+		CropWorkerLimitService.MAX_LIMIT))
+	var marker := Button.new()
+	marker.text = "↺" if override > 0 else "D"
+	marker.focus_mode = Control.FOCUS_NONE
+	marker.add_theme_font_size_override("font_size", 12)
+	marker.custom_minimum_size = Vector2(22.0, 22.0)
+	marker.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	if override > 0:
+		marker.tooltip_text = TooltipText.wrap(tr("building_field_seeds_reset"))
+		marker.pressed.connect(func() -> void: crop_worker_limit_changed.emit(target, -1))
+	else:
+		marker.mouse_default_cursor_shape = Control.CURSOR_ARROW
+		marker.tooltip_text = TooltipText.wrap(tr("building_field_seeds_default_tooltip"))
+	row.add_child(marker)
+	# Un po' più giù (2026-12-08, richiesta utente): la casella del numero stava a ridosso del menu sopra.
+	var margin := _indented(row)
+	margin.add_theme_constant_override("margin_top", 6)
+	_kept_box.add_child(margin)
+
+
+# Titolo di una sezione del terreno coltivato (2026-12-08): giallo pallido come i titoli della scheda Agricoltura.
+func _build_crop_section_title(key: String) -> Label:
+	var label := Label.new()
+	label.text = tr(key)
+	label.add_theme_font_size_override("font_size", BURIED_FONT_SIZE + 1)
+	label.add_theme_color_override("font_color", Color(0.85, 0.8, 0.55))
+	return label
+
+
+# Linea e titolo "Regole" del terreno coltivato.
+func _add_crop_rules_title() -> void:
+	var separator := HSeparator.new()
+	separator.add_theme_constant_override("separation", 10)
+	_kept_box.add_child(separator)
+	_kept_box.add_child(_build_crop_section_title("building_crop_section_rules"))
+
+
+func _indented(control: Control) -> MarginContainer:
+	var margin := MarginContainer.new()
+	margin.add_theme_constant_override("margin_left", BURIED_ROW_INDENT)
+	margin.add_child(control)
+	return margin
+
+
+# "Semina e mietitura automatiche" (2026-11-15, nomi rivisti il 2026-12-05): come il villaggio (regola di assegnazione, con
+# il suo stato di oggi), sì, no. Sul prato (`reap_only`, 2026-12-08) solo "Mietitura automatica": non si semina.
+func _build_crop_auto_row(game_data: GameData, building: Building, reap_only: bool) -> Control:
+	var tooltip := TooltipText.wrap(tr("building_crop_auto_reap_tooltip" if reap_only else "building_crop_auto_tooltip"))
 	var auto_row := HBoxContainer.new()
 	auto_row.add_theme_constant_override("separation", 6)
 	var auto_title := Label.new()
-	auto_title.text = tr("building_crop_auto")
-	auto_title.tooltip_text = TooltipText.wrap(tr("building_crop_auto_tooltip"))
+	auto_title.text = tr("building_crop_auto_reap" if reap_only else "building_crop_auto")
+	auto_title.tooltip_text = tooltip
 	auto_title.mouse_filter = Control.MOUSE_FILTER_PASS
 	auto_title.add_theme_font_size_override("font_size", BURIED_FONT_SIZE)
 	auto_title.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	auto_title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	auto_row.add_child(auto_title)
 	var auto_picker := OptionButton.new()
 	auto_picker.focus_mode = Control.FOCUS_NONE
 	auto_picker.add_theme_font_size_override("font_size", BURIED_FONT_SIZE)
-	auto_picker.tooltip_text = TooltipText.wrap(tr("building_crop_auto_tooltip"))
-	auto_picker.add_item(tr("building_crop_auto_rule").format({"state": tr("building_crop_auto_yes") if game_data.stock_cultivation_auto else tr("building_crop_auto_no")}), CultivationService.AutoMode.FOLLOW_RULE)
+	auto_picker.tooltip_text = tooltip
+	# "Come il villaggio": per il prato la regola dei prati (2026-12-08), per orti e campi quella dei terreni.
+	var rule_on := game_data.stock_meadow_auto if reap_only else game_data.stock_cultivation_auto
+	auto_picker.add_item(tr("building_crop_auto_rule").format({"state": tr("building_crop_auto_yes") if rule_on else tr("building_crop_auto_no")}), CultivationService.AutoMode.FOLLOW_RULE)
 	auto_picker.add_item(tr("building_crop_auto_always"), CultivationService.AutoMode.ALWAYS)
 	auto_picker.add_item(tr("building_crop_auto_never"), CultivationService.AutoMode.NEVER)
 	auto_picker.select(auto_picker.get_item_index(clampi(building.crop_auto_mode, 0, 2)))
+	var target := building
 	auto_picker.item_selected.connect(func(index: int) -> void:
 		crop_auto_mode_changed.emit(target, auto_picker.get_item_id(index))
 	)
 	auto_row.add_child(auto_picker)
-	_kept_box.add_child(auto_row)
-	if FieldSeedStoreService.is_seed_store(building):
-		_add_field_seed_rows(game_data, building)
+	return auto_row
+
+
+# Lotti del prato (2026-12-08, richiesta utente): una riga sola, "Lotti: 24 · in crescita 24", con gli stadi che si vedono
+# anche nella vista 3D (CultivationService.meadow_look). Tooltip: fin dove si allarga con gli appezzamenti.
+func _add_meadow_lots_row(game_data: GameData, building: Building, rules, box: VBoxContainer) -> void:
+	var season := CultivationService.current_season(game_data)
+	var counts := [0, 0, 0, 0]
+	var lots := CultivationService.lots(building)
+	for lot in lots:
+		counts[CultivationService.meadow_look(lot, season)] += 1
+	var parts: Array[String] = [tr("building_meadow_lots").format({"total": lots.size()})]
+	for look in [CultivationService.MeadowLook.READY, CultivationService.MeadowLook.MOWN,
+			CultivationService.MeadowLook.GROWING, CultivationService.MeadowLook.WINTER]:
+		if int(counts[look]) > 0:
+			parts.append(tr(MEADOW_LOOK_KEYS[look]).format({"count": counts[look]}))
+	var row := _build_buried_label(" · ".join(parts), BURIED_ROW_INDENT)
+	var label: Label = row if row is Label else row.get_child(0)
+	var base := building.rules.footprint.x if building.rules != null else 5
+	var widest := maxi(building.rules.field_max_side if building.rules != null else base, base)
+	label.tooltip_text = TooltipText.wrap(tr("building_meadow_lots_tooltip").format({
+		"base": base, "base_lots": base * base - 1, "max": widest, "max_lots": widest * widest - 1}))
+	box.add_child(row)
+	# Stagioni (2026-12-08, richiesta utente: come l'orto, "Maturano in estate, poi la Mietitura"): una riga sul momento
+	# del prato, dallo stadio più urgente presente.
+	var season_key := ""
+	if int(counts[CultivationService.MeadowLook.READY]) > 0:
+		season_key = "building_meadow_season_ready"
+	elif int(counts[CultivationService.MeadowLook.GROWING]) > 0:
+		season_key = "building_meadow_season_growing"
+	elif int(counts[CultivationService.MeadowLook.MOWN]) > 0:
+		season_key = "building_meadow_season_mown"
+	elif int(counts[CultivationService.MeadowLook.WINTER]) > 0:
+		season_key = "building_meadow_season_winter"
+	if season_key != "" and rules != null:
+		box.add_child(_build_buried_label(tr(season_key).format({"season": _crop_season_name(rules.harvest_season)}),
+			BURIED_ROW_INDENT * 2))
 
 
 # Cura del campo (2026-11-15): rimedio ("come la regola" o suo) e, con un rimedio, la soglia di fertilità con ↺ come i
@@ -1923,6 +2113,7 @@ func _add_field_care_rows(game_data: GameData, building: Building) -> void:
 	remedy_title.mouse_filter = Control.MOUSE_FILTER_PASS
 	remedy_title.add_theme_font_size_override("font_size", BURIED_FONT_SIZE)
 	remedy_title.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	remedy_title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	remedy_row.add_child(remedy_title)
 	var picker := OptionButton.new()
 	picker.focus_mode = Control.FOCUS_NONE
@@ -1981,9 +2172,7 @@ func _add_field_care_rows(game_data: GameData, building: Building) -> void:
 # Semi nel capanno del campo (2026-11-15, passo 3a): once tenute / livello e il livello, come i giorni della mangiatoia
 # (regola generale, nessuno o valore suo, con ↺).
 func _add_field_seed_rows(game_data: GameData, building: Building) -> void:
-	_kept_box.add_child(_build_buried_label(tr("building_field_seeds_stored").format({
-		"stored": FieldSeedStoreService.stored(building), "level": FieldSeedStoreService.target_level(game_data, building),
-		"capacity": FieldSeedStoreService.capacity(building)}), BURIED_ROW_INDENT))
+	# "Semi nel capanno" tolto (2026-12-08, richiesta utente): lo dice già la riga dei vasi dell'Attrezzeria.
 	var override := building.field_seed_level
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 4)
@@ -2753,12 +2942,37 @@ func show_ground_pile(lines: Array[String]) -> void:
 	ground_pile_caption.visible = not lines.is_empty()
 	ground_pile_container.visible = not lines.is_empty()
 	ground_pile_caption.text = tr("building_ground_pile_caption")
+	ground_pile_caption.tooltip_text = ""
+	ground_pile_caption.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	for line in lines:
 		var label := Label.new()
 		label.text = line
 		label.add_theme_font_size_override("font_size", 10)
 		label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		ground_pile_container.add_child(label)
+
+
+# Raccolto a terra di un terreno coltivato (2026-12-08, CultivationService.harvest_on_ground): una riga col totale dei
+# mucchi sui lotti, al posto del solo mucchio sotto l'edificio.
+func show_harvest_on_ground(summary: Dictionary) -> void:
+	var totals: Dictionary = summary.get("resources", {})
+	var piles := int(summary.get("piles", 0))
+	if piles <= 0 or totals.is_empty():
+		show_ground_pile([])
+		return
+	var parts: Array[String] = []
+	for resource_name in totals:
+		parts.append("%s %s" % [IconRegistry.get_resource_display_name(String(resource_name)), NumberFormatter.format_int(int(totals[resource_name]))])
+	var line := tr("building_harvest_on_ground_line").format({"resources": " · ".join(parts), "piles": piles})
+	var lines: Array[String] = [line]
+	show_ground_pile(lines)
+	ground_pile_caption.text = tr("building_harvest_on_ground_caption")
+	ground_pile_caption.tooltip_text = TooltipText.wrap(tr("building_harvest_on_ground_tooltip"))
+	ground_pile_caption.mouse_filter = Control.MOUSE_FILTER_STOP
+	for child in ground_pile_container.get_children():
+		if child is Label:
+			(child as Label).tooltip_text = ground_pile_caption.tooltip_text
+			(child as Label).mouse_filter = Control.MOUSE_FILTER_STOP
 
 
 # Altri edifici sulla stessa microcella (2026-10-25, richiesta utente): `links` = [{"building", "text"}], testo già
@@ -3588,6 +3802,11 @@ func _refresh_storage_grid(building: Building) -> void:
 	# cambia forma né si allarga.
 	var effective_slots: int = BuildingStorageService.get_slot_count(building)
 	var breakdown: Array = BuildingStorageService.get_slot_breakdown(building)
+	# Pagliaio (2026-12-09, HaystackSlotService): ogni slot al suo posto (paglia, fieno, libero), vuoti compresi, sopra la
+	# sua tendina.
+	var haystack := HaystackSlotService.applies(building)
+	if haystack:
+		breakdown = HaystackSlotService.arrange(GameSettings.active_game_data, building, breakdown)
 	# Tettoia dell'acqua (2026-11-06): una giara per posto, ognuna con la sua acqua (stesso ordine della griglia).
 	var shelter_waters: Array[int] = []
 	if WaterJarService.is_shelter(building):
@@ -3598,10 +3817,18 @@ func _refresh_storage_grid(building: Building) -> void:
 		if i < shelter_waters.size() and String(slot_data.get("resource_name", "")) == WaterJarService.JAR:
 			var slot_water: Array[int] = [shelter_waters[i]]
 			WaterJarService.decorate_jar_box(slot, slot_water)
-		if i >= effective_slots:
+		if i >= effective_slots and not (haystack and slot_data.is_empty()):
 			_mark_slot_over_capacity(slot)
+		if haystack and i < HaystackSlotService.SLOT_COUNT:
+			var target := building
+			storage_grid.add_child(HaystackSlotPicker.column(slot, HaystackSlotPicker.button(GameSettings.active_game_data,
+				building, i, func(index: int, choice: String) -> void:
+					haystack_slot_changed.emit(target, index, choice))))
+			continue
 		storage_grid.add_child(slot)
 	_refresh_banquet_storage_summary(building)
+
+
 
 
 # Sotto la griglia del deposito di un edificio con banchetto (2026-10-17, lo spiazzo): calorie raccolte sulla soglia e
@@ -3864,6 +4091,8 @@ func _build_uses_bar(ratio: float) -> Control:
 func _build_toolkit_box() -> void:
 	_toolkit_box = VBoxContainer.new()
 	_toolkit_box.visible = false
+	# Riga di separazione sopra l'Attrezzeria (2026-12-08, richiesta utente).
+	_toolkit_box.add_child(HSeparator.new())
 	_toolkit_caption = Label.new()
 	_toolkit_caption.add_theme_font_size_override("font_size", 10)
 	_toolkit_caption.clip_text = true
@@ -3873,15 +4102,47 @@ func _build_toolkit_box() -> void:
 	_toolkit_grid.add_theme_constant_override("h_separation", 4)
 	_toolkit_grid.add_theme_constant_override("v_separation", 4)
 	_toolkit_box.add_child(_toolkit_grid)
+	_container_box = VBoxContainer.new()
+	_toolkit_box.add_child(_container_box)
 	_container_caption = Label.new()
 	_container_caption.add_theme_font_size_override("font_size", 10)
 	_container_caption.clip_text = true
 	_container_caption.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-	_toolkit_box.add_child(_container_caption)
+	_container_box.add_child(_container_caption)
 	_container_grid = HFlowContainer.new()
-	_container_grid.add_theme_constant_override("h_separation", 4)
+	# Stretti (2026-12-08, richiesta utente): i 10 posti del campo stanno su una riga sola.
+	_container_grid.add_theme_constant_override("h_separation", 2)
 	_container_grid.add_theme_constant_override("v_separation", 4)
-	_toolkit_box.add_child(_container_grid)
+	_container_box.add_child(_container_grid)
+	_jars_water_bar_margin = MarginContainer.new()
+	_jars_water_bar_margin.add_theme_constant_override("margin_left", 4)
+	_jars_water_bar_margin.add_theme_constant_override("margin_right", 4)
+	_jars_water_bar_margin.visible = false
+	_jars_water_bar = ProgressBar.new()
+	_jars_water_bar.custom_minimum_size = construction_progress_bar.custom_minimum_size
+	_jars_water_bar.min_value = 0.0
+	_jars_water_bar.show_percentage = false
+	_jars_water_bar.mouse_filter = Control.MOUSE_FILTER_PASS
+	_jars_water_bar.add_theme_stylebox_override("background", construction_progress_bar.get_theme_stylebox("background"))
+	var jars_fill := construction_progress_bar.get_theme_stylebox("fill").duplicate() as StyleBoxFlat
+	if jars_fill != null:
+		jars_fill.bg_color = SHELTER_WATER_COLOR
+		_jars_water_bar.add_theme_stylebox_override("fill", jars_fill)
+	_jars_water_bar_margin.add_child(_jars_water_bar)
+	_container_box.add_child(_jars_water_bar_margin)
+	_jars_target_tick = ColorRect.new()
+	_jars_target_tick.color = SHELTER_TARGET_TICK_COLOR
+	_jars_target_tick.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_jars_target_tick.anchor_top = 0.0
+	_jars_target_tick.anchor_bottom = 1.0
+	_jars_target_tick.offset_left = -1.0
+	_jars_target_tick.offset_right = 1.0
+	_jars_target_tick.visible = false
+	_jars_water_bar.add_child(_jars_target_tick)
+	_jars_target_row = HBoxContainer.new()
+	_jars_target_row.add_theme_constant_override("separation", 4)
+	_jars_target_row.visible = false
+	_container_box.add_child(_jars_target_row)
 
 
 func _refresh_toolkit(building: Building) -> void:
@@ -3890,6 +4151,9 @@ func _refresh_toolkit(building: Building) -> void:
 			grid.remove_child(child)
 			child.queue_free()
 	_toolkit_box.visible = building != null and building.is_complete and BuildingToolkitService.has_toolkit(building)
+	_container_box.visible = _toolkit_box.visible
+	_place_container_box(_toolkit_box.visible and WaterJarService.has_water_jars(building))
+	_refresh_jars_target(building if _toolkit_box.visible else null)
 	if not _toolkit_box.visible:
 		return
 	# Edifici con animali (2026-12-04, richiesta utente): senza magazzino, l'Attrezzeria sta sotto l'Integrità (e i materiali
@@ -3906,6 +4170,9 @@ func _refresh_toolkit(building: Building) -> void:
 			tools.append(tool_name)
 	var tool_types := maxi(BuildingToolkitService.get_type_capacity(building) - container_types.size(), 0)
 	var show_tools := tool_types > 0 or not tools.is_empty()
+	# Giare salite in cima e nessun attrezzo: l'Attrezzeria resterebbe solo la riga di separazione.
+	if not show_tools and _container_box.get_parent() != _toolkit_box:
+		_toolkit_box.visible = false
 	_toolkit_caption.visible = show_tools
 	_toolkit_grid.visible = show_tools
 	if show_tools:
@@ -3939,8 +4206,7 @@ func _refresh_toolkit(building: Building) -> void:
 	# Spiegazione dei vasi da semi nel tooltip del titolo (2026-11-13, richiesta utente).
 	_container_caption.tooltip_text = TooltipText.wrap(tr("toolkit_storage_tooltip" + suffix))
 	_container_caption.mouse_filter = Control.MOUSE_FILTER_STOP
-	if containers.is_empty():
-		_container_grid.add_child(_toolkit_empty_label("toolkit_containers_empty" + suffix))
+	# Niente frase coi vasi tutti vuoti (2026-12-08, richiesta utente): bastano i posti grigi, col loro tooltip.
 	# Un riquadro per pezzo (2026-11-30, richiesta utente — come le giare singole della tettoia): pezzi occupati con la
 	# loro risorsa (StorageContainerService.unit_contents), poi i vuoti, poi i grigi dei pezzi non montati fino al massimo.
 	for container in names:
@@ -3954,6 +4220,22 @@ func _refresh_toolkit(building: Building) -> void:
 			_container_grid.add_child(_build_container_unit_chip(building, container, content, uses, max_uses))
 		for index in range(maxi(BuildingToolkitService.get_units_per_type(building, container) - mounted, 0)):
 			_container_grid.add_child(_build_missing_container_slot(container))
+
+
+# Casella dei vasi/giare: `on_top` = sopra il Magazzino (edifici con le giare dell'acqua), altrimenti in fondo
+# all'Attrezzeria. Spostata solo quando cambia posto.
+func _place_container_box(on_top: bool) -> void:
+	var parent: Node = self if on_top else _toolkit_box
+	if _container_box.get_parent() != parent:
+		_container_box.reparent(parent, false)
+	if on_top:
+		var target := storage_caption.get_index()
+		if _container_box.get_index() < target:
+			target -= 1
+		if _container_box.get_index() != target:
+			move_child(_container_box, target)
+	elif _container_box.get_index() != _toolkit_box.get_child_count() - 1:
+		_toolkit_box.move_child(_container_box, -1)
 
 
 # Sposta la casella dell'Attrezzeria subito dopo `anchor` (move_child lascia il nodo all'indice dato: se sta prima
@@ -4408,8 +4690,10 @@ func _refresh_rite_section(building: Building) -> void:
 	var busy := RiteService.get_active_rite_buildings(GameSettings.active_human_individuals)
 	for rules in type_rites:
 		# Riti a calendario (2026-10-29, Veglia delle stelle): righe proprie invece del pulsante "ordina subito".
+		# Elezione del capo (2026-12-09): nessuna riga, parte da sola.
 		if RiteService.is_scheduled_only(rules):
-			_add_star_vigil_rows(building, rules as StarVigilRiteRules)
+			if rules is StarVigilRiteRules:
+				_add_star_vigil_rows(building, rules as StarVigilRiteRules)
 			continue
 		var button := Button.new()
 		button.text = tr(rules.display_name)
@@ -4483,7 +4767,10 @@ func _refresh_settings_section(building: Building) -> void:
 	# Deposito riservato agli eventi (2026-10-17): niente categorie da scegliere, entra solo ciò che chiede il rito.
 	var has_storage: bool = building.rules != null and building.rules.storage_slot_count > 0 and building.is_complete \
 		and not building.rules.storage_event_only \
-		and not HouseWardrobeService.is_wardrobe_house(building)
+		and not HouseWardrobeService.is_wardrobe_house(building) \
+		and not building.rules.categories_locked
+	# Categorie bloccate (2026-12-08, richiesta utente): niente sezione, era una spunta spenta senza scelta possibile (cosa
+	# entra si vede già dal Magazzino).
 	# Casa di nucleo (2026-12-03, richiesta utente): niente categorie da scegliere, prende già solo combustibile e
 	# vestiario (BuildingStorageService._free_storage_allows); togliere una spunta poteva solo bloccare legna o guardaroba.
 	_refresh_accepted_categories_toggles(building, has_storage)
@@ -4530,13 +4817,7 @@ func _refresh_accepted_categories_toggles(building: Building, has_storage: bool)
 		# DurabilityLabel/BuiltYearLabel/IdLabel sopra, più piccola del default tema per un elenco
 		# di opzioni secondarie come questo.
 		check_box.add_theme_font_size_override("font_size", 10)
-		# Categorie bloccate (2026-09-27, BuildingRules.categories_locked — campfire): sempre spuntate e
-		# disattivate, nessun toggle collegato (BuildingStorageService ignora comunque enabled_categories).
-		if building.rules.categories_locked:
-			check_box.button_pressed = true
-			check_box.disabled = true
-			category_toggles_container.add_child(check_box)
-			continue
+		# Categorie bloccate (BuildingRules.categories_locked): dal 2026-12-08 la sezione non si mostra (_refresh_settings_section).
 		check_box.button_pressed = not building.restricts_categories or building.enabled_categories.has(category)
 		check_box.toggled.connect(_on_category_toggled.bind(category, building, categories_to_show))
 		category_toggles_container.add_child(check_box)

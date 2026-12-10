@@ -444,6 +444,8 @@ static func tick_second(ctx: GameContext, now: float, effects: GameEffects) -> v
 	LedAnimalService.settle(ctx, effects, now)
 	# Veglia delle stelle (2026-10-29): chiamata 3 giorni prima, inizio all'alba, fine dopo un giorno.
 	StarVigilService.tick(ctx.world, ctx.game_data, ctx.individuals, now)
+	# Elezione del capo (2026-12-09): parte da sola a Capanna del capo finita, inizio con 3 adulti su 4 o a fine attesa.
+	ChiefElectionService.tick(ctx.world, ctx.game_data, ctx.individuals, now)
 	# Fumo degli affumicatoi (2026-10-23): ridisegno solo delle celle il cui affumicatoio ha iniziato o smesso di lavorare.
 	for building in ProductionService.refresh_smoking(ctx.world, ctx.individuals):
 		effects.refresh_building_cell(building)

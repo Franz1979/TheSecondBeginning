@@ -514,8 +514,10 @@ static func settle_site_stump_debris(ctx: GameContext, site: Building, builder: 
 		return
 	site.construction_progress.erase(ClearAction.STUMP_DEBRIS_KEY)
 	var macro := Vector2i(site.macro_x, site.macro_y)
+	var anchor := Vector2i(site.micro_x, site.micro_y)
 	var placed := put_debris_near(
-		ctx, macro, Vector2i(site.micro_x, site.micro_y), debris, effects, null, site.building_type_name, Building.RUBBLE_ORIGIN_STUMPS
+		ctx, macro, anchor, debris, effects, null, site.building_type_name, Building.RUBBLE_ORIGIN_STUMPS, true,
+		site_debris_merge_radius(site, anchor)
 	)
 	var leftover := int(placed["leftover"])
 	# Nessuna cella libera vicina (2026-10-18, richiesta utente — cantiere in mezzo al bosco): i detriti restano nel
@@ -536,6 +538,19 @@ static func settle_site_stump_debris(ctx: GameContext, site: Building, builder: 
 			effects.wire_storage_task(clearing, builder)
 	BuildingMaintenanceService.request_rubble_check(ctx.game_data)
 	effects.refresh_pending()
+
+
+# Detriti dei ceppi che si uniscono alle macerie vicine (2026-12-08, richiesta utente — prima il raggio di 1 dall'ancora
+# cadeva dentro l'ingombro e ogni pulizia faceva una maceria nuova): raggio misurato dal bordo del cantiere, cioè la
+# microcella dell'ingombro più lontana dall'ancora più SITE_DEBRIS_MERGE_MARGIN anelli.
+const SITE_DEBRIS_MERGE_MARGIN: int = 2
+
+
+static func site_debris_merge_radius(site: Building, anchor: Vector2i) -> int:
+	var extent := 0
+	for cell in BuildingFootprint.cells_of(site):
+		extent = maxi(extent, maxi(absi(cell.x - anchor.x), absi(cell.y - anchor.y)))
+	return extent + SITE_DEBRIS_MERGE_MARGIN
 
 
 # Rifiuti del villaggio (2026-10-18, richiesta utente): ogni WasteDisposalService.VILLAGE_WASTE_PERIOD_DAYS giorni, per

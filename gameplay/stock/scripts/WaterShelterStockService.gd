@@ -1,8 +1,8 @@
 class_name WaterShelterStockService
 extends RefCounted
 
-# Regola del gestore scorte "Acqua per tettoia" (2026-11-07, richiesta utente — Vasellame, giare: passo 3, regola generale).
-# Un solo valore per tutte le Tettoie dell'acqua (GameData.stock_water_per_shelter, 0 = spenta), al massimo la capienza
+# Regola del gestore scorte "Acqua per tettoia" (dal 2026-12-09 "Livelli d'acqua negli edifici", vedi sotto) (2026-11-07, richiesta utente — Vasellame, giare: passo 3, regola generale).
+# Un solo valore per tutte le Tettoie dell'acqua (dal 2026-12-09 il livello del tipo, GameData.stock_water_by_type, 0 = spenta), al massimo la capienza
 # d'acqua di una tettoia. A ogni inventario, per ogni tettoia completa e in servizio: appena l'acqua (con i viaggi già
 # decisi) scende sotto il valore, un ordine "transport" del cassetto con WATER_TARGET_KEY e "quantity" = giare da riempire
 # (WaterJarService.trips_to_reach). Un ordine aperto per tettoia: aggiornato, o tolto se non serve più. Chi lo prende fa il
@@ -15,13 +15,70 @@ extends RefCounted
 # utente 2026-11-07).
 
 # Giare degli edifici (2026-11-16, richiesta utente — acqua come risorsa, passo 3c): stessa regola per gli edifici con le
-# giare nell'Attrezzeria (WaterJarService.has_water_jars: il forno), senza livello da impostare: quando agli ordini in
+# giare nell'Attrezzeria (WaterJarService.has_water_jars: il forno), allora senza livello da impostare: quando agli ordini in
 # produzione manca acqua (ProductionService.get_missing_inputs), un ordine di riempimento per i viaggi che la coprono
 # (giare sempre piene), solo con le giare vuote dell'edificio (mai dal magazzino). Vale solo col WM acceso: senza, il forno
 # si riempie col clic destro.
 
+# Livelli d'acqua negli edifici (2026-12-09, richiesta utente — il forno restava a secco: l'ordine della pita aspettava
+# l'acqua in coda e il riempimento aspettava l'ordine sul forno). La regola "Acqua per tettoia" diventa un livello per
+# tipo di edificio con le giare (GameData.stock_water_by_type; get_rule_rows, popup "Modifica…" del WM): la tettoia e ogni
+# tipo con le giare nell'Attrezzeria, trovati da soli (type_has_water_jars). Ogni edificio può avere il suo valore
+# (Building.water_target_override, pannello dell'edificio). Negli edifici con le giare l'acqua voluta è la più alta tra il
+# livello e quella che serve agli ordini in produzione (jars_target); le giare restano solo le loro.
+
 # Nell'ordine del cassetto: id della tettoia (o dell'edificio con le giare) da riempire.
 const WATER_TARGET_KEY := "water_shelter_target_id"
+# Livello di partenza degli edifici con le giare nell'Attrezzeria (una giara piena): la tettoia parte da 0 (spenta).
+const DEFAULT_JARS_BUILDING_LEVEL := 400
+
+
+# true se il tipo `type_name` tiene acqua nelle giare: la tettoia, o un'Attrezzeria con la giara tra gli attrezzi.
+static func type_has_water_jars(type_name: String) -> bool:
+	if type_name == WaterJarService.SHELTER_TYPE:
+		return true
+	var rules := BuildingCalculator.get_building_rules(type_name)
+	return rules != null and BuildingToolkitService.type_has_toolkit(type_name) and rules.toolkit_extra_tools.has(WaterJarService.JAR)
+
+
+# Acqua massima di un edificio di tipo `type_name`: tutti i posti (tettoia) o tutte le giare dell'Attrezzeria, piene.
+static func max_level_for_type(type_name: String) -> int:
+	var rules := BuildingCalculator.get_building_rules(type_name)
+	if rules == null:
+		return 0
+	if type_name == WaterJarService.SHELTER_TYPE:
+		return rules.storage_slot_count * WaterJarService.jar_water_capacity()
+	return BuildingToolkitService.units_per_type_for(type_name, WaterJarService.JAR) * WaterJarService.jar_water_capacity()
+
+
+static func default_level_for(type_name: String) -> int:
+	return 0 if type_name == WaterJarService.SHELTER_TYPE else DEFAULT_JARS_BUILDING_LEVEL
+
+
+# Livello generale del tipo: quello cambiato nel WM, altrimenti il default; al massimo la capienza del tipo.
+static func level_for_type(type_name: String, game_data: GameData) -> int:
+	var level := default_level_for(type_name)
+	if game_data != null and game_data.stock_water_by_type.has(type_name):
+		level = int(game_data.stock_water_by_type[type_name])
+	return clampi(level, 0, max_level_for_type(type_name))
+
+
+# Righe del popup della regola: un tipo con le giare per riga, sbloccato (idea richiesta completata). Prima la tettoia.
+static func get_rule_rows(game_data: GameData, completed_ideas: Array) -> Array[Dictionary]:
+	var rows: Array[Dictionary] = []
+	for type_name in BuildingCalculator.list_building_type_names():
+		if not type_has_water_jars(type_name):
+			continue
+		var rules := BuildingCalculator.get_building_rules(type_name)
+		if rules.required_idea_id != "" and not completed_ideas.has(rules.required_idea_id):
+			continue
+		var row := {"type": type_name, "name": rules.building_name, "level": level_for_type(type_name, game_data),
+			"max": max_level_for_type(type_name)}
+		if type_name == WaterJarService.SHELTER_TYPE:
+			rows.push_front(row)
+		else:
+			rows.append(row)
+	return rows
 
 
 # Tettoia che la regola serve: completa, non demolita, in servizio.
@@ -35,33 +92,34 @@ static func is_served_jars(building: Building) -> bool:
 		and not building.is_out_of_service()
 
 
-# Acqua voluta in un edificio con le giare: quella che ha più quella che manca ai suoi ordini in produzione; 0 = niente.
-static func jars_target(building: Building) -> int:
+# Acqua voluta in un edificio con le giare: la più alta tra il suo livello (target_for) e quella che ha più quella che
+# manca ai suoi ordini in produzione; 0 = niente.
+static func jars_target(building: Building, game_data: GameData) -> int:
 	var missing := int(ProductionService.get_missing_inputs(building).get(WaterJarService.WATER, 0))
-	return WaterJarService.shelter_water(building) + missing if missing > 0 else 0
+	var for_orders := WaterJarService.shelter_water(building) + missing if missing > 0 else 0
+	return maxi(target_for(building, game_data), for_orders)
 
 
-# Acqua voluta in `shelter`: il valore suo (Building.water_target_override; 0 = esclusa), altrimenti la regola generale;
-# al massimo quanta ne può tenere.
+# Acqua voluta in `shelter` (tettoia o edificio con le giare): il valore suo (Building.water_target_override; 0 = escluso),
+# altrimenti il livello del suo tipo; al massimo quanta ne può tenere.
 static func target_for(shelter: Building, game_data: GameData) -> int:
 	var level := shelter.water_target_override
 	if level < 0:
-		level = game_data.stock_water_per_shelter if game_data != null else 0
-	return clampi(level, 0, WaterJarService.shelter_capacity(shelter) * WaterJarService.jar_water_capacity())
+		level = level_for_type(shelter.building_type_name, game_data)
+	return clampi(level, 0, capacity_of(shelter))
+
+
+# Acqua che `building` può tenere: posti della tettoia, o giare presenti nell'Attrezzeria, tutte piene.
+static func capacity_of(building: Building) -> int:
+	if WaterJarService.is_shelter(building):
+		return WaterJarService.shelter_capacity(building) * WaterJarService.jar_water_capacity()
+	return WaterJarService.water_room(building)
 
 
 # true se il WM è sbloccato (idea della gestione scorte): solo allora il pannello della tettoia mostra "Livello voluto".
 static func is_rule_available() -> bool:
 	var folk: Folk = GameSettings.active_human_folk
 	return folk != null and folk.completed_ideas.has(WarehousePanel.REQUIRED_IDEA_ID)
-
-
-# Massimo del valore della regola: l'acqua di una tettoia con tutti i posti pieni di giare piene.
-static func max_water_per_shelter() -> int:
-	var rules := BuildingCalculator.get_building_rules(WaterJarService.SHELTER_TYPE)
-	if rules == null:
-		return 0
-	return rules.storage_slot_count * WaterJarService.jar_water_capacity()
 
 
 # Ordini da togliere (id), da aggiornare ({"order", "quantity"}) e da creare ({WATER_TARGET_KEY, "quantity"}), più
@@ -83,7 +141,7 @@ static func plan_orders(world: World, game_data: GameData, open_orders: Array, s
 		for building in world.buildings:
 			# Giare degli edifici (passo 3c): viaggi solo con le loro giare vuote.
 			if is_served_jars(building):
-				var jars_level := jars_target(building)
+				var jars_level := jars_target(building, game_data)
 				var jars_trips := WaterJarService.trips_to_reach(building, jars_level) if jars_level > 0 else 0
 				if jars_trips > 0:
 					needs.append({

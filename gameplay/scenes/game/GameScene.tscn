@@ -17,6 +17,7 @@
 [ext_resource type="PackedScene" path="res://gameplay/scenes/game/PickupChoiceDialog.tscn" id="15_pickup_choice"]
 [ext_resource type="PackedScene" path="res://render3d/View3D.tscn" id="16_view3d"]
 [ext_resource type="PackedScene" path="res://render3d/ui/View3DToggleButton.tscn" id="17_view3d_toggle"]
+[ext_resource type="PackedScene" path="res://gameplay/chronicle/ChroniclePanel.tscn" id="20_chronicle"]
 
 [sub_resource type="StyleBoxFlat" id="StyleBoxFlat_game"]
 bg_color = Color(0.19934133, 0.34936652, 0.5477696, 1)
@@ -178,6 +179,8 @@ filters = PackedStringArray("*.json ; File JSON")
 [node name="OptionsMenu" parent="." instance=ExtResource("10_options")]
 
 [node name="StatisticsPanel" parent="." instance=ExtResource("11_stats")]
+
+[node name="ChroniclePanel" parent="." instance=ExtResource("20_chronicle")]
 
 [node name="TechTreePanel" parent="." instance=ExtResource("12_techtree")]
 

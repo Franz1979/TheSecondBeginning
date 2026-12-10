@@ -424,6 +424,9 @@ func _draw_shape() -> void:
 		ClothingHutShape.draw(self, Vector2.ZERO, rotation_dir, not is_buildable, COLOR.a)
 		return
 	# Capanna del guaritore (2026-10-25): lo stesso disegno della mappa, semitrasparente.
+	if building_type_name == ChiefHutShape.TYPE:
+		ChiefHutShape.draw(self, _footprint_offset, rotation_dir, not is_buildable, COLOR.a)
+		return
 	if building_type_name == HealerHutShape.TYPE:
 		HealerHutShape.draw(self, Vector2.ZERO, rotation_dir, not is_buildable, COLOR.a)
 		return

@@ -74,7 +74,7 @@ extends PanelContainer
 #     non usati da nessun bottone, sono nascosti. Senza nessuno slot visibile spariscono la riga e il separatore sotto
 #     (refresh_governance_bar), nessun buco;
 #   - le schede (BodyContainer), invariate;
-#   - secondary_actions_bar (in basso): Statistiche, Livelli, stacco (tre volte lo spazio normale), Aiuto, Menu, centrati
+#   - secondary_actions_bar (in basso): Statistiche, Storia, Livelli, stacco (tre volte lo spazio normale), Aiuto, Menu, centrati
 #     come gruppo unico (IconButtonRow.add_group_gap_after).
 # La riga in alto è allineata in colonna alle linguette delle schede (align_governance_bar_to_tabs): il primo posto,
 # sopra la scheda degli abitanti, resta vuoto; Idee sopra la seconda scheda, Assegnazione sopra la terza, i posti
@@ -95,13 +95,33 @@ const TECH_TREE_SLOT_INDEX := 2
 const DOMESTICATION_SLOT_INDEX := 3
 # Slot della barra in basso.
 const STATISTICS_SLOT_INDEX := 0
+# Storia della partita (2026-12-09, richiesta utente — ChroniclePanel, aperto da GameScene).
+const CHRONICLE_SLOT_INDEX := 1
 # Bottone "Layer" (2026-09-27, richiesta utente — menu dei layer della mappa): dal 2026-10-07 nella barra in basso.
 # L'icona disegnata è tenuta qui perché GameScene ne accende il segnale (LayersIcon.active) quando un layer è attivo; il
 # menu lo apre GameScene (_open_map_layers_menu).
-const MAP_LAYERS_SLOT_INDEX := 1
-const HELP_SLOT_INDEX := 2
-const MENU_SLOT_INDEX := 3
+const MAP_LAYERS_SLOT_INDEX := 2
+const HELP_SLOT_INDEX := 3
+const MENU_SLOT_INDEX := 4
 var map_layers_icon: LayersIcon = null
+
+# Campanella "In sospeso" (2026-12-08, richiesta utente — prima una scheda in fondo alle linguette): in fondo a destra della
+# riga del governo, fuori dalle colonne allineate alle schede (non è uno slot di IconButtonRow). Il clic manda
+# action_pressed(PENDING_ACTION_ID) come gli altri bottoni della riga; GameScene apre/chiude il cassetto. Numero delle voci
+# accanto all'icona (set_pending_count) e lampeggio 🔔/❗ quando entra una voce nuova (start_pending_blink), fermato e
+# bottone evidenziato a cassetto aperto (set_pending_open).
+const PENDING_ACTION_ID := &"pending"
+const PENDING_ICON := "🔔"
+const PENDING_BLINK_ICON := "❗"
+const PENDING_BLINK_TOGGLES: int = 10
+const PENDING_BLINK_INTERVAL_SEC: float = 0.4
+const PENDING_MAX_SHOWN_COUNT: int = 9
+var pending_button: TooltipButton = null
+var _pending_count: int = 0
+var _pending_open: bool = false
+var _pending_blink_toggles_left: int = 0
+var _pending_blink_on: bool = false
+var _pending_blink_timer: Timer = null
 
 @onready var _governance_separator: HSeparator = $MarginContainer/VBoxContainer/HSeparator
 
@@ -133,11 +153,13 @@ func _ready() -> void:
 	for slot_index in range(primary_actions_bar.slot_count):
 		if slot_index != TECH_TREE_SLOT_INDEX and slot_index != TASK_ASSIGNMENT_SLOT_INDEX and slot_index != WAREHOUSE_SLOT_INDEX:
 			primary_actions_bar.set_slot_visible(slot_index, false)
+	_build_pending_button()
 	refresh_governance_bar()
 
 	# Barra in basso (2026-10-07): Statistiche e Livelli (prima nella riga in alto, stessi id e tooltip), poi ☰/❓ (mai
 	# strumenti di debug: il menu di sistema e l'help sono UI definitiva).
 	secondary_actions_bar.configure_slot(STATISTICS_SLOT_INDEX, "📊", tr("statistics_tooltip"), &"statistics")
+	secondary_actions_bar.configure_slot(CHRONICLE_SLOT_INDEX, "📜", tr("chronicle_tooltip"), &"chronicle")
 	map_layers_icon = LayersIcon.new()
 	secondary_actions_bar.configure_slot(MAP_LAYERS_SLOT_INDEX, "", tr("map_layers_tooltip"), &"map_layers", "", true, map_layers_icon)
 	secondary_actions_bar.configure_slot(HELP_SLOT_INDEX, "❓", tr("help_tooltip"), &"help")
@@ -178,9 +200,87 @@ func _align_governance_bar() -> void:
 	primary_actions_bar.align_to_columns(tabs_left + tab_rects[1].position.x, slot_widths)
 
 
-# Riga del governo e separatore sotto nascosti se nessuno slot è visibile.
+# Campanella in fondo alla riga del governo: uno spaziatore che si allarga la spinge contro il bordo destro.
+func _build_pending_button() -> void:
+	var spacer := Control.new()
+	spacer.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	primary_actions_bar.add_child(spacer)
+	pending_button = TooltipButton.new()
+	pending_button.custom_minimum_size = Vector2(32, 32)
+	pending_button.focus_mode = Control.FOCUS_NONE
+	pending_button.toggle_mode = true
+	pending_button.tooltip_text = TooltipText.wrap(tr("game_info_tab_pending"))
+	pending_button.pressed.connect(func() -> void:
+		# Evidenziato solo se il cassetto si apre davvero (lo decide GameScene con set_pending_open).
+		pending_button.set_pressed_no_signal(_pending_open)
+		primary_actions_bar.action_pressed.emit(PENDING_ACTION_ID)
+	)
+	primary_actions_bar.add_child(pending_button)
+	_pending_blink_timer = Timer.new()
+	_pending_blink_timer.wait_time = PENDING_BLINK_INTERVAL_SEC
+	_pending_blink_timer.timeout.connect(_on_pending_blink_timeout)
+	add_child(_pending_blink_timer, false, Node.INTERNAL_MODE_BACK)
+	_refresh_pending_button()
+
+
+# Numero delle voci in sospeso accanto a 🔔: niente se zero, "9+" oltre nove.
+func set_pending_count(count: int) -> void:
+	if _pending_count == count:
+		return
+	_pending_count = count
+	_refresh_pending_button()
+
+
+# Cassetto "In sospeso" aperto o chiuso: bottone evidenziato, e aprendolo il lampeggio si ferma.
+func set_pending_open(open: bool) -> void:
+	_pending_open = open
+	if pending_button != null:
+		pending_button.set_pressed_no_signal(open)
+	if open:
+		_stop_pending_blink()
+
+
+# Lampeggio 🔔/❗ per qualche secondo (voce nuova). Nessun effetto a cassetto aperto.
+func start_pending_blink() -> void:
+	if _pending_open or _pending_blink_timer == null:
+		return
+	_pending_blink_toggles_left = PENDING_BLINK_TOGGLES
+	_pending_blink_on = true
+	_refresh_pending_button()
+	_pending_blink_timer.start()
+
+
+func _on_pending_blink_timeout() -> void:
+	_pending_blink_toggles_left -= 1
+	_pending_blink_on = not _pending_blink_on and _pending_blink_toggles_left > 0
+	_refresh_pending_button()
+	if _pending_blink_toggles_left <= 0:
+		_stop_pending_blink()
+
+
+func _stop_pending_blink() -> void:
+	_pending_blink_toggles_left = 0
+	_pending_blink_on = false
+	if _pending_blink_timer != null:
+		_pending_blink_timer.stop()
+	_refresh_pending_button()
+
+
+func _refresh_pending_button() -> void:
+	if pending_button == null:
+		return
+	var count_text := ""
+	if _pending_count > PENDING_MAX_SHOWN_COUNT:
+		count_text = "%d+" % PENDING_MAX_SHOWN_COUNT
+	elif _pending_count > 0:
+		count_text = str(_pending_count)
+	pending_button.text = (PENDING_BLINK_ICON if _pending_blink_on else PENDING_ICON) + count_text
+
+
+# Riga del governo e separatore sotto nascosti se nessuno slot è visibile (la campanella c'è sempre).
 func refresh_governance_bar() -> void:
-	var any_visible := primary_actions_bar.has_visible_slots()
+	var any_visible := primary_actions_bar.has_visible_slots() or pending_button != null
 	primary_actions_bar.visible = any_visible
 	if _governance_separator != null:
 		_governance_separator.visible = any_visible

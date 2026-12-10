@@ -2,17 +2,17 @@ class_name HaystackShape
 extends RefCounted
 
 # Pagliaio (haystack, 2026-11-15, richiesta utente — 1x1, senza porta): quattro trespoli visti dall'alto, in due file da
-# due; ognuno una traversa con due gambe incrociate a ogni capo. Un trespolo si disegna coperto di paglia ogni
-# FULL_STEP di paglia nel pagliaio (a scalini, non preciso: 200 = l'80% dei 250 di un posto), fino a tutti e quattro.
+# due; ognuno una traversa con due gambe incrociate a ogni capo. Un trespolo per posto da RACK_CAPACITY (4000 in tutto
+# dal 2026-12-08, richiesta utente), riempiti in ordine. In 3D ogni covone a quarti (quarters/rack_level); nel 2D un
+# trespolo con dentro qualcosa si disegna coperto (racks_full).
 # Un solo disegno per mappa (MicroCellRenderer), anteprima (BuildingGhost, vuota) e icona (HaystackIcon, piena).
 #
 # Unità: 1.0 = un pixel sulla mappa (una microcella = 10, da −5 a +5).
 
 const TYPE := "haystack"
 const RACK_COUNT: int = 4
-const FULL_STEP: int = 200
-# Mezzo covone (2026-12-06, richiesta utente, solo 3D): sul primo posto non pieno, se ciò che avanza dai pieni arriva a HALF_STEP.
-const HALF_STEP: int = 100
+const RACK_CAPACITY: int = 1000
+const RACK_LEVELS: int = 4
 
 const OUTLINE := Color(0.30, 0.22, 0.12, 1.0)
 const RAIL := Color(0.52, 0.37, 0.20, 1.0)
@@ -31,18 +31,22 @@ const LEG_WIDTH: float = 0.28
 const STRAW_HALF_SIZE := Vector2(2.2, 1.35)
 
 
-# Trespoli coperti di paglia per il contenuto del pagliaio (tutte le risorse dentro: paglia, poi fieno).
-static func racks_full(building: Building) -> int:
+# Quarti di covone nel pagliaio (tutte le risorse dentro: paglia e fieno), arrotondati al più vicino: 0..16.
+static func quarters(building: Building) -> int:
 	if building == null:
 		return 0
-	return clampi(_total(building) / FULL_STEP, 0, RACK_COUNT)
+	var quarter := float(RACK_CAPACITY) / float(RACK_LEVELS)
+	return clampi(roundi(float(_total(building)) / quarter), 0, RACK_COUNT * RACK_LEVELS)
 
 
-# true se il primo trespolo non pieno va disegnato col mezzo covone (avanzo dai pieni >= HALF_STEP).
-static func has_half_rack(building: Building) -> bool:
-	if building == null or racks_full(building) >= RACK_COUNT:
-		return false
-	return _total(building) % FULL_STEP >= HALF_STEP
+# Livello del trespolo `index` (0 vuoto .. RACK_LEVELS pieno) per `total_quarters`: si riempiono in ordine.
+static func rack_level(total_quarters: int, index: int) -> int:
+	return clampi(total_quarters - index * RACK_LEVELS, 0, RACK_LEVELS)
+
+
+# 2D: trespoli con dentro almeno un quarto, disegnati coperti.
+static func racks_full(building: Building) -> int:
+	return ceili(float(quarters(building)) / float(RACK_LEVELS))
 
 
 static func _total(building: Building) -> int:

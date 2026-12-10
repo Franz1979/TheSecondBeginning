@@ -41,7 +41,16 @@ static func get_village_stock(world: World) -> Dictionary:
 		# Macerie e Fosse in svuotamento (2026-10-18): i detriti non sono una scorta.
 		if WasteDisposalService.is_debris_source(building):
 			continue
-		if building.rules.is_workstation:
+		# Postazione-magazzino (2026-12-09, BuildingRules.storage_is_warehouse — Casa delle granaglie): magazzino e prodotti
+		# finiti sono scorta, tranne gli ingredienti impegnati dagli ordini in corso (stessa quantità dei prelievi automatici).
+		if BuildingStorageService.is_warehouse_workstation(building):
+			var names: Array = building.stored_resources.keys()
+			for output_name in building.production_output.keys():
+				if not names.has(output_name):
+					names.append(output_name)
+			for resource_name in names:
+				_add(totals, String(resource_name), BuildingStorageService.get_warehouse_workstation_free(building, String(resource_name)))
+		elif building.rules.is_workstation:
 			for output_name in building.production_output.keys():
 				_add(totals, String(output_name), int(building.production_output[output_name]))
 			# Postazioni senza uscita (2026-10-11, l'essiccatoio): il prodotto resta nel loro magazzino al posto

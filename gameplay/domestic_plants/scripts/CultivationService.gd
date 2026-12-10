@@ -229,6 +229,25 @@ static func is_perennial(rules: DomesticPlantRules) -> bool:
 	return rules != null and rules.perennial and rules.perennial_yield_per_lot > 0 and rules.harvest_season >= 0
 
 
+# Aspetto di un lotto di prato (2026-12-08, richiesta utente), lo stesso per il pannello (righe dei lotti) e per la vista
+# 3D (GameStateReader.meadow_stage, BuildingModels3D._meadow_patch): pronto da falciare = maturo (color fieno); falciato =
+# già mietuto quest'anno, o non ancora cresciuto (stoppia); d'inverno a riposo (verde spento, non la stoppia: un prato
+# mai falciato non deve sembrare appena tagliato); altrimenti in crescita (verde).
+enum MeadowLook { MOWN, GROWING, READY, WINTER }
+
+
+static func meadow_look(lot: CropLot, season: int) -> int:
+	if lot.phase == Phase.READY:
+		return MeadowLook.READY
+	# Brullo dalla falciatura fino alla primavera (2026-12-08, richiesta utente): autunno e inverno restano falciati, il
+	# verde torna solo quando l'erba ricresce. WINTER non si usa più (resta nell'enum per i codici della vista 3D).
+	if season == GameTypes.Season.AUTUMN or season == GameTypes.Season.WINTER:
+		return MeadowLook.MOWN
+	if lot.phase != Phase.SPROUTED or lot.perennial_done:
+		return MeadowLook.MOWN
+	return MeadowLook.GROWING
+
+
 # Nome della specie: domestico se addomesticata, altrimenti selvatico.
 # Nome della specie nell'orto (scelta della coltura, lavori della lista): sempre quello selvatico, anche a specie
 # addomesticata (2026-11-15, richiesta utente), perché l'orto semina solo il selvatico. Il campo (`building` solo
@@ -311,9 +330,13 @@ static func finish_reaping(game_data: GameData, world: World, building: Building
 		GroundPileService.drop_at(game_data, Vector2i(building.macro_x, building.macro_y), lot.microcell, drop)
 	log_line("%s #%d lotto %s: mietute %d piante di %s (%d once e %d %s a terra), marcite %d" % [
 		building.building_type_name, building.id, lot.microcell, reaped, species, units, byproduct, rules.byproduct_resource_name, rotten])
+	# Registro della coltivazione (2026-12-08): prima di _clear, che azzera l'annata del lotto.
+	var points := TrialGardenService.mature_points(rules, reaped) + TrialGardenService.rotten_points(rules, rotten)
+	CultivationRecordService.add(game_data, building, species, CultivationRecordService.year_of(game_data, lot), {
+		"reaped": reaped, "rotten": rotten, "harvest": units, "points": int(_points_of(building, {species: points}).get(species, 0)),
+	})
 	_clear(building, lot)
 	lot.labor = 0.0
-	var points := TrialGardenService.mature_points(rules, reaped) + TrialGardenService.rotten_points(rules, rotten)
 	return _points_of(building, {species: points} if points != 0 else {})
 
 
@@ -326,6 +349,9 @@ static func _finish_perennial_reaping(game_data: GameData, building: Building, l
 			{rules.domestic_resource_name: {"quantity": units, "decay_fraction": 0.0}})
 	log_line("%s #%d lotto %s: mietuto il prato, %d %s a terra (persi %d)" % [
 		building.building_type_name, building.id, lot.microcell, units, rules.domestic_resource_name, lot.mature - units])
+	# Registro del prato (2026-12-08, sotto-scheda 🌾 "Prato da fieno"): fieno falciato e perso, all'anno della falciatura.
+	CultivationRecordService.add(game_data, building, building.crop_species, game_data.year, {
+		"harvest": units, "lost": lot.mature - units, "lots": 1 if units > 0 else 0})
 	mark_changed(building)
 	lot.phase = Phase.SPROUTED
 	lot.mature = 0
@@ -345,6 +371,21 @@ static func byproduct_units(rules: DomesticPlantRules, seed_name: String, units:
 
 
 # Mucchio del raccolto ancora sul lotto (con qualcosa dentro), o null: finché c'è, la Semina del lotto è bloccata.
+# Raccolto ancora a terra sui lotti (2026-12-08, richiesta utente: nel pannello "Mucchio a terra qui" mostrava un lotto
+# solo): {"resources": {risorsa: quantità}, "piles": quanti mucchi}.
+static func harvest_on_ground(game_data: GameData, building: Building) -> Dictionary:
+	var totals := {}
+	var piles := 0
+	for lot in lots(building):
+		var pile := harvest_pile(game_data, building, lot)
+		if pile == null:
+			continue
+		piles += 1
+		for resource_name in pile.get_resource_names():
+			totals[resource_name] = int(totals.get(resource_name, 0)) + pile.get_quantity(resource_name)
+	return {"resources": totals, "piles": piles}
+
+
 static func harvest_pile(game_data: GameData, building: Building, lot: CropLot) -> GroundPile:
 	if game_data == null or building == null or lot == null:
 		return null
@@ -361,7 +402,8 @@ static func seeds_wanted(building: Building, lot: CropLot) -> int:
 
 
 # Chiude la semina del lotto con `fraction` del lavoro fatto: once seminate, fase, punti ({specie: punti}, vuoto se nessuno).
-static func finish_sowing(building: Building, lot: CropLot, fraction: float) -> Dictionary:
+# `game_data` (2026-12-08, registro della coltivazione): null = la partita in corso (GameSettings.active_game_data).
+static func finish_sowing(building: Building, lot: CropLot, fraction: float, game_data: GameData = null) -> Dictionary:
 	var species := building.crop_species
 	var rules := DomesticPlantCalculator.get_rules(species)
 	var sown := clampi(int(floor(float(lot.seeds) * clampf(fraction, 0.0, 1.0))), 0, lot.seeds)
@@ -378,6 +420,12 @@ static func finish_sowing(building: Building, lot: CropLot, fraction: float) -> 
 	log_line("%s #%d lotto %s: seminate %d once di %s (perse %d)" % [
 		building.building_type_name, building.id, lot.microcell, sown, species, lost])
 	var points := TrialGardenService.sowing_points(rules, sown) if rules != null else 0
+	var data := game_data if game_data != null else GameSettings.active_game_data
+	if sown > 0 and data != null:
+		lot.sown_year = data.year
+		CultivationRecordService.add(data, building, species, data.year, {
+			"sown": sown, "points": int(_points_of(building, {species: points}).get(species, 0)),
+		})
 	return _points_of(building, {species: points} if points > 0 else {})
 
 
@@ -408,7 +456,7 @@ static func _advance_lot(world: World, game_data: GameData, building: Building, 
 		return {}
 	if lot.phase == Phase.EMPTY and lot.seeds > 0 and season != rules.sowing_season:
 		var required := sowing_labor(building)
-		return finish_sowing(building, lot, lot.labor / required if required > 0.0 else 1.0)
+		return finish_sowing(building, lot, lot.labor / required if required > 0.0 else 1.0, game_data)
 	if lot.phase == Phase.SOWN and season == (rules.sowing_season + 1) % 4 and day_in_season >= SPROUT_DAY_IN_SEASON:
 		var sprouts := TrialGardenService.roll_sprouts(game_data, building.crop_species, lot.sown)
 		log_line("%s #%d lotto %s: spuntate %d piantine di %s su %d once" % [
@@ -419,9 +467,14 @@ static func _advance_lot(world: World, game_data: GameData, building: Building, 
 		if sprouts <= 0:
 			lot.sown = 0
 		var points := TrialGardenService.sprout_points(rules, sprouts)
+		CultivationRecordService.add(game_data, building, building.crop_species, CultivationRecordService.year_of(game_data, lot), {
+			"sprouts": sprouts, "points": int(_points_of(building, {building.crop_species: points}).get(building.crop_species, 0)),
+		})
 		return _points_of(building, {building.crop_species: points} if points > 0 else {})
 	if lot.phase == Phase.SPROUTED and season == rules.harvest_season and day_in_season >= MATURE_DAY_IN_SEASON:
 		var mature := TrialGardenService.roll_mature(game_data, building.crop_species, lot.sprouts, soil_fertility(building))
+		CultivationRecordService.add(game_data, building, building.crop_species, CultivationRecordService.year_of(game_data, lot),
+			{"mature": mature})
 		log_line("%s #%d lotto %s: %d piante di %s fanno i semi su %d piantine" % [
 			building.building_type_name, building.id, lot.microcell, mature, building.crop_species, lot.sprouts])
 		if mature > 0:
@@ -491,6 +544,7 @@ static func _clear(building: Building, lot: CropLot) -> void:
 	lot.sown = 0
 	lot.sprouts = 0
 	lot.mature = 0
+	lot.sown_year = -1
 
 
 # Fertilità del terreno, moltiplicatore del tiro di maturazione (0,3-1; orto sempre 1): FieldFertilityService.
@@ -517,7 +571,8 @@ static func log_line(message: String) -> void:
 
 
 # Semina e Mietitura di questo terreno vanno da sole nella lista dei lavori? Sì / No del terreno, altrimenti la regola di
-# assegnazione "Semina e mietitura automatiche nei terreni" (GameData.stock_cultivation_auto; nel WM fino al 2026-12-05).
+# assegnazione "Semina e mietitura automatiche negli orti e nei campi" (GameData.stock_cultivation_auto; nel WM fino al
+# 2026-12-05) o, per il prato (2026-12-08), "Mietitura automatica dei prati" (GameData.stock_meadow_auto).
 static func is_auto(game_data: GameData, building: Building) -> bool:
 	if building == null:
 		return false
@@ -526,7 +581,14 @@ static func is_auto(game_data: GameData, building: Building) -> bool:
 			return true
 		AutoMode.NEVER:
 			return false
-	return game_data == null or game_data.stock_cultivation_auto
+	if game_data == null:
+		return true
+	return game_data.stock_meadow_auto if is_meadow(building) else game_data.stock_cultivation_auto
+
+
+# true per il Prato da foraggio (coltura perenne: niente semina, solo Mietitura).
+static func is_meadow(building: Building) -> bool:
+	return building != null and building.crop_species != "" and is_perennial(DomesticPlantCalculator.get_rules(building.crop_species))
 
 
 static func mark_changed(building: Building) -> void:

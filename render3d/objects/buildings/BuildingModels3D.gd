@@ -42,7 +42,7 @@ const MODELS := {
 	# impiastricciato d'argilla su pietre a ovest, capanna a graticcio con la porta a sud a est; granaglie coperte.
 	"small_granary": ["", "small_granary_1_cantiere", "small_granary_2_finito"],
 	# Pagliaio (2026-11-28, haystack.py, 1x1): .tres senza soglie. Quattro pali con la base di rami; i covoni li mette
-	# _add_fuel_piles (HAYSTACK_STACKS), uno ogni HaystackShape.FULL_STEP di paglia come nel 2D.
+	# _add_fuel_piles (HAYSTACK_STACKS), uno per posto, a quarti (HaystackShape.rack_level).
 	"haystack": ["", "haystack_1_cantiere", "haystack_2_finito"],
 	# Campo con capanno (2026-11-28, field.py): montato a pezzi seguendo le microcelle vere (FIELD_TYPE, _field_mesh); i
 	# nomi qui segnano solo le fasi (cantiere, finito). Appezzamento (1x1): modello normale finché non entra nel campo.
@@ -50,7 +50,7 @@ const MODELS := {
 	"field_plot": ["", "field_plot_1_cantiere", "field_plot_2_finito"],
 	# Prato da foraggio (2026-12-02, hay_meadow.py): montato a pezzi come il campo (MEADOW_TYPE, _meadow_mesh), l'erba per
 	# lotto col suo stadio. Appezzamento (1x1): modello normale finché non entra nel prato.
-	"hay_meadow": ["", "hay_meadow_cantiere", "hay_meadow_finito"],
+	"hay_meadow": ["", "hay_meadow_cantiere", "hay_meadow_cantiere_2", "hay_meadow_finito"],
 	"hay_meadow_plot": ["", "hay_meadow_plot_1_cantiere", "hay_meadow_plot_2_finito"],
 	# Filatoio (2026-11-28, spinning_hut.py, 1x1): .tres senza soglie. Capanna a graticcio alla buona, fuori la rocca col
 	# fuso, il ceppo e il paletto con la matassa.
@@ -112,6 +112,10 @@ const MODELS := {
 	# Capanna (2026-11-25, SOURCES_PER_GIOCO/blender/scripts/hut.py): soglie [0.0, 0.4] in hut.tres come le tende. Parete di
 	# graticcio, tetto di pelli col foro del fumo, recinto col cancello aperto come nel 2D.
 	"hut": ["", "hut_1_struttura", "hut_2_pareti", "hut_3_finita"],
+	# Capanna del capo villaggio (2026-12-08, 2x2, SOURCES_PER_GIOCO/blender/scripts/chief_hut.py): soglie [0.0, 0.4] in
+	# chief_hut.tres. Tenda conica di pelli alta 10 m con la fascia ocra, pennacchio in cima, portico d'accoglienza davanti
+	# alla porta, recinto tondo col cancello aperto come nel 2D. La terra battuta sotto la mette il terreno.
+	"chief_hut": ["", "chief_hut_1_struttura", "chief_hut_2_copertura", "chief_hut_3_finita"],
 	# Capanna magazzino (2026-11-25, SOURCES_PER_GIOCO/blender/scripts/storage_hut.py): soglie [0.0, 0.4] in storage_hut.tres.
 	# Chiusa, tetto a due falde di pelli: le risorse dentro non si vedono (magazzino coperto).
 	"storage_hut": ["", "storage_hut_1_struttura", "storage_hut_2_pareti", "storage_hut_3_finita"],
@@ -136,7 +140,8 @@ const MODELS := {
 # Fumo delle case riscaldate (2026-11-25, richiesta utente: come gli sbuffi del 2D, "heated" della voce del 2D): solo gli
 # sbuffi dal foro del tetto, niente fiamma né luce (il fuoco è dentro). Tipo -> altezza del foro sopra il terreno, in
 # microcelle (cima del modello in metri x MODEL_SCALE).
-const HEATED_SMOKE_TOP := {"hut": 0.52}
+# Capanna del capo: foro del fumo dove finisce la copertura (COVER_TOP 0,86 × 10 m).
+const HEATED_SMOKE_TOP := {"hut": 0.52, "chief_hut": 0.86}
 const HEATED_SMOKE_AMOUNT := 8
 const HEATED_SMOKE_OPACITY := 0.28
 const HEATED_SMOKE_VELOCITY := 0.45
@@ -207,15 +212,41 @@ const FIELD_SIDES: Array[Vector2i] = [Vector2i(0, -1), Vector2i(1, 0), Vector2i(
 static var _field_meshes: Dictionary = {}
 
 # Prato da foraggio (2026-12-02, SOURCES_PER_GIOCO/blender/scripts/hay_meadow.py): come il campo, sulle celle NON ruotate
-# del 5x5 più gli appezzamenti. Per cella l'erba a cuscino del suo stadio (rasa nel cantiere), i bordi delle celle che
-# si toccano allo stesso livello, così i lotti sembrano un prato solo; la "gonna" del bordo (fatta per il nord) sui lati
-# che danno fuori o verso un lotto più basso; il capanno su SHED_CELL; da finito il recinto a X sui lati esterni.
+# del 5x5 più gli appezzamenti; il capanno su SHED_CELL, da finito il recinto a X sui lati esterni.
+# Erba a TAPPETO (2026-12-08, richiesta utente, proposta B di hay_meadow_review.py): prima un cuscino col suo colore e la
+# sua gonna per lotto, che faceva la scacchiera anche da finito. Ora un tappeto fatto da codice (_meadow_patch), altezza
+# e colore di ogni punto sfumati fra i centri dei lotti (bilineare), così lotti allo stesso stadio sono un prato solo e
+# fra stadi diversi c'è un pendio morbido; scende a terra solo verso fuori e verso il capanno; sopra, fili fitti (trama).
+# Stadi (GameStateReader.meadow_stage): rasa = stoppia chiara a strisce, crescita = verde, pronto = color fieno con le
+# spighe (si falcia quando è color fieno: verde-oliva dal 2026-12-09, richiesta utente, C di meadow_ready_review.py,
+# uguale al fieno del mucchio e dei covoni). Cantiere (2026-12-08, utente: come il campo): solo terra arata a solchi su una
+# parte dei lotti, che cresce con le due fasi (hay_meadow.tres, construction_stage_thresholds: un terzo, poi due terzi);
+# dove non si è ancora arato niente, si vede il terreno normale. Il capanno non ha più il suo prato a quadretti.
 const MEADOW_TYPE := "hay_meadow"
-const MEADOW_GRASS := ["hay_meadow_erba_rasa", "hay_meadow_erba_crescita", "hay_meadow_erba_piena"]
-const MEADOW_SKIRT := ["hay_meadow_bordo_rasa", "hay_meadow_bordo_crescita", "hay_meadow_bordo_piena"]
 const MEADOW_SHED := ["hay_meadow_capanno_1_cantiere", "hay_meadow_capanno_2_finito"]
 const MEADOW_FENCE := "hay_meadow_recinto"
 const MEADOW_BASE_SIZE := Vector2i(5, 5)
+# Tipi di tappeto per lotto: i tre stadi del prato finito (stesso ordine di CultivationService.MeadowLook), i due del
+# cantiere (WILD non più usato: lì niente tappeto) e l'inverno (2026-12-08: erba bassa verde spento e un po' secca).
+enum MeadowKind { STUBBLE, GROWING, HAY, WILD, TILLED, WINTER }
+const MEADOW_HEIGHT: Array[float] = [0.12, 0.55, 1.0, 0.15, 0.03, 0.25]       # m, tetto del tappeto
+# Falciato: terra secca bruna, tinta unita (2026-12-08, richiesta utente: brullo, non verde né giallo come il fieno).
+const MEADOW_COLOR: Array[Color] = [Color(0.55, 0.46, 0.30), Color(0.34, 0.56, 0.19), Color(0.62, 0.62, 0.36),
+	Color(0.25, 0.44, 0.14), Color(0.46, 0.34, 0.21), Color(0.45, 0.48, 0.28)]
+const MEADOW_DARK: Array[Color] = [Color(0.50, 0.42, 0.27), Color(0.25, 0.44, 0.14), Color(0.47, 0.49, 0.26),
+	Color(0.20, 0.36, 0.12), Color(0.33, 0.24, 0.14), Color(0.36, 0.38, 0.22)]
+const MEADOW_LIGHT: Array[Color] = [Color(0.59, 0.49, 0.32), Color(0.46, 0.66, 0.26), Color(0.72, 0.71, 0.46),
+	Color(0.34, 0.56, 0.19), Color(0.54, 0.41, 0.26), Color(0.54, 0.55, 0.34)]
+const MEADOW_STRIPES: Array[float] = [0.0, 0.0, 0.0, 0.0, 1.6, 0.0]          # file della falce / solchi, larghe 1,5 m
+const MEADOW_HEADS: Array[float] = [0.0, 0.0, 1.0, 0.0, 0.0, 0.0]            # spighe chiare in cima ai fili
+const MEADOW_HEAD_COLOR := Color(0.80, 0.76, 0.52)
+const MEADOW_SHED_GROUND := Color(0.40, 0.46, 0.24)
+const MEADOW_GRID := 16                   # quadrati per lato di lotto (passo 0,625 m)
+const MEADOW_FADE := 0.9                  # m: discesa a terra verso fuori e il capanno
+const MEADOW_BLADES := 130                # fili per lotto
+const MEADOW_PATCH_CACHE_MAX := 3000
+static var _meadow_patches: Dictionary = {}
+static var _meadow_material: StandardMaterial3D
 
 # Cancello (2026-11-27, SOURCES_PER_GIOCO/blender/scripts/gate.py): un modello intero per microcella con l'asse del
 # varco lungo X e le ante aperte verso -Z; si gira con -Z verso GateShape.open_side (dai vicini e dalla direzione
@@ -305,10 +336,13 @@ const FARMER_TOOL_BY_RESOURCE := {
 }
 # Pagliaio (haystack.py, 2026-11-28): un covone tondo per posto pieno, nell'ordine di HaystackShape.RACK_CENTERS.
 const HAYSTACK_STACKS: Array[String] = ["haystack_paglia_1", "haystack_paglia_2", "haystack_paglia_3", "haystack_paglia_4"]
-# Mezzo covone (2026-12-06, richiesta utente): lo stesso modello schiacciato e stretto sulla sua base (HaystackShape.HALF_STEP).
-const HALF_PILE_SUFFIX := ":half"
-const HALF_PILE_HEIGHT := 0.5
-const HALF_PILE_WIDTH := 0.8
+# Covoni del fieno (2026-12-09, haystack.py): stessa forma, verde-oliva; scelti per posto da GameStateReader._fuel_piles.
+const HAYSTACK_HAY_STACKS: Array[String] = ["haystack_fieno_1", "haystack_fieno_2", "haystack_fieno_3", "haystack_fieno_4"]
+# Covone a quarti (2026-12-08, richiesta utente: pagliaio da 4000, 1000 a covone): lo stesso modello schiacciato e
+# stretto sulla sua base, "<modello>:<livello>" con livello 1-3 (HaystackShape.rack_level); pieno senza suffisso.
+const PILE_LEVEL_SUFFIX := ":"
+const PILE_LEVEL_HEIGHT: Array[float] = [0.0, 0.35, 0.6, 0.8, 1.0]
+const PILE_LEVEL_WIDTH: Array[float] = [0.0, 0.75, 0.85, 0.95, 1.0]
 # Edifici che mostrano gli attrezzi pronti nei Prodotti finiti: tipo -> risorsa -> modello.
 const TOOL_SHOWCASES := {TOOLMAKER_TYPE: TOOLMAKER_TOOL_BY_RESOURCE, "farmer_hut": FARMER_TOOL_BY_RESOURCE}
 # Edifici col focolare nel modello: centro del focolare (dalla ricetta, x e -y del Blender), in metri, assi di Godot.
@@ -454,7 +488,7 @@ static func build(snapshot: BuildingModelsSnapshot3D, base_global: Vector2, stre
 			var meadow_finished := meadow_stage == BuildingConstructionStage.COMPLETE \
 				or meadow_stage == (MODELS[MEADOW_TYPE] as Array).size() - 1
 			var lot_stages: Dictionary = snapshot.meadow_stages[i] if i < snapshot.meadow_stages.size() else {}
-			mesh = _meadow_mesh(snapshot.field_cells[i], lot_stages, meadow_finished)
+			mesh = _meadow_mesh(snapshot.field_cells[i], lot_stages, meadow_finished, maxi(meadow_stage, 1))
 		var door := snapshot.doors[i]
 		# Guado (2026-11-26): centro, verso e lunghezza dal ruscello disegnato (ford_fit), non dalla microcella.
 		if snapshot.type_names[i] == FORD_TYPE:
@@ -487,6 +521,9 @@ static func build(snapshot: BuildingModelsSnapshot3D, base_global: Vector2, stre
 		if snapshot.type_names[i] == PATH_TYPE or snapshot.type_names[i] == EARTHWORK_TYPE \
 				or snapshot.type_names[i] == PALISADE_TYPE:
 			_drape_path(instance, base_global, center, position.y)
+		# Prato e campo piegati sul terreno (campo: 2026-12-08, richiesta utente: su un pendio metà campo restava sotto terra).
+		if snapshot.type_names[i] == MEADOW_TYPE or snapshot.type_names[i] == FIELD_TYPE:
+			_drape_meadow(instance, base_global, center, position.y)
 		root.add_child(instance)
 		if i < snapshot.scorch.size() and snapshot.scorch[i] > 0.0:
 			_apply_scorch(instance, snapshot.scorch[i])
@@ -580,6 +617,37 @@ static func _drape_path(instance: MeshInstance3D, base_global: Vector2, center: 
 		GroundHeight3D.land_height(base_global.x + i, base_global.y + j + 1.0),
 		GroundHeight3D.land_height(base_global.x + i + 1.0, base_global.y + j + 1.0))
 	_apply_path_drape(instance, heights - Vector4.ONE * center_height)
+
+
+# Prato da foraggio piegato sul terreno (2026-12-08, vedi meadow_drape.gdshader): le quote di tutti gli angoli di
+# microcella sotto il prato (più uno di margine), meno quella del centro, in una texture piccola; un materiale per prato.
+const MEADOW_DRAPE_SHADER := preload("res://render3d/objects/buildings/meadow_drape.gdshader")
+
+
+static func _drape_meadow(instance: MeshInstance3D, base_global: Vector2, center: Vector2, center_height: float) -> void:
+	if instance.mesh == null:
+		return
+	var aabb := instance.mesh.get_aabb()
+	var basis := instance.transform.basis
+	var low := Vector2(INF, INF)
+	var high := Vector2(-INF, -INF)
+	for k in range(8):
+		var corner := basis * aabb.get_endpoint(k)
+		low = Vector2(minf(low.x, corner.x), minf(low.y, corner.z))
+		high = Vector2(maxf(high.x, corner.x), maxf(high.y, corner.z))
+	var origin := Vector2i(floori(center.x + low.x) - 1, floori(center.y + low.y) - 1)
+	var size := Vector2i(ceili(center.x + high.x) + 2, ceili(center.y + high.y) + 2) - origin
+	var image := Image.create(size.x, size.y, false, Image.FORMAT_RF)
+	for y in range(size.y):
+		for x in range(size.x):
+			var h := GroundHeight3D.land_height(base_global.x + origin.x + x, base_global.y + origin.y + y)
+			image.set_pixel(x, y, Color(h - center_height, 0.0, 0.0))
+	var material := ShaderMaterial.new()
+	material.shader = MEADOW_DRAPE_SHADER
+	material.set_shader_parameter("corner_heights", ImageTexture.create_from_image(image))
+	material.set_shader_parameter("grid_offset", center - Vector2(origin))
+	material.set_shader_parameter("model_scale", MODEL_SCALE)
+	instance.material_override = material
 
 
 # Quote d'angolo (NO, NE, SO, SE) già meno quella del centro dell'istanza.
@@ -680,17 +748,18 @@ static func _add_site_debris(root: Node3D, position: Vector3, building_id: int) 
 # Catasta dell'affumicatoio (ceppi, fascine) o attrezzi pronti dell'attrezzeria, figli del modello: già al loro posto.
 static func _add_fuel_piles(building: MeshInstance3D, piles: PackedStringArray) -> void:
 	for pile_name in piles:
-		var half := pile_name.ends_with(HALF_PILE_SUFFIX)
-		var mesh := _load_mesh(pile_name.trim_suffix(HALF_PILE_SUFFIX))
+		var parts := pile_name.split(PILE_LEVEL_SUFFIX)
+		var level := clampi(int(parts[1]), 1, PILE_LEVEL_HEIGHT.size() - 1) if parts.size() > 1 else 0
+		var mesh := _load_mesh(parts[0])
 		if mesh == null:
 			continue
 		var pile := MeshInstance3D.new()
 		pile.mesh = mesh
-		if half:
+		if level > 0:
 			# Schiacciato attorno al centro della sua base, così resta al suo posto e appoggiato.
 			var box := mesh.get_aabb()
 			var base := Vector3(box.get_center().x, box.position.y, box.get_center().z)
-			var squash := Basis.IDENTITY.scaled(Vector3(HALF_PILE_WIDTH, HALF_PILE_HEIGHT, HALF_PILE_WIDTH))
+			var squash := Basis.IDENTITY.scaled(Vector3(PILE_LEVEL_WIDTH[level], PILE_LEVEL_HEIGHT[level], PILE_LEVEL_WIDTH[level]))
 			pile.transform = Transform3D(squash, base - squash * base)
 		building.add_child(pile)
 
@@ -807,7 +876,7 @@ static func _mesh_for(type_name: String, stage: int, linear_mask: int = 0, outwa
 	if type_name == FIELD_TYPE:
 		return _field_mesh(FieldShape.base_cells(), index == names.size() - 1)
 	if type_name == MEADOW_TYPE:
-		return _meadow_mesh(FieldShape.base_cells(MEADOW_BASE_SIZE), {}, index == names.size() - 1)
+		return _meadow_mesh(FieldShape.base_cells(MEADOW_BASE_SIZE), {}, index == names.size() - 1, index)
 	return _load_mesh(names[index])
 
 
@@ -858,37 +927,207 @@ static func _field_mesh(cells: Array, finished: bool) -> Mesh:
 
 
 # Forma del prato da foraggio (vedi MEADOW_TYPE): celle NON ruotate ((0,0) = capanno, il 5x5 da (0,0) a (4,4)), stadio di
-# ogni lotto (cella -> 0/1/2, GameStateReader.meadow_stage; senza voce = rasa) e fase. Una forma per combinazione.
-static func _meadow_mesh(cells: Array, stages: Dictionary, finished: bool) -> Mesh:
+# ogni lotto (cella -> 0/1/2, GameStateReader.meadow_stage; senza voce = rasa) e fase. Una forma per combinazione: capanno
+# e recinto dai .glb, il tappeto da _meadow_patch (un pezzo per lotto, rifatto solo se cambia il suo vicinato).
+static func _meadow_mesh(cells: Array, stages: Dictionary, finished: bool, site_stage: int = 1) -> Mesh:
 	var sorted_cells: Array[Vector2i] = []
 	sorted_cells.assign(cells if not cells.is_empty() else FieldShape.base_cells(MEADOW_BASE_SIZE))
 	sorted_cells.sort()
-	var levels := {}
+	# Tipo di tappeto per lotto (il capanno non ne ha). Cantiere: i primi lotti (per colonne, dal capanno) arati, un terzo
+	# nella prima fase e due terzi nella seconda; gli altri senza tappeto (terreno normale, come il campo in cantiere).
+	var kinds := {}
+	var lawn_index := 0
+	var lawn_count := sorted_cells.size() - (1 if sorted_cells.has(FieldShape.SHED_CELL) else 0)
 	for cell in sorted_cells:
-		levels[cell] = int(stages.get(cell, 0)) if finished and cell != FieldShape.SHED_CELL else -1
-	var key := [sorted_cells, levels.values(), finished]
+		if cell == FieldShape.SHED_CELL:
+			continue
+		if finished:
+			var look := int(stages.get(cell, CultivationService.MeadowLook.MOWN))
+			kinds[cell] = MeadowKind.WINTER if look == CultivationService.MeadowLook.WINTER else clampi(look, MeadowKind.STUBBLE, MeadowKind.HAY)
+		else:
+			if lawn_index < (lawn_count * clampi(site_stage, 1, 2) + 2) / 3:
+				kinds[cell] = MeadowKind.TILLED
+		lawn_index += 1
+	var key := [sorted_cells, kinds.values(), finished]
 	if _field_meshes.has(key):
 		return _field_meshes[key]
+	var lookup := {}
+	for cell in sorted_cells:
+		lookup[cell] = true
 	var middle := Vector2(MEADOW_BASE_SIZE / 2)
 	var placed: Array = []
 	for cell in sorted_cells:
 		var offset := (Vector2(cell) - middle) * FIELD_CELL_METERS
 		var origin := Vector3(-offset.x, 0.0, -offset.y)
-		var level: int = levels[cell]
-		if level < 0:
+		if cell == FieldShape.SHED_CELL:
 			placed.append([_load_mesh(MEADOW_SHED[1 if finished else 0]), Transform3D(Basis.IDENTITY, origin)])
-		else:
-			placed.append([_load_mesh(MEADOW_GRASS[level]), Transform3D(Basis.IDENTITY, origin)])
+		if not finished:
+			continue
 		for side in range(FIELD_SIDES.size()):
-			var neighbor := cell + FIELD_SIDES[side]
-			var outside := not levels.has(neighbor)
-			if level >= 0 and (outside or int(levels[neighbor]) < level):
-				placed.append([_load_mesh(MEADOW_SKIRT[level]), Transform3D(_quarter_turns(side).basis, origin)])
-			if finished and outside:
+			if not lookup.has(cell + FIELD_SIDES[side]):
 				placed.append([_load_mesh(MEADOW_FENCE), Transform3D(_quarter_turns(side).basis, origin)])
 	var result := _merge_meshes(placed)
+	var vertices := PackedVector3Array()
+	var normals := PackedVector3Array()
+	var colors := PackedColorArray()
+	if _meadow_patches.size() > MEADOW_PATCH_CACHE_MAX:
+		_meadow_patches.clear()
+	for cell: Vector2i in kinds:
+		var around: Array[int] = []
+		for dy in range(-1, 2):
+			for dx in range(-1, 2):
+				around.append(int(kinds.get(cell + Vector2i(dx, dy), -1)))
+		var patch_key := [cell, around]
+		if not _meadow_patches.has(patch_key):
+			_meadow_patches[patch_key] = _meadow_patch(cell, around, middle)
+		var patch: Array = _meadow_patches[patch_key]
+		vertices.append_array(patch[0])
+		normals.append_array(patch[1])
+		colors.append_array(patch[2])
+	if not vertices.is_empty():
+		var arrays := []
+		arrays.resize(Mesh.ARRAY_MAX)
+		arrays[Mesh.ARRAY_VERTEX] = vertices
+		arrays[Mesh.ARRAY_NORMAL] = normals
+		arrays[Mesh.ARRAY_COLOR] = colors
+		result.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+		if _meadow_material == null:
+			_meadow_material = FlatMeshBuilder.vertex_color_linear_material()
+		result.surface_set_material(result.get_surface_count() - 1, _meadow_material)
 	_field_meshes[key] = result
 	return result
+
+
+# Pezzo di tappeto di un lotto: [vertici, normali, colori]. around = tipi dei 3x3 lotti attorno (riga per riga da nord-
+# ovest, -1 = fuori dal prato o capanno). Tutto ciò che sta sul confine fra due lotti dipende solo dal punto e dai lotti che
+# lo toccano, così i pezzi vicini combaciano senza crepe né stacchi di colore. Assi come _meadow_mesh (x del 2D a -X).
+static func _meadow_patch(cell: Vector2i, around: Array[int], middle: Vector2) -> Array:
+	var builder := FlatMeshBuilder.new()
+	var center := (Vector2(cell) - middle) * FIELD_CELL_METERS
+	var half := FIELD_CELL_METERS * 0.5
+	var step := FIELD_CELL_METERS / float(MEADOW_GRID)
+	# Lotti non a prato vicini (fuori o capanno): centri, per la discesa a terra.
+	var walls: Array[Vector2] = []
+	for k in range(9):
+		if around[k] < 0:
+			walls.append(center + Vector2(float(k % 3 - 1), float(k / 3 - 1)) * FIELD_CELL_METERS)
+	var points: Array[Vector3] = []
+	var tints: Array[Color] = []
+	for j in range(MEADOW_GRID + 1):
+		for i in range(MEADOW_GRID + 1):
+			var p := center + Vector2(-half + i * step, -half + j * step)
+			var sample := _meadow_sample(p, cell, around, center, walls)
+			var h: float = sample[0]
+			# Interno mosso (bordi fissi: li condivide il lotto vicino).
+			if i > 0 and j > 0 and i < MEADOW_GRID and j < MEADOW_GRID:
+				h *= lerpf(0.9, 1.08, float(posmod(hash(Vector3i(cell.x, cell.y, j * 97 + i)), 1000)) / 1000.0)
+			points.append(Vector3(-p.x, 0.03 + h, -p.y))
+			tints.append(sample[1])
+	var row := MEADOW_GRID + 1
+	for j in range(MEADOW_GRID):
+		for i in range(MEADOW_GRID):
+			var a := j * row + i
+			var tint: Color = (tints[a] + tints[a + 1] + tints[a + row] + tints[a + row + 1]) * 0.25
+			var shade := (float(posmod(hash(Vector3i(cell.x * 31 + i, cell.y * 17 + j, 7)), 1000)) / 1000.0 - 0.5) * 0.024
+			tint = Color(tint.r + shade, tint.g + shade, tint.b + shade)
+			builder.add_ground_triangle(points[a], points[a + 1], points[a + row + 1], tint)
+			builder.add_ground_triangle(points[a], points[a + row + 1], points[a + row], tint)
+	# Fili: trama sopra il tappeto, appena più alti; spighe chiare dove è color fieno.
+	var rng := RandomNumberGenerator.new()
+	rng.seed = hash([cell, around])
+	for _blade in range(MEADOW_BLADES):
+		var p := center + Vector2(rng.randf_range(-half, half), rng.randf_range(-half, half))
+		var sample := _meadow_sample(p, cell, around, center, walls)
+		var h: float = sample[0]
+		if h < 0.05:
+			continue
+		var angle := rng.randf() * TAU
+		var lean := rng.randf_range(0.1, 0.3)
+		var tip_2d := p + Vector2(cos(angle), sin(angle)) * lean
+		var base := Vector3(-p.x, 0.03 + h * 0.6, -p.y)
+		var tip := Vector3(-tip_2d.x, 0.03 + h + rng.randf_range(0.12, 0.35) * (h + 0.2), -tip_2d.y)
+		var shade := rng.randf_range(-0.03, 0.03)
+		var tint: Color = sample[1]
+		_meadow_cone(builder, base, tip, 0.05, Color(tint.r + shade, tint.g + shade, tint.b + shade))
+		if float(sample[2]) > 0.5 and rng.randf() < 0.5:
+			var direction := (tip - base).normalized()
+			_meadow_cone(builder, tip - direction * 0.2, tip + direction * 0.03, 0.055, MEADOW_HEAD_COLOR)
+	# Colori lineari come quelli dei modelli Blender: il prato piegato (meadow_drape) usa un materiale solo per tutto.
+	var arrays := builder.arrays()
+	var colors: PackedColorArray = arrays[2]
+	for k in range(colors.size()):
+		colors[k] = colors[k].srgb_to_linear()
+	arrays[2] = colors
+	return arrays
+
+
+# Tappeto nel punto p (m locali del prato): [altezza, colore, peso delle spighe]. Bilineare (addolcita) fra i quattro
+# centri di lotto attorno; un lotto non a prato prende la media degli altri tre. Poi macchie morbide, strisce dove è
+# stoppia o terra dissodata, e la discesa a terra (altezza 0, colore del capanno) entro MEADOW_FADE dai lotti non a prato.
+static func _meadow_sample(p: Vector2, cell: Vector2i, around: Array[int], center: Vector2, walls: Array[Vector2]) -> Array:
+	var q := (p - center) / FIELD_CELL_METERS + Vector2(cell)
+	var i0 := floori(q.x)
+	var j0 := floori(q.y)
+	var tu := smoothstep(0.0, 1.0, q.x - i0)
+	var tv := smoothstep(0.0, 1.0, q.y - j0)
+	var weights: Array[float] = [(1.0 - tu) * (1.0 - tv), tu * (1.0 - tv), (1.0 - tu) * tv, tu * tv]
+	var corner_kinds: Array[int] = []
+	var missing := 0.0
+	var present := 0
+	for k in range(4):
+		var ax := i0 + (k % 2) - cell.x + 1
+		var ay := j0 + (k / 2) - cell.y + 1
+		var kind := around[clampi(ay, 0, 2) * 3 + clampi(ax, 0, 2)]
+		corner_kinds.append(kind)
+		if kind < 0:
+			missing += weights[k]
+		else:
+			present += 1
+	var height := 0.0
+	var stripes := 0.0
+	var heads := 0.0
+	var color := Color(0, 0, 0)
+	var dark := Color(0, 0, 0)
+	var light := Color(0, 0, 0)
+	for k in range(4):
+		var kind := corner_kinds[k]
+		if kind < 0:
+			continue
+		var w := weights[k] + missing / float(maxi(present, 1))
+		height += MEADOW_HEIGHT[kind] * w
+		stripes += MEADOW_STRIPES[kind] * w
+		heads += MEADOW_HEADS[kind] * w
+		color += MEADOW_COLOR[kind] * w
+		dark += MEADOW_DARK[kind] * w
+		light += MEADOW_LIGHT[kind] * w
+	var wave := sin(p.x * 0.23 + sin(p.y * 0.17) * 2.0) * 0.5 + sin(p.y * 0.29 - p.x * 0.11) * 0.5
+	color = color.lerp(dark if wave < 0.0 else light, absf(wave) * 0.4)
+	color = color.lerp(dark, minf(1.0, (0.5 + 0.5 * sin(p.x * TAU / 3.0)) * 0.35 * stripes))
+	var fade := 1.0
+	var half := FIELD_CELL_METERS * 0.5
+	for wall in walls:
+		var d := Vector2(maxf(absf(p.x - wall.x) - half, 0.0), maxf(absf(p.y - wall.y) - half, 0.0)).length()
+		fade = minf(fade, smoothstep(0.0, MEADOW_FADE, d))
+	# Il colore scende verso il terreno solo dove c'è erba; la terra arata resta terra fino al bordo, come il campo.
+	color = color.lerp(MEADOW_SHED_GROUND.lerp(color, fade), clampf((height - 0.05) / 0.07, 0.0, 1.0))
+	color.a = 1.0
+	return [height * fade, color, heads]
+
+
+# Filo d'erba: cono a tre facce dalla base (anello orizzontale di raggio radius) alla punta, facce verso fuori.
+static func _meadow_cone(builder: FlatMeshBuilder, base: Vector3, tip: Vector3, radius: float, color: Color) -> void:
+	var ring: Array[Vector3] = []
+	for k in range(3):
+		var a := TAU * float(k) / 3.0
+		ring.append(base + Vector3(cos(a), 0.0, sin(a)) * radius)
+	for k in range(3):
+		var a := ring[k]
+		var b := ring[(k + 1) % 3]
+		var outward := (a + b) * 0.5 - base
+		if (tip - a).cross(b - a).dot(outward) >= 0.0:
+			builder.add_triangle(a, b, tip, color)
+		else:
+			builder.add_triangle(a, tip, b, color)
 
 
 # Forma di un pezzo di vallo per la sua maschera dei vicini (bit 1 << lato, N E S O = 0..3, LinearShape): angolo = il

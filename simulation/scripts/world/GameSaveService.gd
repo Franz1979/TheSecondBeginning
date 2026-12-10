@@ -98,6 +98,7 @@ func save_game_to_json(
 			"snare_disturbances": game_data.snare_disturbances,
 			"stock_traps_per_zone": game_data.stock_traps_per_zone,
 			"stock_field_seeds": game_data.stock_field_seeds,
+			"cultivation_records": game_data.cultivation_records,
 			"stock_field_care_remedy": game_data.stock_field_care_remedy,
 			"stock_field_care_threshold": game_data.stock_field_care_threshold,
 			"domestic_starvation_days": game_data.domestic_starvation_days,
@@ -148,6 +149,9 @@ func save_game_to_json(
 			# Serie per villaggio (2026-10-12): stesso trattamento, un livello di chiavi in più.
 			"village_population_snapshots": game_data.village_population_snapshots,
 			"village_building_snapshots": game_data.village_building_snapshots,
+			# Ricchezza (2026-12-09): stesso trattamento.
+			"wealth_snapshots": game_data.wealth_snapshots,
+			"village_wealth_snapshots": game_data.village_wealth_snapshots,
 			"village_influence_snapshots": game_data.village_influence_snapshots,
 			"village_cohesion_snapshots": game_data.village_cohesion_snapshots,
 			# Media dei parametri per anno (2026-10-25): stesso trattamento.
@@ -192,7 +196,7 @@ func save_game_to_json(
 			"stock_excess_meat_destination": game_data.stock_excess_meat_destination,
 			"stock_excess_fish_destination": game_data.stock_excess_fish_destination,
 			"stock_fuel_rule_enabled": game_data.stock_fuel_rule_enabled,
-			"stock_water_per_shelter": game_data.stock_water_per_shelter,
+			"stock_water_by_type": game_data.stock_water_by_type,
 			"stock_feeder_days": game_data.stock_feeder_days,
 			"stock_bedding_days": game_data.stock_bedding_days,
 			"stock_feeder_days_by_species": game_data.stock_feeder_days_by_species,
@@ -205,6 +209,9 @@ func save_game_to_json(
 			"stock_banquet_safe_only": game_data.stock_banquet_safe_only,
 			"stock_workstation_food_rule_enabled": game_data.stock_workstation_food_rule_enabled,
 			"stock_cultivation_auto": game_data.stock_cultivation_auto,
+			"stock_meadow_auto": game_data.stock_meadow_auto,
+			"stock_crop_workers": game_data.stock_crop_workers,
+			"stock_haystack_slots": game_data.stock_haystack_slots,
 			"pit_drive_enabled": game_data.pit_drive_enabled,
 			"job_board_return_borrowed_tools": game_data.job_board_return_borrowed_tools,
 			"job_board_take_bag": game_data.job_board_take_bag,
@@ -530,6 +537,8 @@ func save_game_to_json(
 			"live_product_pending": building.live_product_pending,
 			"live_product_collect_override": building.live_product_collect_override,
 			"field_seed_level": building.field_seed_level,
+			"crop_worker_limit": building.crop_worker_limit,
+			"haystack_slots": building.haystack_slots,
 			"production_deliver": building.production_deliver,
 			"field_care_remedy": building.field_care_remedy,
 			"field_care_threshold": building.field_care_threshold,
@@ -922,5 +931,11 @@ func _serialize_villages(folk: Folk) -> Array:
 			"cohesion": village.cohesion,
 			# Esperienza militare (2026-12-05).
 			"military_experience": village.military_experience,
+			# Capo del villaggio (2026-12-08).
+			"chief_individual_id": village.chief_individual_id,
+			# Candidati dell'elezione in attesa della scelta (2026-12-09).
+			"chief_candidate_ids": village.chief_candidate_ids,
+			# Capo precedente, per la fiducia ereditaria (2026-12-09).
+			"previous_chief_individual_id": village.previous_chief_individual_id,
 		})
 	return result

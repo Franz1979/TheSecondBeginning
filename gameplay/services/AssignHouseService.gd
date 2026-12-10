@@ -25,11 +25,21 @@ extends RefCounted
 #   3. RESIDENTI SENZA NUCLEO: chi è ancora senza casa dopo le tende entra, dal più anziano, nelle case di nucleo che nessun nucleo usa,
 #      convivendo con altri residenti; un nucleo in attesa li fa uscire (passata 1). Hanno il bonus della casa come tutti.
 const NUCLEUS_HOUSE_TIER: int = HouseWardrobeService.NUCLEUS_HOUSE_TIER
+# Casa del capo villaggio (2026-12-08, richiesta utente — Capanna del capo): livello proprio, sopra quelli delle case
+# normali (lasciando spazio a livelli nuovi in mezzo). Resta una casa di nucleo per guardaroba e riscaldamento
+# (HouseWardrobeService, tier >= 2), ma è fuori da TUTTE e tre le passate e dai posti liberi: ci entra solo la famiglia
+# del capo, messa lì dall'elezione.
+const CHIEF_HOUSE_TIER: int = 10
 
 
 # Casa riservata a un nucleo famigliare (oggi la Hut). La regola vive in simulation/ (HouseWardrobeService).
 static func is_nucleus_house(building: Building) -> bool:
 	return HouseWardrobeService.is_nucleus_house(building)
+
+
+static func is_chief_house(building: Building) -> bool:
+	return building != null and building.rules != null and building.rules.max_residents > 0 \
+		and building.rules.residency_assignment_tier >= CHIEF_HOUSE_TIER
 
 
 # Posti effettivi di un edificio (2026-10-10, effetti dello stato "Danneggiato" — passo 5): rules.max_residents, a metà
@@ -53,6 +63,9 @@ static func get_rest_multiplier(building: Building) -> float:
 # 0 per un edificio non residenziale (max_residents <= 0), non completo o "da demolire" (2026-09-27), mai negativo.
 static func get_free_slots(building: Building, human_individuals: Array[HumanIndividual]) -> int:
 	if building.rules == null or building.rules.max_residents <= 0 or not building.is_complete or building.is_out_of_service():
+		return 0
+	# Casa del capo: mai posti liberi per gli altri (non attira le famiglie, FamilyArrivalEvent).
+	if is_chief_house(building):
 		return 0
 	var occupied_count := 0
 	for individual in human_individuals:
@@ -87,17 +100,84 @@ static func assign_pending_residents(
 		return
 	_trigger = trigger
 	_trigger_printed = false
-	_assign_nucleus_houses(world, human_individuals, today, priority_by_building)
+	var chief_residents := _assign_chief_houses(world, human_individuals)
+	_assign_nucleus_houses(world, human_individuals, today, priority_by_building, chief_residents)
 	_assign_common_houses(world, human_individuals, today)
 	_assign_guest_houses(world, human_individuals, today)
 	_trigger = ""
 
 
-# Case di nucleo complete e in servizio.
+# Passata 0 (2026-12-09, Capo villaggio passo 3c): ogni Capanna del capo completa e in servizio ospita la famiglia del capo
+# del suo villaggio (ChiefTrustService.get_family: il capo, il partner, i figli non in coppia), fino ai posti: escono per
+# primi i figli adulti più vecchi (l'ordine di get_family), come nelle Hut. Chi altro ci vive esce; chi della famiglia vive
+# altrove entra (lascia la sua casa). Senza capo vivo (morto, nuova elezione in attesa) chi c'è resta. Torna gli id di chi
+# vive in una casa del capo, che le passate delle Hut ignorano (_without_chief_residents).
+static func _assign_chief_houses(world: World, human_individuals: Array[HumanIndividual]) -> Dictionary:
+	var chief_residents: Dictionary = {}
+	var folk := GameSettings.active_human_folk
+	for house in world.buildings:
+		if not is_chief_house(house) or not house.is_complete or house.is_out_of_service():
+			continue
+		var village: Village = folk.find_village(house.village_id) if folk != null else null
+		var chief: HumanIndividual = null
+		if village != null and village.has_chief():
+			for individual in human_individuals:
+				if individual.id == village.chief_individual_id:
+					chief = individual
+					break
+		if chief != null:
+			var family := ChiefTrustService.get_family(chief, human_individuals)
+			var wanted: Array[HumanIndividual] = family.slice(0, get_max_residents(house))
+			for individual in human_individuals:
+				if individual.house_id == house.id and not wanted.has(individual):
+					_move_out(individual, house, "esce: non è della famiglia del capo" if not family.has(individual) 						else "esce: capanna del capo piena, figlio adulto più vecchio")
+			for member in wanted:
+				if member.house_id != house.id:
+					var previous_house := member.house_id
+					member.house_id = house.id
+					_log_house(member, previous_house, house, "entra con la famiglia del capo")
+		for individual in human_individuals:
+			if individual.house_id == house.id:
+				chief_residents[individual.id] = true
+	return chief_residents
+
+
+# Nuclei senza chi vive in una casa del capo (2026-12-09): le Hut non li richiamano né li contano. Un nucleo rimasto
+# senza capi si scioglie (i suoi membri restano singoli).
+static func _without_chief_residents(nuclei: Dictionary, chief_residents: Dictionary) -> Dictionary:
+	if chief_residents.is_empty():
+		return nuclei
+	var by_member: Dictionary = nuclei["by_member"]
+	var members: Dictionary = nuclei["members"]
+	var heads: Dictionary = nuclei["heads"]
+	for key in members.keys():
+		var kept: Array[HumanIndividual] = []
+		for member in members[key]:
+			if not chief_residents.has((member as HumanIndividual).id):
+				kept.append(member)
+		var kept_heads: Array[HumanIndividual] = []
+		for head in heads[key]:
+			if not chief_residents.has((head as HumanIndividual).id):
+				kept_heads.append(head)
+		if kept_heads.is_empty():
+			for member in kept:
+				by_member.erase(member.id)
+			members.erase(key)
+			heads.erase(key)
+			continue
+		members[key] = kept
+		heads[key] = kept_heads
+	for resident_id in chief_residents.keys():
+		by_member.erase(resident_id)
+	return nuclei
+
+
+# Case di nucleo complete e in servizio, senza la casa del capo (passate 1 e 3; la 2 salta già tutte le case di nucleo).
 static func _nucleus_houses(world: World) -> Array[Building]:
 	var houses: Array[Building] = []
 	for building in world.buildings:
-		if is_nucleus_house(building) and building.is_complete and not building.is_out_of_service():
+		if is_nucleus_house(building) and not is_chief_house(building) and building.is_complete \
+				and not building.is_out_of_service():
 			houses.append(building)
 	return houses
 
@@ -105,12 +185,13 @@ static func _nucleus_houses(world: World) -> Array[Building]:
 # Passata 1: case di nucleo (vedi TRE PASSATE in testa). `priority_by_building`: id edificio -> id dei residenti di prima
 # del miglioramento; il loro nucleo prende quella casa per primo.
 static func _assign_nucleus_houses(
-	world: World, human_individuals: Array[HumanIndividual], today: int, priority_by_building: Dictionary
+	world: World, human_individuals: Array[HumanIndividual], today: int, priority_by_building: Dictionary,
+	chief_residents: Dictionary = {}
 ) -> void:
 	var houses := _nucleus_houses(world)
 	if houses.is_empty():
 		return
-	var nuclei := FamilyNucleusService.compute_nuclei(human_individuals)
+	var nuclei := _without_chief_residents(FamilyNucleusService.compute_nuclei(human_individuals), chief_residents)
 	var by_member: Dictionary = nuclei["by_member"]
 	var occupants := _residents_by_house(human_individuals)
 	var housed: Dictionary = {}

@@ -190,6 +190,7 @@ func _show_next() -> void:
 		NotificationTypes.NotificationPopupType.THIRST_ZERO,
 		NotificationTypes.NotificationPopupType.THOUGHT_BUILDING_FAR_FROM_WATER,
 		NotificationTypes.NotificationPopupType.VISITORS_BLOCKED,
+		NotificationTypes.NotificationPopupType.CHIEF_GONE,
 	].has(entry["type"])
 	var is_visit: bool = VISIT_TYPES.has(entry["type"])
 	var is_danger: bool = DANGER_TYPES.has(entry["type"])

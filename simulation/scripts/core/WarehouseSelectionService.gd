@@ -26,7 +26,9 @@ static func any_accepts(world: World, resource_name: String, signatures: Diction
 	var accepted := false
 	var now_msec := Time.get_ticks_msec()
 	for building in world.buildings:
-		if building.rules == null or not building.is_complete or building.is_out_of_service() or building.rules.is_workstation \
+		# Postazione-magazzino (2026-12-09, BuildingRules.storage_is_warehouse): conta come un magazzino.
+		if building.rules == null or not building.is_complete or building.is_out_of_service() \
+				or (building.rules.is_workstation and not building.rules.storage_is_warehouse) \
 				or HouseWardrobeService.is_wardrobe_house(building):
 			continue
 		var entry: Variant = null
@@ -62,7 +64,18 @@ static func building_signature(building: Building) -> int:
 	return [
 		building.is_complete, building.is_out_of_service(), building.restricts_categories, building.enabled_categories.hash(),
 		BuildingStorageService.get_slot_count(building), building.stored_resources.hash(),
+		# Posti del pagliaio (2026-12-09): anche quelli della regola generale.
+		_haystack_slots_hash(building),
 	].hash()
+
+
+static func _haystack_slots_hash(building: Building) -> int:
+	if not HaystackSlotService.applies(building):
+		return 0
+	var choices: Array[String] = []
+	for i in range(HaystackSlotService.SLOT_COUNT):
+		choices.append(HaystackSlotService.effective(GameSettings.active_game_data, building, i))
+	return choices.hash()
 
 
 # Sceglie il magazzino più vicino con posto per quantity_needed unità di resource_name (2026-09-09,
@@ -181,7 +194,9 @@ static func find_best(
 	# Edificio "da demolire" escluso (2026-09-27, Building.is_marked_for_demolition): non funziona più.
 	var has_capacity := func(building: Building) -> bool:
 		# Case di nucleo (2026-10-22, HouseWardrobeService): non fanno più da magazzino di ripiego.
-		return building.is_complete and not building.is_out_of_service() and building.rules != null and not building.rules.is_workstation \
+		# Postazione-magazzino (2026-12-09, BuildingRules.storage_is_warehouse — Casa delle granaglie): ammessa.
+		return building.is_complete and not building.is_out_of_service() and building.rules != null \
+			and (not building.rules.is_workstation or building.rules.storage_is_warehouse) \
 			and not HouseWardrobeService.is_wardrobe_house(building) \
 			and BuildingStorageService.can_accept(building, resource_name) \
 			and BuildingStorageService.get_max_depositable(building, resource_name) >= 1
@@ -190,8 +205,11 @@ static func find_best(
 	# (BuildingRules.storage_accepted_resources) viene prima di ogni magazzino.
 	# Capanno del campo (2026-11-15, passo 3a — FieldSeedStoreService): il suo seme va prima lì, fino al livello; il resto
 	# al granaio.
+	# Postazione-magazzino (2026-12-09, scelta A dell'utente — Casa delle granaglie): anche lei qui, prima dei magazzini, per
+	# ciò che accetta (le granaglie domestiche e lavorate); per tutto il resto can_accept la scarta.
 	var dedicated_predicate := func(building: Building) -> bool:
 		return building.rules != null and (building.rules.storage_accepted_resources.has(resource_name)
+			or building.rules.storage_is_warehouse
 			or (FieldSeedStoreService.is_seed_store(building) and FieldSeedStoreService.accepts(building, resource_name))) \
 			and has_capacity.call(building)
 	var candidate: Variant = SpatialSelectionService.find_nearest(

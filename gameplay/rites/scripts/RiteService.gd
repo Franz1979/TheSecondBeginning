@@ -68,7 +68,8 @@ static func get_rites_for_building(building: Building) -> Array[RiteRules]:
 # true per i riti a calendario (2026-10-29, Veglia delle stelle — StarVigilService): mai da task Rito, popup, riti spontanei
 # né pulsante "ordina subito"; il pannello li mostra a parte.
 static func is_scheduled_only(rules: RiteRules) -> bool:
-	return rules is StarVigilRiteRules
+	# Elezione del capo (2026-12-09): parte da sola a Capanna del capo finita (ChiefElectionService).
+	return rules is StarVigilRiteRules or rules is ChiefElectionRiteRules
 
 
 # Riti che il TIPO di `building` ammette per il comando manuale (2026-10-04): in building_types e non riservati alla task

@@ -287,10 +287,13 @@ func _draw_grid(
 		var y_fraction := value / max_value
 		var y := baseline_y - y_fraction * plot_rect.size.y
 		draw_line(Vector2(plot_rect.position.x, y), Vector2(plot_rect.position.x + plot_rect.size.x, y), GRID_COLOR, 1.0)
-		draw_string(
-			font, Vector2(Y_VALUE_LABEL_X, y + GRID_LABEL_FONT_SIZE * 0.35),
-			_format_value(value), HORIZONTAL_ALIGNMENT_LEFT, -1, GRID_LABEL_FONT_SIZE, GRID_LABEL_COLOR
-		)
+		# Niente numero sulla tacca troppo vicina al massimo (2026-12-09, richiesta utente): si accavallerebbe con
+		# l'etichetta del massimo, disegnata in cima da _draw_axis_labels; la linea della griglia resta.
+		if y - plot_rect.position.y >= float(LABEL_FONT_SIZE):
+			draw_string(
+				font, Vector2(Y_VALUE_LABEL_X, y + GRID_LABEL_FONT_SIZE * 0.35),
+				_format_value(value), HORIZONTAL_ALIGNMENT_LEFT, -1, GRID_LABEL_FONT_SIZE, GRID_LABEL_COLOR
+			)
 		value += step
 
 
@@ -426,10 +429,24 @@ func _draw_y_axis_title(font: Font, plot_rect: Rect2) -> void:
 # Interi mostrati senza decimali (il caso comune: conteggi/anni) — solo un valore non intero
 # (in teoria non dovrebbe capitare con i tre usi previsti, tutti conteggi) mostrerebbe un decimale,
 # difensivo più che atteso.
+# Dal 100 in su (2026-12-09, richiesta utente, scheda Ricchezza): intero col punto delle migliaia ("155.024").
 func _format_value(value: float) -> String:
+	if absf(value) >= 100.0:
+		return format_thousands(value)
 	if is_equal_approx(value, round(value)):
 		return str(int(round(value)))
 	return "%.1f" % value
+
+
+# Intero col punto delle migliaia: 155024 -> "155.024", -3200 -> "-3.200". Usata anche da StatisticsPanel.
+static func format_thousands(value: float) -> String:
+	var number := roundi(value)
+	var digits := str(absi(number))
+	var grouped := ""
+	while digits.length() > 3:
+		grouped = "." + digits.right(3) + grouped
+		digits = digits.left(digits.length() - 3)
+	return ("-" if number < 0 else "") + digits + grouped
 
 
 func _draw_placeholder_text(text: String) -> void:

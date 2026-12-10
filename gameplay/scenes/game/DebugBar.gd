@@ -70,6 +70,11 @@ func _ready() -> void:
 	content_row.configure_slot(
 		3, "🔬", tr("game_info_macro_cell_debug"), &"macro_cell_debug", tr("game_info_macro_cell_debug_description")
 	)
+	# Anteprima della finestra dell'elezione del capo (2026-12-09, richiesta utente): tutti gli adulti come presenti.
+	content_row.configure_slot(
+		4, "👑", "Anteprima elezione del capo", &"chief_election_preview",
+		"Apre la finestra dell'elezione come se tutti gli adulti fossero al cerchio. Solo per vedere: Eleggi non cambia nulla."
+	)
 	# Bottone "+1" (advance_year) e bottone del malato tolti (2026-10-25, richiesta utente — non servono più; per il malato
 	# c'è l'evento della malattia nel menu degli eventi): le azioni restano in GameScene._on_debug_action_pressed.
 	content_row.action_pressed.connect(func(action_id: StringName) -> void: action_pressed.emit(action_id))

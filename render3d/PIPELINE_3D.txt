@@ -119,6 +119,11 @@ modifiche (fatte nello script) o lo ritocca a mano (diventa "a mano"). Si esport
   cancello aperto come nel 2D; più grande della tenda di pelli (parete 3,6 m, cima 5,2 m). Riscaldata ("heated" del
   2D): sbuffi di fumo dal foro (BuildingModels3D.HEATED_SMOKE_TOP, HearthFire3D.smoke_particles), niente fiamma né
   luce (2026-11-25)
+- chief_hut (capanna del capo villaggio, 2x2) - buildings - script (chief_hut.py, pezzi comuni da hut.py, stick_tent.py,
+  hide_tent.py) - 3 modelli: 1 struttura, 2 copertura, 3 finita (soglie [0.0, 0.4] in chief_hut.tres); tenda conica di
+  pelli alta 10 m a spicchi chiari e scuri, fascia ocra coi punti rossi, pennacchio rosso in cima, portico d'accoglienza
+  davanti alla porta (due pali, falda di pelli affumicate), recinto tondo di raggio 9 m col cancello aperto come nel 2D;
+  fumo dal foro a 8,6 m (HEATED_SMOKE_TOP 0.86) (2026-12-08)
 - storage_hut (capanna magazzino) - buildings - script (storage_hut.py) - 3 modelli: 1 struttura, 2 pareti, 3 finita
   (soglie [0.0, 0.4] aggiunte a storage_hut.tres); quadrata e chiusa, graticcio, tetto a due falde di 12 pelli (chiare a
   est, scure a ovest come nel 2D), porta di assi, sassolini sotto le gronde; dentro non si vede niente (2026-11-25)

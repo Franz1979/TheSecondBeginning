@@ -116,7 +116,12 @@ func set_styles(frame: StyleBox, content: StyleBox) -> void:
 		_content_panel.add_theme_stylebox_override("panel", content)
 
 
-# Mostra `content` (sostituisce quello di prima, liberandolo) con il suo titolo.
+# Contenuto da tenere (2026-12-08, cassetto "In sospeso"): con questo meta il contenuto chiuso o sostituito viene solo
+# tolto dal cassetto, non liberato; chi lo ha creato lo riusa alla prossima apertura.
+const KEEP_CONTENT_META := &"side_drawer_keep"
+
+
+# Mostra `content` (sostituisce quello di prima, liberandolo salvo KEEP_CONTENT_META) con il suo titolo.
 func show_content(content_id: StringName, title: String, content: Control) -> void:
 	if _content_id != content_id:
 		var previous := _content_id
@@ -125,7 +130,7 @@ func show_content(content_id: StringName, title: String, content: Control) -> vo
 		_content_id = content_id
 		if previous != &"":
 			closed.emit(previous)
-	elif content != null and content.get_parent() == null:
+	elif content != null and content.get_parent() == null and not content.has_meta(KEEP_CONTENT_META):
 		content.queue_free()
 	_title_label.text = title
 	visible = true
@@ -214,4 +219,5 @@ func _clear_content() -> void:
 		return
 	for child in _content_holder.get_children():
 		_content_holder.remove_child(child)
-		child.queue_free()
+		if not child.has_meta(KEEP_CONTENT_META):
+			child.queue_free()

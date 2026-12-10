@@ -173,6 +173,9 @@ const BUILDING_SLOT_INDEX_BY_TYPE := {
 	# con l'Appezzamento (field_plot), che prende il tipo del campo che tocca.
 	"hay_meadow": 42,
 	"hut": 43,
+	# Capanna del capo villaggio (2026-12-08, richiesta utente) — slot 44, submenu_row.slot_count portato a 45. Tra le case
+	# (categoria RESIDENTIAL), richiede village_chief e il Cerchio sacro del consiglio come centro.
+	"chief_hut": 44,
 }
 
 # Ordine delle categorie in category_row, uno slot ciascuna (BuildBar.tscn: CategoryRow.slot_count = 12). RUINS esclusa:
@@ -337,6 +340,11 @@ func _ready() -> void:
 		IconRegistry.get_building_icon_node("feast_ground")
 	)
 	submenu_row.configure_slot(BUILDING_SLOT_INDEX_BY_TYPE["hut"], IconRegistry.get_building_icon("hut"), tr("build_bar_hut_tooltip"), &"build_hut")
+	# Capanna del capo villaggio (2026-12-08): icona disegnata di fronte (ChiefHutIcon).
+	submenu_row.configure_slot(
+		BUILDING_SLOT_INDEX_BY_TYPE["chief_hut"], "", tr("build_bar_chief_hut_tooltip"), &"build_chief_hut", "", true,
+		IconRegistry.get_building_icon_node("chief_hut")
+	)
 	# Tooltip degli edifici (2026-10-07, richiesta utente): formato unico di BuildingCostTooltip, uguale a "Migliora".
 	for building_type_name in BUILDING_SLOT_INDEX_BY_TYPE.keys():
 		var slot_button := submenu_row.get_slot_button(BUILDING_SLOT_INDEX_BY_TYPE[building_type_name]) as TooltipButton

@@ -15,10 +15,12 @@ const QUARREL_ICON_KEY := "council_quarrel"
 
 # Motivo (già tradotto) per cui `rules` non si può ordinare a `building` adesso; "" = si può.
 static func get_start_rejection(building: Building, rules: PoliticalRiteRules, game_data: GameData) -> String:
-	if rules.requires_village_center:
-		var folk: Folk = GameSettings.active_human_folk
-		if folk == null or VillageService.find_village_by_center(folk, building.id) == null:
-			return TranslationServer.translate("political_rite_reject_not_center")
+	var folk: Folk = GameSettings.active_human_folk
+	var center_village: Village = VillageService.find_village_by_center(folk, building.id) if folk != null else null
+	if rules.requires_village_center and center_village == null:
+		return TranslationServer.translate("political_rite_reject_not_center")
+	if rules.requires_village_chief and (center_village == null or not center_village.has_chief()):
+		return TranslationServer.translate("political_rite_reject_no_chief")
 	var days_left := get_days_until_allowed(building, rules, game_data)
 	if days_left > 0:
 		return TranslationServer.translate("political_rite_reject_too_soon").format({"days": days_left})

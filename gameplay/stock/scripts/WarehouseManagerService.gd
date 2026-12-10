@@ -1053,7 +1053,7 @@ static func _log_water_plan(ctx: GameContext, game_data: GameData, plan: Diction
 		if WaterShelterStockService.is_served(building):
 			target = WaterShelterStockService.target_for(building, game_data)
 		elif WaterShelterStockService.is_served_jars(building):
-			target = WaterShelterStockService.jars_target(building)
+			target = WaterShelterStockService.jars_target(building, game_data)
 		if target <= 0:
 			continue
 		print("[WATER] WM: %s #%d acqua %d/%d, livello %d, viaggi già decisi %d." % [

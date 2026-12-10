@@ -687,7 +687,10 @@ static func get_max_depositable(building: Building, resource_name: String) -> in
 	# slot; oltre, lo stoccaggio libero con i filtri (_free_storage_allows) e gli slot sotto. Un input della ricetta in
 	# corso in una workstation senza storage riservato entra SOLO fino al fabbisogno (nessuna scorta, come prima).
 	var production_quota := _production_quota(building, resource_name)
-	if not building.rules.storage_accepts_recipe_materials_only and ProductionService.is_production_demand(building, resource_name):
+	# Postazione-magazzino (2026-12-09, BuildingRules.storage_is_warehouse): un ingrediente chiesto entra anche oltre
+	# l'ordine, come scorta negli slot.
+	if not building.rules.storage_accepts_recipe_materials_only and not building.rules.storage_is_warehouse \
+			and ProductionService.is_production_demand(building, resource_name):
 		return production_quota
 	if not _free_storage_allows(building, resource_name, resource_rules):
 		return production_quota
@@ -708,6 +711,10 @@ static func get_max_depositable(building: Building, resource_name: String) -> in
 	var slots_used_by_this_resource: int = _slots_for_quantity(current_quantity, units_per_slot)
 	var slots_used_by_others: int = get_slots_used(building) - slots_used_by_this_resource
 	var max_slots_for_this_resource: int = max(get_slot_count(building) - slots_used_by_others, 0)
+	# Posti del pagliaio (2026-12-09, HaystackSlotService): non oltre i posti della risorsa e quelli liberi.
+	if HaystackSlotService.applies(building):
+		max_slots_for_this_resource = mini(max_slots_for_this_resource,
+			HaystackSlotService.allowed_slots(GameSettings.active_game_data, building, resource_name))
 	var max_units_reachable: int = max_slots_for_this_resource * units_per_slot
 	return maxi(max(max_units_reachable - current_quantity, 0), production_quota)
 
@@ -755,13 +762,21 @@ static func _free_storage_allows(building: Building, resource_name: String, reso
 	# Risorse ammesse per nome (2026-10-16, BuildingRules.storage_accepted_resources — legnaia).
 	if not building.rules.storage_accepted_resources.is_empty() and not building.rules.storage_accepted_resources.has(resource_name):
 		return false
+	# Gruppi ammessi (2026-12-09, BuildingRules.storage_accepted_panel_groups — Casa delle granaglie: solo le domestiche).
+	if not building.rules.storage_accepted_panel_groups.is_empty() \
+			and (resource_rules == null or not building.rules.storage_accepted_panel_groups.has(resource_rules.panel_group)):
+		return false
+	# Posti del pagliaio (2026-12-09, HaystackSlotService): nessun posto per questa risorsa, né suo né libero.
+	if HaystackSlotService.applies(building) \
+			and HaystackSlotService.allowed_slots(GameSettings.active_game_data, building, resource_name) <= 0:
+		return false
 	if building.rules.storage_accepts_recipe_materials_only:
 		# Anche gli ingredienti delle ricette ad avanzamento automatico (2026-10-03, essiccazione passo 2): escluse da
 		# is_recipe_material (che segue le ricette ordinabili con la Produce), valgono qui per lo storage riservato.
 		if not ProductionService.is_recipe_material(building, resource_name) \
 				and not ProductionService.is_auto_progress_input(building, resource_name):
 			return false
-	elif ProductionService.is_production_demand(building, resource_name):
+	elif ProductionService.is_production_demand(building, resource_name) and not building.rules.storage_is_warehouse:
 		return false
 	if not building.rules.accepted_categories.is_empty() and not building.rules.accepted_categories.has(resource_rules.category):
 		return false
@@ -855,7 +870,23 @@ static func is_workstation_source(building: Building) -> bool:
 
 # true se da `building` i prelievi automatici prendono solo dai Prodotti finiti (workstation con posti in uscita).
 static func is_output_only_source(building: Building) -> bool:
-	return is_workstation_source(building) and ProductionService.get_output_capacity(building) > 0
+	return is_workstation_source(building) and not is_warehouse_workstation(building) \
+		and ProductionService.get_output_capacity(building) > 0
+
+
+# true se `building` è una postazione che fa anche da magazzino (BuildingRules.storage_is_warehouse, 2026-12-09 — Casa delle
+# granaglie): in automatico si preleva tutto, tranne gli ingredienti impegnati dagli ordini in corso.
+static func is_warehouse_workstation(building: Building) -> bool:
+	return is_workstation_source(building) and building.rules.storage_is_warehouse
+
+
+# Quanto di `resource_name` è scorta libera in una postazione-magazzino: magazzino più prodotti finiti, e per un suo
+# ingrediente solo la parte non impegnata dagli ordini (ProductionService.get_free_input). Usata anche da VillageStockService.
+static func get_warehouse_workstation_free(building: Building, resource_name: String) -> int:
+	var available := get_available_quantity(building, resource_name)
+	if ProductionService.is_workstation_ingredient(building, resource_name):
+		available = mini(available, ProductionService.get_free_input(building, resource_name))
+	return available
 
 
 # true se `resource_name` NON si può prelevare in automatico da una workstation senza Prodotti finiti (è un suo
@@ -870,6 +901,8 @@ static func get_auto_available_quantity(building: Building, resource_name: Strin
 		return get_available_quantity(building, resource_name)
 	if building.is_out_of_service():
 		return 0
+	if is_warehouse_workstation(building):
+		return get_warehouse_workstation_free(building, resource_name)
 	if is_output_only_source(building):
 		return int(building.production_output.get(resource_name, 0))
 	if _is_reserved_in_storage_only_workstation(building, resource_name):
@@ -883,11 +916,13 @@ static func withdraw_auto(building: Building, resource_name: String, quantity_re
 		return withdraw(building, resource_name, quantity_requested)
 	if quantity_requested <= 0 or building.is_out_of_service():
 		return 0
+	if is_warehouse_workstation(building):
+		return withdraw(building, resource_name, mini(quantity_requested, get_warehouse_workstation_free(building, resource_name)))
 	if not is_output_only_source(building):
 		if _is_reserved_in_storage_only_workstation(building, resource_name):
 			return 0
 		return withdraw(building, resource_name, quantity_requested)
-	var withdrawn := ProductionService.withdraw_output(building, resource_name, quantity_requested)
+	var withdrawn :=ProductionService.withdraw_output(building, resource_name, quantity_requested)
 	if withdrawn > 0:
 		ProductionService.flush_output_to_storage(building)
 	return withdrawn

@@ -144,6 +144,22 @@ const GROUND_BASE_YAW_JITTER := 0.35
 # x verso est, y verso sud) e la loro taglia rispetto al mucchietto del magazzino (come nell'anteprima di Blender).
 const GROUND_TOP_OFFSETS := [Vector2(-0.08, 0.18), Vector2(0.55, 0.45)]
 const GROUND_TOP_SCALES := [0.8, 0.5]
+# Mucchi a terra senza base (2026-12-08, richiesta utente: attorno ai covoni del prato si vedevano sacchi e fagotti): se il
+# mucchio ha solo queste risorse, niente base, il modello sta da solo al centro, più grande (scala qui al posto di
+# GROUND_TOP_SCALES). Allargato il 2026-12-09 (richiesta utente: la base solo per le cose piccole) a tutte le risorse
+# grosse che sono già un mucchio da sole: granaglie in spiga (selvatiche e domestiche, lino selvatico), paglia, legna, rami.
+const GROUND_NO_BASE_SCALES := {
+	"hay": 1.4, "straw": 1.4, "wood": 1.4, "stick": 1.4,
+	"wild_wheat": 1.4, "wild_rye": 1.4, "wild_oats": 1.4, "wild_seeds": 1.4, "wild_flax": 1.4,
+	"domestic_wheat": 1.4, "domestic_rye": 1.4, "domestic_oats": 1.4, "domestic_barley": 1.4,
+}
+# Senza base la quantità si vede dalla taglia (2026-12-09): stesse tre misure della base (GameStateReader.ground_pile_tier),
+# la media è la taglia di prima.
+const GROUND_NO_BASE_TIER_SIZES := [0.75, 1.0, 1.25]
+# Due risorse senza base nello stesso mucchio: affiancate (frazioni del raggio della misura, GROUND_BASE_RADIUS), la
+# seconda un po' più piccola.
+const GROUND_NO_BASE_OFFSETS := [Vector2(-0.45, 0.0), Vector2(0.55, 0.15)]
+const GROUND_NO_BASE_SECOND_SCALE := 0.75
 
 # Carcasse (SOURCES_PER_GIOCO/blender/scripts/carcass.py): lunghe 1, pelo chiaro tinto dal colore della specie.
 const CARCASS_DIR := "res://render3d/assets/models/animals/carcass/"

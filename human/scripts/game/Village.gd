@@ -21,6 +21,16 @@ var cohesion: float = VillageCohesionService.INITIAL_COHESION
 # Esperienza militare (2026-12-05): cresce solo con gli avvenimenti (MilitaryExperienceService), mai sotto 0, senza
 # tetto. Salvata; 0 per i salvataggi precedenti.
 var military_experience: float = 0.0
+# Capo del villaggio (2026-12-08, idea Capo villaggio): HumanIndividual.id dell'eletto, -1 = nessun capo. Accende la
+# Fiducia nel capo (VillageService.is_loyalty_active). Salvato; -1 per i salvataggi precedenti. L'elezione arriva dopo.
+var chief_individual_id: int = -1
+# Candidati dell'elezione del capo in attesa della scelta del giocatore (2026-12-09, ChiefElectionService): id degli
+# abitanti, vuoto = nessuna elezione in attesa. Finché non è vuoto l'elezione non si richiama. Salvato; [] per i
+# salvataggi precedenti.
+var chief_candidate_ids: Array[int] = []
+# Capo precedente (2026-12-09, passo 3d): HumanIndividual.id del capo morto, -1 = nessuno (primo capo). Per la base
+# ereditaria della fiducia quando si elegge un suo parente (ChiefTrustService). Salvato; -1 per i salvataggi precedenti.
+var previous_chief_individual_id: int = -1
 
 
 # Nome mostrato: quello scelto dal giocatore, altrimenti il provvisorio "Village <id>" (2026-10-12, richiesta utente).
@@ -35,6 +45,10 @@ func get_influence_value(influence_type: InfluenceService.InfluenceType) -> floa
 # Unico punto di modifica dei valori (crescita annuale, riti, eventi): mai sotto 0, nessun tetto (2026-10-12).
 func add_influence_value(influence_type: InfluenceService.InfluenceType, amount: float) -> void:
 	influence_values[influence_type] = maxf(get_influence_value(influence_type) + amount, 0.0)
+
+
+func has_chief() -> bool:
+	return chief_individual_id >= 0
 
 
 func add_military_experience(amount: float) -> void:

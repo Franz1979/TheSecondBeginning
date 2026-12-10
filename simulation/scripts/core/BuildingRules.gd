@@ -285,6 +285,10 @@ extends Resource
 # un candidato completato lo diventa da solo solo se il villaggio non ha centro; altrimenti il giocatore ce lo sposta dal
 # pannello, solo verso un livello superiore (niente ping pong) — VillageService.can_move_center.
 @export var village_center_tier: int = 0
+# Livello minimo del centro del villaggio per costruirlo (2026-12-08, richiesta utente — Capanna del capo villaggio, 2 =
+# Cerchio sacro del consiglio): serve un villaggio il cui centro completo abbia village_center_tier almeno questo.
+# Controllato con l'idea in GameScene._building_type_availability. 0 = nessun vincolo.
+@export var required_village_center_tier: int = 0
 
 
 func can_be_village_center() -> bool:
@@ -457,6 +461,16 @@ func can_be_village_center() -> bool:
 # esplicito di nomi che si somma ai filtri di categoria; vuoto = nessun filtro per nome. Vale per lo stoccaggio libero
 # (BuildingStorageService._free_storage_allows), non per il fabbisogno di un ordine in produzione.
 @export var storage_accepted_resources: Array[String] = []
+# Gruppi ammessi nello storage (2026-12-09, richiesta utente — Casa delle granaglie: solo granaglie domestiche e lavorate):
+# SecondaryResourceRules.panel_group della risorsa; vuoto = nessun filtro. Come storage_accepted_resources vale per lo
+# stoccaggio libero, non per il fabbisogno di un ordine in produzione.
+@export var storage_accepted_panel_groups: Array[String] = []
+# Postazione che fa anche da magazzino (2026-12-09, richiesta utente — Casa delle granaglie): i suoi slot sono una scorta
+# vera. Lo scarico automatico la sceglie (WarehouseSelectionService.find_best, nel gruppo dei depositi dedicati, prima dei
+# magazzini), il suo contenuto conta nelle scorte del villaggio (VillageStockService) e si preleva in automatico
+# (BuildingStorageService.get_auto_available_quantity/withdraw_auto), tranne gli ingredienti già impegnati dagli ordini in
+# corso (ProductionService.get_free_input). Un ingrediente oltre il fabbisogno degli ordini entra come scorta libera.
+@export var storage_is_warehouse: bool = false
 # Deposito riservato agli eventi dell'edificio (2026-10-17, richiesta utente — Spiazzo delle feste, docs/design/
 # feast_ground.md): nessuno ci deposita di sua iniziativa (lo stoccaggio libero rifiuta tutto) e nessuno ci preleva
 # (né pasti, né rifornimenti, né trasporti, né a mano: BuildingStorageService.get_available_quantity/withdraw danno 0).

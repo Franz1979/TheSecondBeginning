@@ -17,8 +17,8 @@ extends TabContainer
 #
 # PopulationTab ospita HumanPopulationInfoPanel (aggiunto da GameScene, richiesta utente,
 # 2026-09-01 — stesso schema "componente muto, GameScene lo istanzia/popola" di vegetation_info_
-# panel/human_individual_info_panel). PendingTab (2026-10-04, prima PlaceholderTab, un segnaposto vuoto) ospita
-# PendingPanel, le cose in sospeso — vedi TAB_PENDING.
+# panel/human_individual_info_panel). La scheda 🔔 "In sospeso" non c'è più (2026-12-08, richiesta utente): la campanella
+# è nella riga del governo sopra le schede e apre il suo cassetto (GameInfoPanel.pending_button, GameScene._toggle_pending_drawer).
 #
 # SelectionTab (richiesta utente, 2026-09-01) mostra il dettaglio di QUALUNQUE cosa sia
 # selezionata sulla mappa — oggi solo vegetazione/individuo controllabile (VegetationInfoPanel/
@@ -51,15 +51,6 @@ const TAB_AGRICULTURE := 3
 const AGRICULTURE_IDEA_ID := "agriculture"
 const TAB_MILITARY := 4
 const TAB_SELECTION := 5
-# Scheda "In sospeso" (2026-10-04, richiesta utente — prima la scheda segnaposto "❔"): ospita PendingPanel
-# (aggiunto da GameScene in pending_tab). Linguetta 🔔 con il numero delle voci (set_pending_count) e lampeggio 🔔/❗
-# quando entra una voce nuova (start_pending_blink), fermato aprendo la scheda.
-const TAB_PENDING := 6
-const PENDING_ICON := "🔔"
-const PENDING_BLINK_ICON := "❗"
-const PENDING_BLINK_TOGGLES: int = 10
-const PENDING_BLINK_INTERVAL_SEC: float = 0.4
-const PENDING_MAX_SHOWN_COUNT: int = 9
 # Scheda degli animali domestici (2026-11-03, cane passo 1): ospita DomesticAnimalsPanel (aggiunto da GameScene);
 # indice TAB_ANIMALS più sopra.
 # DebugTab (2026-09-12, richiesta utente — "una tab di debug (colore etichetta del debug) nell'info
@@ -92,12 +83,7 @@ signal center_requested
 # Dal 2026-10-03 i pannelli vanno nel WidthClampContainer dentro ciascuno scroll (vedi _lock_content_width).
 @onready var population_tab: Control = $PopulationTab/PopulationScroll/PopulationClamp
 @onready var buildings_tab: Control = $BuildingsTab/BuildingsScroll/BuildingsClamp
-@onready var pending_tab: Control = $PendingTab/PendingScroll/PendingClamp
 @onready var animals_tab: Control = $AnimalsTab/AnimalsScroll/AnimalsClamp
-var _pending_count: int = 0
-var _pending_blink_toggles_left: int = 0
-var _pending_blink_on: bool = false
-var _pending_blink_timer: Timer = null
 @onready var selection_tab: Control = $SelectionTab
 @onready var military_tab: Control = $MilitaryTab/MilitaryScroll/MilitaryClamp
 @onready var agriculture_tab: Control = $AgricultureTab/AgricultureScroll/AgricultureClamp
@@ -140,8 +126,12 @@ func _ready() -> void:
 	# WorldInfoPanel._ready(), ma leggermente più grande del suo 11 (richiesta utente,
 	# 2026-09-01: poche tab qui contro le 6 di WorldInfoPanel, c'è margine per etichette/icone un
 	# po' più leggibili senza rischiare le freccette di scroll di TabBar).
-	# 13 (prima 15, 2026-12-08): con la 🌾 le linguette sono sette e devono stare nella riga.
-	add_theme_font_size_override("font_size", 13)
+	# 13 (prima 15, 2026-12-08): con la 🌾 le linguette erano sette e dovevano stare nella riga. Di nuovo 15 lo stesso
+	# giorno (richiesta utente): spostata la 🔔 nella riga del governo sono sei; restano più piccole dei bottoni sopra.
+	add_theme_font_size_override("font_size", 15)
+	# Linguette centrate nella riga (2026-12-08, richiesta utente). La riga del governo le segue da sola
+	# (GameInfoPanel._align_governance_bar misura get_tab_rect, che comprende lo spostamento del centraggio).
+	tab_alignment = TabBar.ALIGNMENT_CENTER
 	# Larghezza minima = quella della tab PIU' LARGA, non della sola tab corrente (2026-09-20, richiesta utente: la
 	# sidebar cambiava larghezza passando da una tab all'altra). set() dinamico: se la proprieta' non esistesse in
 	# questa versione di Godot resta un no-op invece di rompere lo script.
@@ -151,7 +141,6 @@ func _ready() -> void:
 	set_tab_title(TAB_POPULATION, "🧍")
 	set_tab_title(TAB_BUILDINGS, "🏠")
 	set_tab_title(TAB_SELECTION, "🔍")
-	_refresh_pending_title()
 	set_tab_title(TAB_ANIMALS, "🦌")
 	set_tab_title(TAB_MILITARY, "🛡️")
 	set_tab_title(TAB_AGRICULTURE, "🌾")
@@ -161,19 +150,10 @@ func _ready() -> void:
 	tab_bar.set_tab_tooltip(TAB_POPULATION, tr("game_info_tab_population"))
 	tab_bar.set_tab_tooltip(TAB_BUILDINGS, tr("game_info_tab_buildings"))
 	tab_bar.set_tab_tooltip(TAB_SELECTION, tr("game_info_tab_selection"))
-	tab_bar.set_tab_tooltip(TAB_PENDING, tr("game_info_tab_pending"))
 	tab_bar.set_tab_tooltip(TAB_ANIMALS, tr("game_info_tab_animals"))
-	# Il numero accanto a 🔔 non deve mai allargare la barra né il pannello (2026-10-04): con clip_tabs la barra delle
-	# linguette non chiede più larghezza delle schede; nel caso limite mostra le frecce di scorrimento invece di allargarsi.
+	# Le linguette non allargano mai la barra né il pannello (2026-10-04): con clip_tabs la barra non chiede più larghezza
+	# delle schede; nel caso limite mostra le frecce di scorrimento invece di allargarsi.
 	clip_tabs = true
-	_pending_blink_timer = Timer.new()
-	_pending_blink_timer.wait_time = PENDING_BLINK_INTERVAL_SEC
-	_pending_blink_timer.timeout.connect(_on_pending_blink_timeout)
-	add_child(_pending_blink_timer, false, Node.INTERNAL_MODE_BACK)
-	tab_changed.connect(func(tab: int) -> void:
-		if tab == TAB_PENDING:
-			_stop_pending_blink()
-	)
 	tab_bar.set_tab_tooltip(TAB_MILITARY, tr("military_tooltip"))
 	# set_tab_hidden, non .visible sul nodo (che TabContainer sovrascrive).
 	set_tab_hidden(TAB_MILITARY, true)
@@ -203,7 +183,7 @@ func _ready() -> void:
 #     da ghiande"; prima troncava con i puntini): sta in un HBoxContainer con EXPAND, quindi riceve la larghezza
 #     restante della riga e non allarga mai il pannello.
 func _lock_content_width() -> void:
-	for clamp_container in [population_tab, buildings_tab, selection_content.get_parent(), pending_tab, animals_tab, military_tab, agriculture_tab]:
+	for clamp_container in [population_tab, buildings_tab, selection_content.get_parent(), animals_tab, military_tab, agriculture_tab]:
 		(clamp_container.get_parent() as ScrollContainer).horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	title_label.clip_text = false
 	title_label.text_overrun_behavior = TextServer.OVERRUN_NO_TRIMMING
@@ -235,48 +215,6 @@ func set_agriculture_visible(available: bool) -> void:
 	if not available and current_tab == TAB_AGRICULTURE:
 		current_tab = TAB_POPULATION
 	set_tab_hidden(TAB_AGRICULTURE, not available)
-
-
-# Numero delle voci in sospeso accanto a 🔔: niente se zero, "9+" oltre nove.
-func set_pending_count(count: int) -> void:
-	_pending_count = count
-	_refresh_pending_title()
-
-
-# Lampeggio 🔔/❗ per qualche secondo (voce nuova). Nessun effetto se la scheda è già aperta.
-func start_pending_blink() -> void:
-	if current_tab == TAB_PENDING or _pending_blink_timer == null:
-		return
-	_pending_blink_toggles_left = PENDING_BLINK_TOGGLES
-	_pending_blink_on = true
-	_refresh_pending_title()
-	_pending_blink_timer.start()
-
-
-func _on_pending_blink_timeout() -> void:
-	_pending_blink_toggles_left -= 1
-	_pending_blink_on = not _pending_blink_on and _pending_blink_toggles_left > 0
-	_refresh_pending_title()
-	if _pending_blink_toggles_left <= 0:
-		_stop_pending_blink()
-
-
-func _stop_pending_blink() -> void:
-	_pending_blink_toggles_left = 0
-	_pending_blink_on = false
-	if _pending_blink_timer != null:
-		_pending_blink_timer.stop()
-	_refresh_pending_title()
-
-
-func _refresh_pending_title() -> void:
-	var icon := PENDING_BLINK_ICON if _pending_blink_on else PENDING_ICON
-	var count_text := ""
-	if _pending_count > PENDING_MAX_SHOWN_COUNT:
-		count_text = "%d+" % PENDING_MAX_SHOWN_COUNT
-	elif _pending_count > 0:
-		count_text = str(_pending_count)
-	set_tab_title(TAB_PENDING, icon + count_text)
 
 
 func show_selection_tab() -> void:

@@ -79,9 +79,10 @@ var repair_auto_excluded: bool = false
 # (RiteRules.id), "" = nessuno. Resta finché il rito non è celebrato davvero (RiteAction.on_complete) o annullato con la X;
 # se chi lo celebra lo abbandona torna "mancante" (e in coda con l'idea dell'assegnazione). Salvato con l'edificio.
 var requested_rite_id: String = ""
-# Tettoia dell'acqua (2026-11-07, richiesta utente — giare passo 3, valore della singola tettoia): acqua voluta qui al posto
-# della regola generale del WM (GameData.stock_water_per_shelter). -1 = regola generale, 0 = esclusa dal WM, >0 = livello
-# suo (WaterShelterStockService.target_for). Salvato con l'edificio.
+# Tettoia dell'acqua (2026-11-07, richiesta utente — giare passo 3, valore della singola tettoia) e, dal 2026-12-09, ogni
+# edificio con le giare nell'Attrezzeria (il forno): acqua voluta qui al posto del livello del suo tipo nella regola del WM
+# (GameData.stock_water_by_type). -1 = regola generale, 0 = escluso dal WM, >0 = livello suo
+# (WaterShelterStockService.target_for). Salvato con l'edificio.
 var water_target_override: int = -1
 # Giorno assoluto di fine dell'ultimo rito di ciascun tipo qui (2026-10-26, riunioni politiche — attesa
 # PoliticalRiteRules.min_days_between): RiteRules.id -> int. Salvato con l'edificio.
@@ -314,6 +315,12 @@ var live_product_collect_override: int = -1
 # Once di seme da tenere nel capanno del campo (2026-11-15, passo 3a — FieldSeedStoreService): -1 = regola generale,
 # 0 = nessuno, > 0 = valore suo. Salvato.
 var field_seed_level: int = -1
+# Al lavoro insieme in questo terreno (2026-12-08, CropWorkerLimitService): -1 = regola generale (GameData.stock_crop_workers),
+# > 0 = valore suo. Salvato.
+var crop_worker_limit: int = -1
+# Posti del pagliaio (2026-12-09, HaystackSlotService): per posto "straw", "hay", "any" o "rule" (come la regola generale,
+# GameData.stock_haystack_slots); vuoto = tutti come la regola. Salvato.
+var haystack_slots: Array[String] = []
 # "Porta al deposito" degli ordini di produzione di questo edificio (2026-11-16, richiesta utente): -1 = il predefinito delle
 # Opzioni (UserOptions.production_delivery_default), 0 = no, 1 = sì. La spunta del pannello lo cambia; vince anche sugli
 # ordini "Produci" senza edificio quando finiscono qui (deliver_to_warehouse_or). Salvato.

@@ -24,6 +24,8 @@ static func collect(ctx: GameContext, provider: Dictionary, _assigned: Dictionar
 	if ctx.game_data == null or ctx.world == null:
 		return jobs
 	var taken := _taken(ctx)
+	# Al lavoro insieme (2026-12-08, CropWorkerLimitService): oltre il limite del terreno i lotti liberi restano bloccati.
+	var busy := CropWorkerLimitService.busy_counts(ctx, CropWorkerLimitService.lot_pile_keys(ctx.world))
 	for building in ctx.world.buildings:
 		if not CultivationService.is_cultivated(building):
 			continue
@@ -36,7 +38,10 @@ static func collect(ctx: GameContext, provider: Dictionary, _assigned: Dictionar
 			var blocked := ""
 			if not is_assigned:
 				var seed_name := CultivationService.seed_resource(building)
-				if job_type == JOB_SOW and CultivationService.harvest_pile(ctx.game_data, building, lot) != null:
+				blocked = CropWorkerLimitService.blocked_reason(ctx.game_data, building, busy)
+				if blocked != "":
+					pass
+				elif job_type == JOB_SOW and CultivationService.harvest_pile(ctx.game_data, building, lot) != null:
 					blocked = GameContext.tr_text("sow_blocked_harvest_pile")
 				elif job_type == JOB_SOW and lot.seeds <= 0 and FieldSeedStoreService.stored(building) <= 0 \
 						and not WarehouseSelectionService.has_retrieval_source(ctx.world, seed_name, FieldSeedStoreService.store_ids(ctx.world)):
@@ -121,6 +126,9 @@ static func rejection(ctx: GameContext, worker: HumanIndividual, job: Dictionary
 	if building == null or lot == null:
 		return "nessun terreno"
 	var job_type := String(job.get("job_type", JOB_SOW))
+	var limit_rejection := CropWorkerLimitService.rejection(ctx, worker, building)
+	if limit_rejection != "":
+		return limit_rejection
 	if job_type == JOB_SOW and CultivationService.harvest_pile(ctx.game_data, building, lot) != null:
 		return GameContext.tr_text("sow_blocked_harvest_pile")
 	# Semi da portare: come cava e taglio, chi col bastone in cintura non porta nemmeno un'oncia non prende la Semina.

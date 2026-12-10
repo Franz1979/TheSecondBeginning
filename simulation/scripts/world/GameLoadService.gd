@@ -236,6 +236,8 @@ func load_game_from_json(file_path: String) -> LoadedGame:
 	if saved_field_seeds is Dictionary:
 		for seed_name in saved_field_seeds.keys():
 			game_data.stock_field_seeds[String(seed_name)] = maxi(int(saved_field_seeds[seed_name]), 0)
+	# Registro della coltivazione (2026-12-08): vuoto nei salvataggi precedenti; numeri riportati a interi (JSON li legge float).
+	game_data.cultivation_records = CultivationRecordService.from_save_data(data["game"].get("cultivation_records", {}))
 	game_data.domestic_starvation_days = data["game"].get("domestic_starvation_days", {})
 	game_data.domestic_first_arrival_day = data["game"].get("domestic_first_arrival_day", {})
 	game_data.domestic_stray_due_day = data["game"].get("domestic_stray_due_day", {})
@@ -319,6 +321,9 @@ func load_game_from_json(file_path: String) -> LoadedGame:
 	# Serie per villaggio (2026-10-12) — {} per i salvataggi precedenti.
 	game_data.village_population_snapshots = _village_snapshots_from_json(data["game"].get("village_population_snapshots", {}))
 	game_data.village_building_snapshots = _village_snapshots_from_json(data["game"].get("village_building_snapshots", {}))
+	# Ricchezza (2026-12-09): stesso schema delle medie dei parametri (chiave String -> anno -> float); {} per i vecchi.
+	game_data.wealth_snapshots = _vital_snapshots_from_json(data["game"].get("wealth_snapshots", {}))
+	game_data.village_wealth_snapshots = _village_vital_snapshots_from_json(data["game"].get("village_wealth_snapshots", {}))
 	game_data.village_influence_snapshots = _village_influence_snapshots_from_json(data["game"].get("village_influence_snapshots", {}))
 	# Coesione per villaggio (2026-10-14): {} per i salvataggi precedenti.
 	game_data.village_cohesion_snapshots = _village_cohesion_snapshots_from_json(data["game"].get("village_cohesion_snapshots", {}))
@@ -417,8 +422,15 @@ func load_game_from_json(file_path: String) -> LoadedGame:
 	game_data.stock_excess_fish_destination = String(data["game"].get("stock_excess_fish_destination", "warehouse"))
 	# Regola del combustibile: il primo salvataggio (un solo N per tutti, "stock_fuel_min_per_building") la accende soltanto.
 	game_data.stock_fuel_rule_enabled = bool(data["game"].get("stock_fuel_rule_enabled", int(data["game"].get("stock_fuel_min_per_building", 0)) > 0))
-	# Acqua per tettoia (2026-11-07): 0 (spenta) per i salvataggi precedenti.
-	game_data.stock_water_per_shelter = maxi(int(data["game"].get("stock_water_per_shelter", 0)), 0)
+	# Livelli d'acqua negli edifici (2026-12-09): per tipo. Salvataggi precedenti: il vecchio "Acqua per tettoia"
+	# (2026-11-07) diventa la riga della tettoia; gli altri tipi restano al loro default.
+	game_data.stock_water_by_type.clear()
+	var raw_water_levels = data["game"].get("stock_water_by_type", null)
+	if raw_water_levels is Dictionary:
+		for type_name in raw_water_levels:
+			game_data.stock_water_by_type[String(type_name)] = maxi(int(raw_water_levels[type_name]), 0)
+	elif data["game"].has("stock_water_per_shelter"):
+		game_data.stock_water_by_type[WaterJarService.SHELTER_TYPE] = maxi(int(data["game"]["stock_water_per_shelter"]), 0)
 	# Rifornisci le mangiatoie (2026-11-14): default per i salvataggi precedenti.
 	game_data.stock_feeder_days = maxi(int(data["game"].get("stock_feeder_days", FeederStockService.DEFAULT_DAYS)), 0)
 	# Lettiera (2026-11-17): default per i salvataggi precedenti.
@@ -450,6 +462,14 @@ func load_game_from_json(file_path: String) -> LoadedGame:
 	# Carne lasciata nelle postazioni (2026-10-20) — accesa per i salvataggi precedenti.
 	game_data.stock_workstation_food_rule_enabled = bool(data["game"].get("stock_workstation_food_rule_enabled", true))
 	game_data.stock_cultivation_auto = bool(data["game"].get("stock_cultivation_auto", true))
+	game_data.stock_meadow_auto = bool(data["game"].get("stock_meadow_auto", true))
+	game_data.stock_crop_workers = maxi(int(data["game"].get("stock_crop_workers", 4)), 1)
+	# Posti dei pagliai (2026-12-09): salvataggi vecchi, 2 paglia e 2 fieno.
+	var saved_haystack_slots = data["game"].get("stock_haystack_slots", [])
+	game_data.stock_haystack_slots.assign(HaystackSlotService.DEFAULT_RULE)
+	if saved_haystack_slots is Array:
+		for i in range(mini((saved_haystack_slots as Array).size(), HaystackSlotService.SLOT_COUNT)):
+			HaystackSlotService.set_general(game_data, i, String(saved_haystack_slots[i]))
 	game_data.pit_drive_enabled = bool(data["game"].get("pit_drive_enabled", false))
 	game_data.stock_fuel_min_by_type.clear()
 	var raw_fuel_mins = data["game"].get("stock_fuel_min_by_type", {})
@@ -926,6 +946,11 @@ func load_game_from_json(file_path: String) -> LoadedGame:
 					building.live_product_pending[String(product)] = float(saved_live_pending[product])
 			building.live_product_collect_override = int(building_data.get("live_product_collect_override", -1))
 			building.field_seed_level = int(building_data.get("field_seed_level", -1))
+			building.crop_worker_limit = int(building_data.get("crop_worker_limit", -1))
+			var building_haystack_slots = building_data.get("haystack_slots", [])
+			if building_haystack_slots is Array:
+				for i in range(mini((building_haystack_slots as Array).size(), HaystackSlotService.SLOT_COUNT)):
+					HaystackSlotService.set_own(building, i, String(building_haystack_slots[i]))
 			building.production_deliver = int(building_data.get("production_deliver", -1))
 			building.field_care_remedy = int(building_data.get("field_care_remedy", -1))
 			building.field_care_threshold = int(building_data.get("field_care_threshold", -1))
@@ -1166,6 +1191,13 @@ func load_game_from_json(file_path: String) -> LoadedGame:
 			village.cohesion = float(village_data.get("cohesion", VillageCohesionService.INITIAL_COHESION))
 			# Esperienza militare (2026-12-05): 0 per i salvataggi precedenti.
 			village.military_experience = float(village_data.get("military_experience", 0.0))
+			# Capo del villaggio (2026-12-08): nessun capo per i salvataggi precedenti.
+			village.chief_individual_id = int(village_data.get("chief_individual_id", -1))
+			# Candidati dell'elezione in attesa (2026-12-09): nessuno per i salvataggi precedenti.
+			for raw_id in village_data.get("chief_candidate_ids", []):
+				village.chief_candidate_ids.append(int(raw_id))
+			# Capo precedente (2026-12-09): nessuno per i salvataggi precedenti.
+			village.previous_chief_individual_id = int(village_data.get("previous_chief_individual_id", -1))
 			human_folk.villages.append(village)
 
 		for individual_data in human_data["individuals"]:

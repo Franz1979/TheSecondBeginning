@@ -162,17 +162,16 @@ static func name_village(village: Village, village_name: String) -> bool:
 		return false
 	village.name = trimmed
 	VillageCohesionService.add(village, NAMING_COHESION_GAIN, "battesimo del villaggio")
-	for individual in GameSettings.active_human_individuals:
-		if individual.village_ref == village:
-			individual.current_loyalty = 0.0
 	return true
 
 
-# Lealtà (2026-10-26, richiesta utente): esiste solo verso un villaggio con un nome. Prima del battesimo è ferma, nessuna
-# regola la tocca (HumanVitalsInteractionService, PoliticalRiteService), il pannello la mostra grigia e le statistiche la
-# saltano.
+# Fiducia nel capo (2026-12-08, richiesta utente — era la lealtà, accesa dal battesimo; current_loyalty/max_loyalty
+# restano i campi): esiste solo in un villaggio con un capo (Village.has_chief). Prima è ferma, nessuna regola la tocca
+# (HumanVitalsInteractionService, PoliticalRiteService), il pannello la mostra grigia e le statistiche la saltano.
+# Bambini e neonati non l'hanno mai (2026-12-09, richiesta utente): nasce da ragazzi, dalla fiducia dei genitori
+# (ChiefTrustService.on_day_advanced).
 static func is_loyalty_active(individual: HumanIndividual) -> bool:
-	return individual != null and individual.village_ref != null and individual.village_ref.name != ""
+	return individual != null and individual.village_ref != null and individual.village_ref.has_chief() 		and ChiefTrustService.is_trust_age(individual, GameSettings.active_game_data)
 
 
 # Edificio centro di `village` (completo e non demolito); null se non c'è.
@@ -181,6 +180,19 @@ static func find_center_building(world: World, village: Village) -> Building:
 		return null
 	var center := _find_building(world, village.center_building_id)
 	return center if center != null and center.is_complete and not center.is_demolished else null
+
+
+# Livello più alto tra i centri completi dei villaggi di `folk` (0 = nessun centro): per BuildingRules.
+# required_village_center_tier (2026-12-08, Capanna del capo villaggio).
+static func get_highest_center_tier(folk: Folk, world: World) -> int:
+	var highest := 0
+	if folk == null:
+		return highest
+	for village in folk.villages:
+		var center := find_center_building(world, village)
+		if center != null and center.rules != null:
+			highest = maxi(highest, center.rules.village_center_tier)
+	return highest
 
 
 static func find_village_by_center(folk: Folk, center_building_id: int) -> Village:

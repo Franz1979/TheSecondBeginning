@@ -1,0 +1,30 @@
+[gd_resource type="Resource" script_class="ChiefElectionRiteRules" format=3]
+
+[ext_resource type="Script" path="res://gameplay/rites/scripts/ChiefElectionRiteRules.gd" id="1_election"]
+
+[resource]
+script = ExtResource("1_election")
+id = "chief_election"
+rite_type = 1
+display_name = "rite_chief_election_name"
+building_types = Array[String](["council_circle"])
+min_skill = 0.0
+allowed_age_bands = Array[int]([3, 4, 5])
+spontaneous = false
+convoked_age_bands = Array[int]([1, 2, 3, 4, 5])
+counted_age_bands = Array[int]([3, 4, 5])
+max_participants = 0
+min_village_adults = 1
+min_participants = 1
+wait_days = 4.0
+feast_days = 0.5
+organizer_stamina_per_day = 150.0
+idle_cooldown_days = 0.0
+happiness_gain = 0.0
+social_gain_participant = 0.5
+social_gain_organizer = 1.0
+cohesion_gain = 0.5
+command_icon_key = "council"
+task_label_key = "task_chief_election_name"
+min_present_ratio = 0.75
+candidate_count = 3

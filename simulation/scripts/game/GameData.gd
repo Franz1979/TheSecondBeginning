@@ -203,6 +203,10 @@ var stock_traps_per_zone: Dictionary = {}
 # Regola del WM "Semi nei campi" (2026-11-15, campi passo 3b — FieldSeedStockService): once da tenere nel capanno di ogni
 # campo, per seme domestico (nome -> once; assente = FieldSeedStoreService.default_level). Salvata.
 var stock_field_seeds: Dictionary = {}
+# Registro della coltivazione (2026-12-08, scheda 🌾 — CultivationRecordService): specie -> annata (anno di semina, come
+# stringa) -> "garden"/"field" -> {"sown", "sprouts", "mature", "reaped", "rotten", "harvest", "points"}. Ultime 10 annate.
+# Salvato; vuoto nei salvataggi precedenti.
+var cultivation_records: Dictionary = {}
 # Regola del WM "Cura dei campi" (2026-11-15 — FieldFertilityService): rimedio (Remedy) sotto la soglia di fertilità
 # (percento). Salvata.
 var stock_field_care_remedy: int = FieldFertilityService.DEFAULT_REMEDY
@@ -317,6 +321,12 @@ var building_snapshots: Dictionary = {}
 # stesse note di persistenza (chiavi int convertite a String da JSON, riconvertite al caricamento).
 var village_population_snapshots: Dictionary = {}
 var village_building_snapshots: Dictionary = {}
+# Ricchezza di fine anno (2026-12-09, scheda Ricchezza delle statistiche, WealthService): parte ("goods"/"animals"/
+# "buildings") -> {anno (int) -> valore (float)}. wealth_snapshots è il popolo (villaggi più ciò che non ne ha uno),
+# village_wealth_snapshots lo stesso per Village.id (int). La ricchezza per abitante si ricava da population_snapshots.
+# Stesse note di persistenza (chiavi int -> String in JSON).
+var wealth_snapshots: Dictionary = {}
+var village_wealth_snapshots: Dictionary = {}
 # Valori assoluti R/C/P per villaggio a ogni cambio d'anno, dopo la crescita annuale (2026-10-12, scheda Influenza delle
 # statistiche): Village.id (int) -> {InfluenceService.InfluenceType (int) -> {anno (int) -> valore (float)}}. Il popolo
 # è la somma dei villaggi, calcolata dal pannello. Stesse note di persistenza (chiavi int -> String in JSON).
@@ -429,9 +439,11 @@ var stock_excess_fish_destination: String = "warehouse"
 # edificio (nome tipo -> combustibile in fuel_value) cambiato nel cassetto; un tipo assente usa BuildingRules.fuel_stock_min.
 # Salvati da GameSaveService ("stock_fuel_rule_enabled", "stock_fuel_min_by_type"); partita nuova: spenta, nessun cambio.
 var stock_fuel_rule_enabled: bool = false
-# Regola "Acqua per tettoia" (2026-11-07, richiesta utente — giare, passo 3: WaterShelterStockService): acqua voluta in ogni
-# Tettoia dell'acqua (0 = regola spenta). Salvata ("stock_water_per_shelter"); partita nuova e salvataggi vecchi: 0.
-var stock_water_per_shelter: int = 0
+# Regola "Livelli d'acqua negli edifici" (2026-12-09, richiesta utente — prima "Acqua per tettoia", 2026-11-07:
+# WaterShelterStockService): acqua voluta per tipo di edificio con le giare (nome tipo -> acqua; 0 = regola spenta per quel
+# tipo). Un tipo assente usa WaterShelterStockService.default_level_for (tettoia 0, edifici con le giare nell'Attrezzeria
+# 400). Salvata ("stock_water_by_type"); i salvataggi con "stock_water_per_shelter" la convertono nella riga della tettoia.
+var stock_water_by_type: Dictionary = {}
 # Regola "Rifornisci le mangiatoie" (2026-11-14, FeederStockService): giorni di cibo da tenere nelle mangiatoie (0 =
 # spenta). Salvata; partita nuova e salvataggi vecchi: FeederStockService.DEFAULT_DAYS.
 var stock_feeder_days: int = 5
@@ -470,6 +482,18 @@ var stock_workstation_food_rule_enabled: bool = true
 # terreni lasciati su "come la regola"; quelli con "sempre sì" / "sempre no" la ignorano. Salvata da GameSaveService
 # ("stock_cultivation_auto"); partita nuova e salvataggi vecchi: accesa.
 var stock_cultivation_auto: bool = true
+# Regola "Mietitura automatica dei prati" (2026-12-08, richiesta utente: i prati a parte da orti e campi, scheda 🌾 "Tutte"):
+# vale per i Prati da foraggio lasciati su "come il villaggio" (CultivationService.is_auto). Salvata da GameSaveService
+# ("stock_meadow_auto"); partita nuova e salvataggi vecchi: accesa, come prima valeva stock_cultivation_auto.
+var stock_meadow_auto: bool = true
+# Al lavoro insieme in un terreno (2026-12-08, richiesta utente: tutti andavano al prato): massimo di abitanti che seminano,
+# mietono, rizollano o portano via un mucchio dai lotti di uno stesso orto, campo o prato (CropWorkerLimitService). Ogni
+# terreno può avere il suo (Building.crop_worker_limit). Salvata ("stock_crop_workers"); partita nuova e salvataggi vecchi: 4.
+var stock_crop_workers: int = 4
+# Posti dei pagliai (2026-12-09, richiesta utente — HaystackSlotService): per ognuno dei quattro posti "straw", "hay" o
+# "any" (libero). Vale per i pagliai lasciati su "Come la regola" (Building.haystack_slots). Salvata
+# ("stock_haystack_slots"); partita nuova e salvataggi vecchi: 2 paglia e 2 fieno.
+var stock_haystack_slots: Array[String] = ["straw", "straw", "hay", "hay"]
 # Regola di assegnazione "Riponi gli attrezzi presi per un lavoro" (2026-10-11): gli attrezzi presi in deposito per un
 # ordine della coda tornano in deposito quando l'individuo è libero (HumanIndividual.borrowed_tools). Salvata da
 # GameSaveService ("job_board_return_borrowed_tools"); partita nuova e salvataggi vecchi: accesa.

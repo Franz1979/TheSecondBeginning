@@ -9,6 +9,8 @@ extends SocialRiteRules
 
 # Solo dove l'edificio è il centro del villaggio (Village.center_building_id).
 @export var requires_village_center: bool = true
+# Solo in un villaggio con un capo (Village.has_chief, 2026-12-08: l'assemblea arriva con il Capo villaggio).
+@export var requires_village_chief: bool = false
 # Giorni minimi tra la fine di questo rito su un edificio e il suo ordine successivo, anche a mano (Building.last_rite_end_day).
 @export var min_days_between: int = 30
 # Leadership guadagnata a fine rito (interi, regola delle skill).

@@ -64,11 +64,7 @@ signal single_builder_changed(enabled: bool)
 signal pit_drive_changed(enabled: bool)
 var _pit_drive_shown: bool = false
 var _pit_drive_enabled: bool = false
-# Regola "Semina e mietitura automatiche nei terreni" (2026-12-05, GameData.stock_cultivation_auto; spostata qui dalle regole
-# del WM): visibile con almeno un terreno coltivato finito. Stato da GameScene (set_cultivation_auto, prima di _ready).
-signal cultivation_auto_changed(enabled: bool)
-var _cultivation_auto_shown: bool = false
-var _cultivation_auto_enabled: bool = true
+# "Semina e mietitura automatiche nei terreni" stava qui dal 2026-12-05 al 2026-12-08: ora nella scheda 🌾 (AgriculturePanel).
 # Bottone "Produci" (2026-10-09, ordini creati dal cassetto): GameScene risponde con open_produce_overlay (le ricette).
 # "Invia in coda" nello strato = produce_orders_submitted: `orders` = [{"recipe", "quantity"}] delle ricette preparate,
 # `deliver_to_warehouse` = la spunta "Porta al deposito" al momento dell'invio.
@@ -1241,8 +1237,6 @@ func _build_settings_section() -> void:
 	DashedSeparator.add_item(_settings_box, _build_single_builder_setting_row())
 	if _pit_drive_shown:
 		DashedSeparator.add_item(_settings_box, _build_pit_drive_setting_row())
-	if _cultivation_auto_shown:
-		DashedSeparator.add_item(_settings_box, _build_cultivation_auto_setting_row())
 	DashedSeparator.add_item(_settings_box, _build_collect_piles_setting_row())
 	DashedSeparator.add_item(_settings_box, _build_empty_outputs_setting_row())
 	_build_priority_setting(_settings_box)
@@ -1416,28 +1410,6 @@ func _build_pit_drive_setting_row() -> Control:
 			return
 		_pit_drive_enabled = pressed
 		pit_drive_changed.emit(pressed)
-	)
-	return check
-
-
-func set_cultivation_auto(is_shown: bool, enabled: bool) -> void:
-	_cultivation_auto_shown = is_shown
-	_cultivation_auto_enabled = enabled
-
-
-func _build_cultivation_auto_setting_row() -> Control:
-	var check := CheckBox.new()
-	check.text = tr("task_assignment_setting_cultivation")
-	check.tooltip_text = TooltipText.wrap(tr("task_assignment_setting_cultivation_tooltip"))
-	check.focus_mode = Control.FOCUS_NONE
-	check.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	check.add_theme_font_size_override("font_size", LIST_FONT_SIZE)
-	check.button_pressed = _cultivation_auto_enabled
-	check.toggled.connect(func(pressed: bool) -> void:
-		if _cultivation_auto_enabled == pressed:
-			return
-		_cultivation_auto_enabled = pressed
-		cultivation_auto_changed.emit(pressed)
 	)
 	return check
 

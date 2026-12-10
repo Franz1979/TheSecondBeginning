@@ -811,7 +811,7 @@ func show_individual(
 	loyalty_bar.value = current_loyalty if loyalty_active else 0.0
 	loyalty_bar.modulate = Color.WHITE if loyalty_active else LOYALTY_FROZEN_MODULATE
 	loyalty_bar.tooltip_text = TooltipText.wrap(
-		"%d/%d" % [int(current_loyalty), int(max_loyalty)] if loyalty_active else tr("individual_loyalty_frozen_tooltip")
+		"%d/%d" % [int(current_loyalty), int(max_loyalty)] if loyalty_active else tr(_frozen_trust_tooltip_key(individual))
 	)
 
 	faith_label.text = tr("individual_faith_label")
@@ -1351,3 +1351,11 @@ func _layout_tools_row() -> void:
 # invece di "30/56.8") — solo testo mostrato, il calcolo interno resta float.
 static func _format_space(value: float) -> String:
 	return str(int(roundf(value)))
+
+
+# Barra della fiducia spenta (2026-12-09): con il capo già eletto è un bambino (la fiducia nasce da ragazzi), altrimenti il
+# villaggio non ha ancora un capo.
+func _frozen_trust_tooltip_key(individual: HumanIndividual) -> String:
+	if individual != null and individual.village_ref != null and individual.village_ref.has_chief():
+		return "individual_loyalty_child_tooltip"
+	return "individual_loyalty_frozen_tooltip"

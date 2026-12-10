@@ -1884,6 +1884,13 @@ func _draw_buildings(canvas: CanvasItem) -> void:
 			ClothingHutShape.draw(canvas, ground, entry.get("rotation", GameTypes.Direction.SOUTH))
 			continue
 		# Capanna del guaritore (2026-10-25): vista dall'alto, ruota con la porta; fumo solo mentre scalda un infuso (HealerHutShape).
+		# Capanna del capo villaggio (2026-12-08, 2x2): cono dipinto col pennacchio al centro dello spiazzo tondo recintato
+		# (la terra battuta la disegna la sagoma, niente fondo quadrato), ruota con la porta; fumo se riscaldata.
+		if building_type_name == ChiefHutShape.TYPE:
+			ChiefHutShape.draw(canvas, ground, entry.get("rotation", GameTypes.Direction.SOUTH))
+			if bool(entry.get("heated", false)):
+				_draw_house_smoke(canvas, ground)
+			continue
 		if building_type_name == HealerHutShape.TYPE:
 			HealerHutShape.draw(canvas, ground, entry.get("rotation", GameTypes.Direction.SOUTH), false, 1.0, 1.0, bool(entry.get("smoking", false)))
 			continue

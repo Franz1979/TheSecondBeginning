@@ -535,6 +535,10 @@ const SHOW_COHESION_LOGS := false
 # inizio, cottura, fine o annullo. Acceso per le prime prove.
 const SHOW_SOCIAL_RITE_LOGS := false
 
+# Elezione del capo (2026-12-09, ChiefElectionService): una riga [ELEZIONE] per chiamata, inizio, fine e candidati. Acceso
+# per le prime prove.
+const SHOW_CHIEF_ELECTION_LOGS := true
+
 # Trappole (2026-11-07, TrapService — rete per uccelli): una riga [TRAP] quando cambia il posto scelto in una zona (o non
 # ce n'è), alla presa della trappola all'edificio e al montaggio (dove, usi, indice). Acceso per le prime prove.
 const SHOW_TRAP_LOGS := false

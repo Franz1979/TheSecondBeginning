@@ -182,6 +182,8 @@ var event_decision_dialog: EventDecisionDialog
 var market_dialog: MarketDialog
 # Finestra della banda (2026-12-02, filone militare: banda cliccabile), _try_open_band_dialog.
 var band_dialog: BandDialog
+# Finestra dell'elezione del capo (2026-12-09, Capo villaggio passo 3b), _open_pending_chief_election.
+var chief_election_dialog: ChiefElectionDialog
 # Popup "Scoperta" (2026-09-28, richiesta utente — sostituisce il NotificationPopup IDEA_COMPLETED), creato in
 # _setup_clock. Le sezioni che scattano nello stesso frame si raccolgono qui e finiscono in UN popup
 # (_flush_discoveries, deferred); le azioni di chiusura (insieme, quindi senza doppioni) partono dopo l'OK.
@@ -532,6 +534,7 @@ var buildings_info_panel: BuildingsInfoPanel
 var military_panel: MilitaryPanel
 # Scheda 🦌 degli animali domestici (2026-11-03): ricostruita solo a scheda aperta.
 var domestic_animals_panel: DomesticAnimalsPanel
+var agriculture_panel: AgriculturePanel
 
 # Anteprima "fantasma" della capanna (vedi BuildBar/BuildingGhost) — attivata dal tasto 🛖 nel
 # sottomenu costruzione, segue il mouse ogni frame finché attiva. Click sinistro piazza DAVVERO
@@ -573,11 +576,17 @@ var _pending_leave_action: StringName = &""
 @onready var help_dialog: HelpDialog = $HelpDialog
 @onready var options_menu: OptionsMenu = $OptionsMenu
 @onready var statistics_panel: StatisticsPanel = $StatisticsPanel
+@onready var chronicle_panel: ChroniclePanel = $ChroniclePanel
 # Cassetto laterale accanto alla sidebar (2026-10-07): l'assegnazione delle task. Creato in _ready (_setup_side_drawer).
 var side_drawer: SideDrawer
 # Cassetto delle Scorte (2026-10-11, richiesta utente): istanza propria, così si apre insieme all'Assegnazione, affiancato
 # alla sua sinistra (_layout_side_drawer). Creato in _setup_side_drawer.
 var warehouse_drawer: SideDrawer
+# Cassetto "In sospeso" (2026-12-08, richiesta utente — prima una scheda dell'info panel): aperto dalla campanella della
+# riga del governo, affiancato a sinistra degli altri cassetti aperti. Il suo contenuto (_pending_scroll con pending_panel)
+# è creato una volta in _ready e tenuto chiudendo (SideDrawer.KEEP_CONTENT_META), così numero e righe restano aggiornati.
+var pending_drawer: SideDrawer
+var _pending_scroll: ScrollContainer = null
 # Contenuto dell'assegnazione aperto nel cassetto (null se chiuso): _refresh_pending_entries gli passa la lista.
 var _task_assignment_panel: TaskAssignmentPanel = null
 # Contenuto del cassetto "Gestione scorte" mentre è aperto (2026-10-10), null altrimenti — vedi _refresh_warehouse_panel.
@@ -874,19 +883,23 @@ func _ready() -> void:
 	# lo stato di un edificio cambia (vedi _refresh_buildings_panel/i suoi call site).
 	buildings_info_panel = BUILDINGS_INFO_PANEL_SCENE.instantiate()
 	game_info_tabs.buildings_tab.add_child(buildings_info_panel)
-	# Scheda "In sospeso" (2026-10-04): elenco ricalcolato una volta al secondo (_refresh_pending_entries).
+	# "In sospeso" (2026-10-04): elenco ricalcolato una volta al secondo (_refresh_pending_entries). Dal 2026-12-08 nel
+	# cassetto della campanella (_toggle_pending_drawer): scroll verticale, mai orizzontale (il pannello va a capo).
 	pending_panel = PendingPanel.new()
-	game_info_tabs.pending_tab.add_child(pending_panel)
+	_pending_scroll = ScrollContainer.new()
+	_pending_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	_pending_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_pending_scroll.set_meta(SideDrawer.KEEP_CONTENT_META, true)
+	_pending_scroll.add_child(pending_panel)
 	pending_panel.entry_activated.connect(_on_pending_entry_activated)
 	buildings_info_panel.building_center_requested.connect(_on_buildings_panel_center_requested)
 	military_panel = MilitaryPanel.new()
 	game_info_tabs.military_tab.add_child(military_panel)
 	military_panel.all_gates_requested.connect(_on_all_gates_requested)
-	# Scheda 🌾 (2026-12-08): per ora vuota, solo un'etichetta segnaposto.
-	var agriculture_placeholder := Label.new()
-	agriculture_placeholder.text = tr("agriculture_tab_placeholder")
-	agriculture_placeholder.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	game_info_tabs.agriculture_tab.add_child(agriculture_placeholder)
+	# Scheda 🌾 (2026-12-08): regole dell'agricoltura (AgriculturePanel), ricostruita entrando nella scheda.
+	agriculture_panel = AgriculturePanel.new()
+	game_info_tabs.agriculture_tab.add_child(agriculture_panel)
+	agriculture_panel.cultivation_auto_changed.connect(func(_enabled: bool) -> void: _refresh_selected_building_panel())
 	domestic_animals_panel = DomesticAnimalsPanel.new()
 	game_info_tabs.animals_tab.add_child(domestic_animals_panel)
 	game_info_tabs.tab_changed.connect(_on_game_info_tab_changed)
@@ -950,6 +963,7 @@ func _ready() -> void:
 	JobBoardService.open_jobs_counter = _job_board_open_job_count
 	options_menu.visibility_changed.connect(_on_blocking_dialog_visibility_changed.bind(options_menu))
 	statistics_panel.visibility_changed.connect(_on_blocking_dialog_visibility_changed.bind(statistics_panel))
+	chronicle_panel.visibility_changed.connect(_on_blocking_dialog_visibility_changed.bind(chronicle_panel))
 	tech_tree_panel.visibility_changed.connect(_on_blocking_dialog_visibility_changed.bind(tech_tree_panel))
 	domestication_panel = (load("res://gameplay/domestic_animals/scenes/DomesticationPanel.tscn") as PackedScene).instantiate()
 	add_child(domestication_panel)
@@ -987,6 +1001,11 @@ func _ready() -> void:
 	building_info_panel.manure_clean_changed.connect(_on_manure_clean_changed)
 	building_info_panel.live_product_collect_changed.connect(_on_live_product_collect_changed)
 	building_info_panel.field_seed_level_changed.connect(_on_field_seed_level_changed)
+	building_info_panel.crop_worker_limit_changed.connect(_on_crop_worker_limit_changed)
+	building_info_panel.haystack_slot_changed.connect(func(building: Building, index: int, choice: String) -> void:
+		HaystackSlotService.set_own(building, index, choice)
+		_refresh_selected_building_panel()
+	)
 	building_info_panel.production_deliver_changed.connect(func(building: Building, value: int) -> void:
 		if building != null:
 			building.production_deliver = value
@@ -1419,6 +1438,7 @@ func _process(delta: float) -> void:
 	if selected_work_area_id != -1 or _work_area_selection_overlay != null:
 		_sync_work_area_selection_overlay()
 	_open_pending_visitor_decision()
+	_open_pending_chief_election()
 	_sync_dropped_weapon_markers()
 	_track_rite_tasks()
 	_track_talk_tasks()
@@ -1702,7 +1722,12 @@ func _unhandled_input(event: InputEvent) -> void:
 	# superato dall'ispezione con doppio click (mostra risorse E vegetazione insieme, un solo
 	# gesto, in qualunque cella). Il click singolo ora seleziona SOLO il vincitore normale tra
 	# vegetazione/edificio/corpo morto/sasso (map_hit_kind, calcolato sopra, invariato).
-	var player_closer := not map_hit.is_empty() and _is_player_closer_to_click(best_map_distance_px)
+	# Abitante sopra un terreno coltivato o un edificio percorribile (2026-12-09, richiesta utente: nel prato dall'erba
+	# alta non si selezionava nessuno): il terreno è vicino al click ovunque (centro della microcella cliccata), quindi
+	# vince l'abitante se il click cade nel suo raggio di selezione; fuori, il terreno come prima.
+	var player_closer := not map_hit.is_empty() and (_is_player_closer_to_click(best_map_distance_px)
+		or (map_hit_kind == SelectionKind.BUILDING and _is_ground_building_id(int(map_hit["building_id"]))
+			and _nearest_player_distance_px() <= HumanIndividualSelectorController.SELECT_RADIUS_MICROCELLS * MicroCellRenderer.CELL_SIZE))
 	_select_timing_mark("altro")
 	if not map_hit.is_empty() and not player_closer:
 		_select_timing_request_draw()
@@ -1956,9 +1981,14 @@ func _unhandled_input(event: InputEvent) -> void:
 # center_macro_coords per costruzione mentre è bersaglio, vedi _set_movement_target — offset
 # sempre Vector2i.ZERO in quel caso).
 func _is_player_closer_to_click(map_object_distance_px: float) -> bool:
+	return _nearest_player_distance_px() < map_object_distance_px
+
+
+# Distanza in pixel della cella centrale fra il mouse e l'abitante più vicino; INF se non ce n'è.
+func _nearest_player_distance_px() -> float:
 	var center_cell: LiveMacroCell = live_cells.get(center_macro_coords)
 	if center_cell == null or center_cell.renderer == null:
-		return false
+		return INF
 	var mouse_px: Vector2 = center_cell.renderer.get_local_mouse_position()
 
 	var best_distance_px := INF
@@ -1966,7 +1996,13 @@ func _is_player_closer_to_click(map_object_distance_px: float) -> bool:
 		var offset := Vector2(candidate.home_macro_coords - center_macro_coords) * World.WIDTH
 		var candidate_px: Vector2 = (candidate.position + offset) * MicroCellRenderer.CELL_SIZE
 		best_distance_px = minf(best_distance_px, mouse_px.distance_to(candidate_px))
-	return best_distance_px < map_object_distance_px
+	return best_distance_px
+
+
+# Terreno su cui si sta sopra (2026-12-09): orto, campo, prato (CultivationService.is_cultivated) o edificio percorribile.
+func _is_ground_building_id(building_id: int) -> bool:
+	var building := _find_building_by_id(building_id)
+	return building != null and (CultivationService.is_cultivated(building) or building.is_walkable())
 
 
 # Sposta la camera esattamente sulla posizione corrente dell'individuo — stesso spazio pixel di
@@ -3596,7 +3632,7 @@ func _refresh_building_panel() -> void:
 	_reconcile_production_units(building)
 	_sync_production_queue_mode(building)
 	building_info_panel.show_building(building, _resolve_building_residents_display_data(building), _resolve_names_working_on_building(building, JobWorkScanService.BUILD_TASK_NAMES), _resolve_production_claimant_names(building), _resolve_production_orders(building), _resolve_production_tool_wait_lines(building), _resolve_names_working_on_building(building, JobWorkScanService.demolish_task_names_for(building)), _resolve_names_working_on_building(building, JobWorkScanService.REPAIR_TASK_NAMES))
-	building_info_panel.show_ground_pile(_ground_pile_lines_at(Vector2i(building.macro_x, building.macro_y), Vector2i(building.micro_x, building.micro_y)))
+	_show_building_ground_pile(building)
 	var shared_links: Array[Dictionary] = []
 	for other in _find_buildings_sharing_microcells(building):
 		shared_links.append({"building": other, "text": _shared_building_link_text(other)})
@@ -3695,7 +3731,7 @@ func _empty_building_contents(building: Building) -> void:
 	var pile := GroundPileService.drop_building_contents(game_data, building, macro_world)
 	_sync_production_queue_mode(building)
 	building_info_panel.show_building(building, _resolve_building_residents_display_data(building), _resolve_names_working_on_building(building, JobWorkScanService.BUILD_TASK_NAMES), _resolve_production_claimant_names(building), _resolve_production_orders(building), _resolve_production_tool_wait_lines(building), _resolve_names_working_on_building(building, JobWorkScanService.demolish_task_names_for(building)), _resolve_names_working_on_building(building, JobWorkScanService.REPAIR_TASK_NAMES))
-	building_info_panel.show_ground_pile(_ground_pile_lines_at(Vector2i(building.macro_x, building.macro_y), Vector2i(building.micro_x, building.micro_y)))
+	_show_building_ground_pile(building)
 	var macro_coords := Vector2i(building.macro_x, building.macro_y)
 	if live_cells.has(macro_coords):
 		_refresh_building_visuals(live_cells[macro_coords])
@@ -7974,6 +8010,14 @@ func _is_walkable_building_id(building_id: int) -> bool:
 
 
 # Righe del contenuto del mucchio a terra in una microcella (pannello dell'edificio), [] se lì non c'è un mucchio.
+# Mucchio sotto l'edificio; nei terreni coltivati (2026-12-08) il totale del raccolto a terra su tutti i lotti.
+func _show_building_ground_pile(building: Building) -> void:
+	if CultivationService.is_cultivated(building):
+		building_info_panel.show_harvest_on_ground(CultivationService.harvest_on_ground(game_data, building))
+		return
+	building_info_panel.show_ground_pile(_ground_pile_lines_at(Vector2i(building.macro_x, building.macro_y), Vector2i(building.micro_x, building.micro_y)))
+
+
 func _ground_pile_lines_at(macro_coords: Vector2i, microcell: Vector2i) -> Array[String]:
 	var lines: Array[String] = []
 	var pile := GroundPileService.find_at(game_data, macro_coords, microcell)
@@ -8313,6 +8357,47 @@ func _find_visitor_party_in_phase(phase: VisitorTypes.Phase) -> VisitorParty:
 		if party.phase == phase:
 			return party
 	return null
+
+
+# Elezione del capo (2026-12-09, Capo villaggio passo 3b): finita l'elezione al cerchio, la finestra dei candidati
+# (bloccante) si apre da sola; controllato ogni frame come la decisione sui visitatori, così copre anche un salvataggio
+# ricaricato con un'elezione in attesa. Una sola Window esclusiva alla volta: aspetta le altre.
+func _open_pending_chief_election() -> void:
+	if chief_election_dialog == null or chief_election_dialog.visible:
+		return
+	for dialog in [discovery_popup, event_decision_dialog, market_dialog, band_dialog]:
+		if dialog != null and dialog.visible:
+			return
+	var village := ChiefElectionService.find_pending_village(human_individuals)
+	if village == null:
+		return
+	chief_election_dialog.open_election(
+		village.id, village.get_display_name(), ChiefElectionService.describe_candidates(village, human_individuals, game_data)
+	)
+
+
+# Scelta nella finestra dell'elezione (2026-12-09, passo 3c): fiducia, trasloco e avviso (ChiefElectionService.elect).
+func _on_chief_chosen(village_id: int, individual_id: int) -> void:
+	var chief := ChiefElectionService.elect(village_id, individual_id, human_individuals, macro_world, game_data)
+	if chief == null:
+		return
+	if UserOptions.show_notification_popups:
+		var village: Village = human_folk.find_village(village_id) if human_folk != null else null
+		notification_popup.enqueue(
+			NotificationTypes.NotificationPopupType.CHIEF_ELECTED,
+			tr("notification_chief_elected").format({"name": chief.name, "village": village.get_display_name() if village != null else ""}),
+			false, NotificationTypes.target_individual(chief.id)
+		)
+
+
+# Morte del capo (2026-12-09, passo 3d): avviso giallo, il villaggio eleggerà un nuovo capo.
+func _on_chief_gone(village: Village, chief_name: String) -> void:
+	if not UserOptions.show_notification_popups:
+		return
+	notification_popup.enqueue(
+		NotificationTypes.NotificationPopupType.CHIEF_GONE,
+		tr("notification_chief_gone").format({"name": chief_name, "village": village.get_display_name()}), false
+	)
 
 
 # Decisione sui visitatori (2026-09-27, richiesta utente): appena un gruppo è in attesa di decisione si apre
@@ -9105,7 +9190,7 @@ func _refresh_pending_entries(round_result: Dictionary = {}) -> void:
 	Perf3D.mark(&"gr_cassetto") # TEMPORANEO misura bacheca
 	pending_panel.set_entries(entries)
 	Perf3D.mark(&"gr_scheda_sospeso") # TEMPORANEO misura bacheca
-	game_info_tabs.set_pending_count(entries.size())
+	game_info_panel.set_pending_count(entries.size())
 	var keys: Dictionary = {}
 	var has_new := false
 	for entry in entries:
@@ -9113,7 +9198,7 @@ func _refresh_pending_entries(round_result: Dictionary = {}) -> void:
 		if not _pending_previous_keys.has(entry["key"]):
 			has_new = true
 	if has_new and _pending_initialized:
-		game_info_tabs.start_pending_blink()
+		game_info_panel.start_pending_blink()
 		pending_entry_added.emit()
 	_pending_previous_keys = keys
 	_pending_initialized = true
@@ -9303,15 +9388,15 @@ func _pending_entry(key: String, text: String, data: Dictionary) -> Dictionary:
 	return PendingEntryService.make_entry(key, text, data, live_cells.has(Vector2i(data["macro"])))
 
 
-# Clic su una voce (riga o 🎯): seleziona l'oggetto sulla mappa e centra la visuale, restando nella scheda "In sospeso".
+# Clic su una voce (🎯): seleziona l'oggetto sulla mappa e centra la visuale; il cassetto "In sospeso" resta aperto
+# (dal 2026-12-08 non c'è più una scheda da cui la selezione porterebbe via).
 func _on_pending_entry_activated(entry: Dictionary) -> void:
 	# Nessuna idea in sviluppo (2026-10-16): il clic apre l'albero delle idee.
 	if String(entry.get("kind", "")) == PendingEntryService.KIND_IDEA:
 		if _is_tech_tree_available() and not tech_tree_panel.visible:
 			tech_tree_panel.open_dialog(human_folk, game_data)
 		return
-	if _activate_job_entry(entry):
-		game_info_tabs.current_tab = GameInfoTabs.TAB_PENDING
+	_activate_job_entry(entry)
 
 
 # ============================================================================================
@@ -12146,9 +12231,14 @@ func _update_individual_panel_content(target: HumanIndividual) -> void:
 	var identity_band_text: String = HumanTypes.AgeBand.keys()[age_band].capitalize()
 	if target.is_pregnant:
 		identity_band_text += ", " + tr("pregnant")
-	game_info_tabs.set_selection_title(tr("individual_identity_line").format({
+	var identity_title := tr("individual_identity_line").format({
 		"name": target.name, "sex": identity_sex_text, "age": age, "band": identity_band_text
-	}))
+	})
+	# Capo del villaggio (2026-12-09, passo 3c): seconda riga del titolo.
+	if target.village_ref != null and target.village_ref.chief_individual_id == target.id:
+		identity_title += "
+" + tr("individual_chief_title").format({"village": target.village_ref.get_display_name()})
+	game_info_tabs.set_selection_title(identity_title)
 	human_individual_info_panel.set_identity_details(_resolve_individual_identity_details(target))
 	# Scheda del tipo (2026-10-05): fascia d'età e sesso, regole del suo popolo (HumanTypeInfoService, in cache).
 	var type_rules: HumanRules = null
@@ -12331,6 +12421,8 @@ func _refresh_buildings_panel() -> void:
 func _on_game_info_tab_changed(tab: int) -> void:
 	if tab == GameInfoTabs.TAB_ANIMALS:
 		domestic_animals_panel.refresh(game_data, macro_world)
+	elif tab == GameInfoTabs.TAB_AGRICULTURE:
+		agriculture_panel.refresh(game_data, macro_world, human_folk)
 	# Lista della popolazione (2026-10-09): non si aggiorna a scheda nascosta, quindi tornandoci si ricostruisce.
 	elif tab == GameInfoTabs.TAB_POPULATION:
 		_refresh_population_panel()
@@ -13567,6 +13659,9 @@ func _exit_tree() -> void:
 	Input.set_custom_mouse_cursor(null, Input.CURSOR_ARROW)
 	if macro_world != null:
 		macro_world.lod_focus_active = false
+	# Contenuto del cassetto "In sospeso" tenuto fuori dall'albero a cassetto chiuso: non muore con la scena da solo.
+	if _pending_scroll != null and is_instance_valid(_pending_scroll) and _pending_scroll.get_parent() == null:
+		_pending_scroll.queue_free()
 
 
 # ============================================================================================
@@ -15800,6 +15895,9 @@ func _on_primary_action_pressed(action_id: StringName) -> void:
 		&"domestication":
 			if DomesticationPanel.is_available(human_folk, game_data):
 				domestication_panel.open_dialog(human_folk, game_data)
+		# 🔔 (2026-12-08): apre e richiude il cassetto "In sospeso".
+		&"pending":
+			_toggle_pending_drawer()
 
 
 # toggle_animals_visibility/toggle_flora_updates/world_debug/macro_cell_debug — vissuti prima
@@ -15841,6 +15939,12 @@ func _on_debug_action_pressed(action_id: StringName) -> void:
 			_debug_toggle_sick()
 		# Aura rossa sopra la banda nella vista 3D (2026-12-02, debug): accesa/spenta. Al suo posto c'era "spawn_herd" (🦌+,
 		# mandrietta di prede grosse), tolto lo stesso giorno su richiesta dell'utente.
+		# Anteprima della finestra dell'elezione del capo (2026-12-09, richiesta utente).
+		&"chief_election_preview":
+			if chief_election_dialog != null and game_data != null:
+				var preview := ChiefElectionService.describe_preview(human_individuals, game_data)
+				var preview_village: Village = human_individuals[0].village_ref if not human_individuals.is_empty() else null
+				chief_election_dialog.open_election(-1, preview_village.get_display_name() if preview_village != null else "?", preview)
 		&"toggle_band_aura":
 			GameStateReader.show_band_aura = not GameStateReader.show_band_aura
 			debug_bar.band_aura_button.set_pressed_no_signal(GameStateReader.show_band_aura)
@@ -16020,6 +16124,9 @@ func _building_type_name_for_action(action_id: StringName) -> String:
 		# Filatoio (2026-11-15, segnaposto) — azione cablata in BuildBar._ready.
 		&"build_spinning_hut":
 			return "spinning_hut"
+		# Capanna del capo villaggio (2026-12-08) — azione cablata in BuildBar._ready.
+		&"build_chief_hut":
+			return "chief_hut"
 		_:
 			return ""
 
@@ -16470,9 +16577,10 @@ func _on_village_naming_requested(building: Building) -> void:
 
 
 # "Chiudi/Riapri ai rifiuti" (2026-10-18): una Fossa chiusa non riceve più nulla. Durante lo svuotamento resta chiusa.
-# Livello d'acqua della singola tettoia (2026-11-07, WaterShelterStockService.target_for): -1 = regola generale.
+# Livello d'acqua del singolo edificio (2026-11-07 tettoia, 2026-12-09 anche il forno; WaterShelterStockService.target_for):
+# -1 = regola generale.
 func _on_water_target_changed(building: Building, level: int) -> void:
-	if building == null or not WaterJarService.is_shelter(building):
+	if building == null or not WaterJarService.is_fill_target(building):
 		return
 	building.water_target_override = level
 	_refresh_selected_building_panel()
@@ -16484,6 +16592,14 @@ func _on_field_seed_level_changed(building: Building, level: int) -> void:
 	if building == null or not FieldSeedStoreService.is_seed_store(building):
 		return
 	building.field_seed_level = level
+	_refresh_selected_building_panel()
+
+
+# Al lavoro insieme nel terreno (2026-12-08, CropWorkerLimitService): -1 = regola generale.
+func _on_crop_worker_limit_changed(building: Building, limit: int) -> void:
+	if building == null or not CultivationService.is_cultivated(building):
+		return
+	building.crop_worker_limit = limit
 	_refresh_selected_building_panel()
 
 
@@ -16816,9 +16932,10 @@ func _toggle_warehouse_drawer() -> void:
 		_warehouse_panel.set_fuel_rule(game_data.stock_fuel_rule_enabled, FuelStockService.get_rule_rows(game_data, human_folk.completed_ideas))
 		_warehouse_panel.fuel_rule_toggled.connect(func(enabled: bool) -> void: game_data.stock_fuel_rule_enabled = enabled)
 		_warehouse_panel.fuel_min_changed.connect(func(type_name: String, level: int) -> void: game_data.stock_fuel_min_by_type[type_name] = level)
-		# Regola "Acqua per tettoia" (2026-11-07, giare passo 3): dato della partita, ordini da WaterShelterStockService.
-		_warehouse_panel.set_water_rule(game_data.stock_water_per_shelter, WaterShelterStockService.max_water_per_shelter(), game_data.stock_runtime.water_jars_missing)
-		_warehouse_panel.water_per_shelter_changed.connect(func(level: int) -> void: game_data.stock_water_per_shelter = level)
+		# Regola "Livelli d'acqua negli edifici" (2026-12-09, prima "Acqua per tettoia"): dato della partita per tipo, ordini
+		# da WaterShelterStockService.
+		_warehouse_panel.set_water_rule(WaterShelterStockService.get_rule_rows(game_data, human_folk.completed_ideas), game_data.stock_runtime.water_jars_missing)
+		_warehouse_panel.water_level_changed.connect(func(type_name: String, level: int) -> void: game_data.stock_water_by_type[type_name] = level)
 		# Regola "Trappole per zona" (2026-11-07): dato della partita per tipo di trappola, lavori da TrapJobProvider.
 		var trap_rows: Array[Dictionary] = []
 		for trap_name in TrapService.list_trap_names():
@@ -16830,15 +16947,6 @@ func _toggle_warehouse_drawer() -> void:
 			else:
 				game_data.stock_traps_per_zone.erase(trap_name)
 		)
-		# Regola "Cura dei campi" (2026-11-15): dati della partita, letti da FieldFertilityService.
-		_warehouse_panel.set_field_care_rule(game_data.stock_field_care_remedy, game_data.stock_field_care_threshold)
-		_warehouse_panel.field_care_remedy_changed.connect(func(remedy: int) -> void: game_data.stock_field_care_remedy = remedy)
-		_warehouse_panel.field_care_threshold_changed.connect(func(threshold: int) -> void: game_data.stock_field_care_threshold = threshold)
-		# Regola "Semi nei campi" (2026-11-15): dato della partita per seme, ordini da FieldSeedStockService.
-		_warehouse_panel.set_field_seed_rule(FieldSeedStockService.get_rule_rows(game_data))
-		_warehouse_panel.field_seed_level_changed.connect(func(seed_name: String, level: int) -> void:
-			FieldSeedStockService.set_level(game_data, seed_name, level)
-		)
 		# Regola "Rifornisci le Attrezzerie" (2026-10-18): dati della partita, per tipo di edificio e attrezzo.
 		_warehouse_panel.set_toolkit_rule(game_data.stock_toolkit_rule_enabled, ToolkitStockService.get_rule_rows(game_data, human_folk.completed_ideas))
 		_warehouse_panel.toolkit_rule_toggled.connect(func(enabled: bool) -> void: game_data.stock_toolkit_rule_enabled = enabled)
@@ -16849,7 +16957,7 @@ func _toggle_warehouse_drawer() -> void:
 		_warehouse_panel.rule_rows_refresh_requested.connect(func() -> void:
 			_warehouse_panel.set_fuel_rule(game_data.stock_fuel_rule_enabled, FuelStockService.get_rule_rows(game_data, human_folk.completed_ideas))
 			_warehouse_panel.set_toolkit_rule(game_data.stock_toolkit_rule_enabled, ToolkitStockService.get_rule_rows(game_data, human_folk.completed_ideas))
-			_warehouse_panel.set_field_seed_rule(FieldSeedStockService.get_rule_rows(game_data))
+			_warehouse_panel.set_water_rule(WaterShelterStockService.get_rule_rows(game_data, human_folk.completed_ideas), game_data.stock_runtime.water_jars_missing)
 		)
 		# Regola dei banchetti spontanei (2026-10-17): dati della partita, letti da SocialRiteService.
 		_warehouse_panel.set_banquet_rule(game_data.stock_banquet_safe_only)
@@ -16991,8 +17099,11 @@ func _refresh_military_tab() -> void:
 	if military_panel != null:
 		military_panel.setup(game_data, macro_world)
 	game_info_tabs.set_military_visible(MilitaryPanel.is_available(human_folk))
-	# Scheda 🌾 (2026-12-08): visibile con l'idea «Agricoltura paleolitica» (il campo), stessi momenti dello scudo.
-	game_info_tabs.set_agriculture_visible(human_folk != null and human_folk.completed_ideas.has(GameInfoTabs.AGRICULTURE_IDEA_ID))
+	# Scheda 🌾 (2026-12-08): visibile con l'Addomesticazione delle piante (le specie diventano note), l'Agricoltura o un
+	# terreno coltivato finito. Stessi momenti dello scudo.
+	game_info_tabs.set_agriculture_visible(CultivationService.has_any_cultivated(macro_world)
+		or (human_folk != null and (human_folk.completed_ideas.has(GameInfoTabs.AGRICULTURE_IDEA_ID)
+			or human_folk.completed_ideas.has(DomesticationPanel.PLANT_DOMESTICATION_IDEA_ID))))
 
 
 # Cassetto laterale (2026-10-07): figlio del CanvasLayer (fuori dalla sidebar, non la allarga), stile della sidebar,
@@ -17001,6 +17112,7 @@ func _refresh_military_tab() -> void:
 func _setup_side_drawer() -> void:
 	side_drawer = _create_side_drawer()
 	warehouse_drawer = _create_side_drawer()
+	pending_drawer = _create_side_drawer()
 	game_info_panel.item_rect_changed.connect(_layout_side_drawer)
 	get_viewport().size_changed.connect(_layout_side_drawer)
 
@@ -17025,6 +17137,8 @@ func _create_side_drawer() -> SideDrawer:
 			_task_assignment_panel = null
 		if content_id == WarehousePanel.DRAWER_CONTENT_ID:
 			_warehouse_panel = null
+		if content_id == PENDING_DRAWER_CONTENT_ID:
+			game_info_panel.set_pending_open(false)
 		_sync_task_assignment_highlight()
 		_sync_warehouse_highlight()
 		# Le Scorte tornano contro il bordo quando l'Assegnazione si chiude.
@@ -17047,11 +17161,16 @@ func _layout_side_drawer() -> void:
 	var right_edge := sidebar_rect.end.x if UserOptions.side_drawer_overlay else sidebar_rect.position.x
 	side_drawer.set_overlay_mode(UserOptions.side_drawer_overlay)
 	side_drawer.place(right_edge, panel_rect.position.y, panel_rect.end.y, sidebar_rect.end.y)
-	# Scorte (2026-10-11): alla sinistra dell'Assegnazione se aperta, altrimenti contro lo stesso bordo.
-	if warehouse_drawer != null:
-		var warehouse_edge := right_edge - SideDrawer.WIDTH if side_drawer.visible else right_edge
-		warehouse_drawer.set_overlay_mode(UserOptions.side_drawer_overlay)
-		warehouse_drawer.place(warehouse_edge, panel_rect.position.y, panel_rect.end.y, sidebar_rect.end.y)
+	# Scorte (2026-10-11): alla sinistra dell'Assegnazione se aperta, altrimenti contro lo stesso bordo. In sospeso
+	# (2026-12-08): alla sinistra dei cassetti aperti prima di lui, allo stesso modo.
+	var edge := right_edge - SideDrawer.WIDTH if side_drawer.visible else right_edge
+	for drawer: SideDrawer in [warehouse_drawer, pending_drawer]:
+		if drawer == null:
+			continue
+		drawer.set_overlay_mode(UserOptions.side_drawer_overlay)
+		drawer.place(edge, panel_rect.position.y, panel_rect.end.y, sidebar_rect.end.y)
+		if drawer.visible:
+			edge -= SideDrawer.WIDTH
 	_fit_bottom_bar_row_to_drawers(right_edge, sidebar_rect.position.x)
 
 
@@ -17062,13 +17181,31 @@ func _fit_bottom_bar_row_to_drawers(right_edge: float, sidebar_left: float) -> v
 	if _bottom_bar_row == null:
 		return
 	var left_edge := right_edge
-	for drawer: SideDrawer in [side_drawer, warehouse_drawer]:
+	for drawer: SideDrawer in [side_drawer, warehouse_drawer, pending_drawer]:
 		if drawer != null and drawer.visible:
 			left_edge -= SideDrawer.WIDTH
 	left_edge = minf(left_edge, sidebar_left)
 	_bottom_bar_row.offset_right = left_edge - get_viewport().get_visible_rect().size.x
 	if command_panel != null:
 		_layout_bottom_bar_row(command_panel.visible)
+
+
+# Campanella 🔔 (2026-12-08): apre il cassetto "In sospeso", o lo richiude se lo mostra già. Il contenuto è sempre lo
+# stesso (_pending_scroll, tenuto alla chiusura); le righe arrivate a cassetto chiuso si mettono all'apertura (PendingPanel).
+const PENDING_DRAWER_CONTENT_ID := &"pending"
+
+
+func _toggle_pending_drawer() -> void:
+	if pending_drawer == null or _pending_scroll == null:
+		return
+	if pending_drawer.is_showing(PENDING_DRAWER_CONTENT_ID):
+		pending_drawer.close()
+		return
+	_layout_side_drawer()
+	pending_drawer.show_content(PENDING_DRAWER_CONTENT_ID, tr("pending_title"), _pending_scroll)
+	_layout_side_drawer()
+	pending_drawer.align_top_to(game_info_panel)
+	game_info_panel.set_pending_open(true)
 
 
 # Bottone 📋: apre il cassetto con l'assegnazione delle task, o lo richiude se la mostra già.
@@ -17153,13 +17290,6 @@ func _toggle_task_assignment_drawer() -> void:
 			game_data.pit_drive_enabled = enabled
 			if not enabled:
 				game_data.pit_drive_candidates.clear()
-		)
-		# Semina e mietitura automatiche nei terreni (2026-12-05, dalle regole del WM — prima "Coltiva in automatico tutti i
-		# terreni"): visibile con almeno un terreno coltivato finito, letta da CultivationService.is_auto.
-		_task_assignment_panel.set_cultivation_auto(CultivationService.has_any_cultivated(macro_world), game_data.stock_cultivation_auto)
-		_task_assignment_panel.cultivation_auto_changed.connect(func(enabled: bool) -> void:
-			game_data.stock_cultivation_auto = enabled
-			_refresh_selected_building_panel()
 		)
 		_task_assignment_panel.auto_clear_rubble_changed.connect(func(enabled: bool) -> void:
 			game_data.job_board_auto_clear_rubble = enabled
@@ -17585,6 +17715,10 @@ func _building_type_availability(rules: BuildingRules, building_type_name: Strin
 			"is_buildable": false,
 			"disabled_tooltip": tr("build_bar_requires_idea_tooltip").format({"idea": required_idea_display_name}),
 		}
+	# Centro del villaggio di livello minimo (2026-12-08, Capanna del capo villaggio: il Cerchio sacro del consiglio).
+	if rules.required_village_center_tier > 0 \
+			and VillageService.get_highest_center_tier(human_folk, macro_world) < rules.required_village_center_tier:
+		return {"is_buildable": false, "disabled_tooltip": tr("build_bar_requires_council_center_tooltip")}
 	# Specie addomesticata (2026-11-13, idea Allevamento): l'edificio della specie solo quando è addomesticata.
 	var required_species := rules.required_domesticated_species
 	if required_species != "" and (game_data == null or not game_data.domesticated_species.has(required_species)):
@@ -19460,6 +19594,9 @@ func _on_secondary_action_pressed(action_id: StringName) -> void:
 			statistics_panel.open_dialog(
 				game_data, human_individuals, macro_world.buildings if macro_world != null else [], human_folk
 			)
+		# Storia della partita (2026-12-09).
+		&"chronicle":
+			chronicle_panel.open_dialog(game_data)
 		# Menu a tendina dei layer della mappa (2026-09-27).
 		&"map_layers":
 			_open_map_layers_menu()
@@ -19627,6 +19764,11 @@ func _setup_clock() -> void:
 	band_dialog.talk_requested.connect(_on_band_talk_requested)
 	band_dialog.refuse_requested.connect(_on_band_refuse_requested)
 	band_dialog.accept_requested.connect(_on_band_accept_requested)
+	chief_election_dialog = ChiefElectionDialog.new()
+	add_child(chief_election_dialog)
+	chief_election_dialog.visibility_changed.connect(_on_blocking_dialog_visibility_changed.bind(chief_election_dialog))
+	chief_election_dialog.chief_chosen.connect(_on_chief_chosen)
+	ChiefElectionService.chief_gone_emitter = _on_chief_gone
 	# Popup delle scoperte (2026-09-28): bloccante come gli altri dialoghi, stesso motivo di posizione.
 	discovery_popup = DiscoveryPopup.new()
 	add_child(discovery_popup)

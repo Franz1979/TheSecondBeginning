@@ -120,6 +120,12 @@ enum NotificationPopupType {
 	# I mercanti ripartono con l'accordo aperto: le merci non sono arrivate in tempo e l'accordo sfuma (2026-12-07, richiesta
 	# utente — MerchantVisitService.tick). Stile "arrivi" (com'è andata la visita). Aggiunto IN CODA.
 	MERCHANT_DEAL_EXPIRED,
+	# Nuovo capo del villaggio eletto (2026-12-09, Capo villaggio passo 3c — ChiefElectionService.elect). Stile normale
+	# (notizia). Aggiunto IN CODA.
+	CHIEF_ELECTED,
+	# Il capo del villaggio non c'è più: niente capo, fiducia ferma, nuova elezione (2026-12-09, passo 3d —
+	# ChiefElectionService._check_chief_gone). Stile "problema" giallo. Aggiunto IN CODA.
+	CHIEF_GONE,
 }
 
 # Bersaglio di un avviso (2026-12-04, richiesta utente): cliccando l'avviso mentre è a schermo la telecamera ci va
