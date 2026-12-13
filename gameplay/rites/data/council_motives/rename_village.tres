@@ -1,0 +1,18 @@
+[gd_resource type="Resource" script_class="CouncilMotiveRules" format=3]
+
+[ext_resource type="Script" path="res://gameplay/rites/scripts/CouncilMotiveRules.gd" id="1_motive"]
+
+[resource]
+script = ExtResource("1_motive")
+id = "rename_village"
+display_name = "council_motive_rename_village_name"
+description = "council_motive_rename_village_description"
+kind = 1
+trust_by_age_band = {
+2: 0.0,
+3: -100.0,
+4: -200.0,
+5: -250.0
+}
+cohesion_change = -1.0
+order = 1

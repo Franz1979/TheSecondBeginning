@@ -7,7 +7,7 @@ extends RefCounted
 # fino a BuildingRules.manure_capacity (conigliera 100); oltre, quello che fanno in più si perde. Le frazioni di oggi
 # restano in Building.manure_pending finché non fanno un'unità intera. Lo porta via la pulizia del gestore scorte
 # (ManureStockService): al letamaio più vicino con posto, altrimenti alla Fossa dei rifiuti. Il letame non deperisce. Le
-# conseguenze del letame al massimo (malattie) arriveranno nel passo dopo. Stateless, statico.
+# conseguenze del letame al massimo (malattie) sono in DomesticAnimalLifeService._dirty_building_deaths. Stateless, statico.
 
 const RESOURCE := "manure"
 

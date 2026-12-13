@@ -316,6 +316,10 @@ static func finish_reaping(game_data: GameData, world: World, building: Building
 	var reaped := clampi(int(floor(float(lot.mature) * clampf(fraction, 0.0, 1.0))), 0, lot.mature)
 	var rotten := lot.mature - reaped
 	FieldFertilityService.on_reaped(building, species, clampf(fraction, 0.0, 1.0))
+	if FieldFertilityService.applies_to(building):
+		FieldFertilityService.retill_log("%s #%d lotto %s mietuto (%d%% del lavoro) giorno %d, rizollature in lista: %d" % [
+			building.building_type_name, building.id, lot.microcell, roundi(clampf(fraction, 0.0, 1.0) * 100.0),
+			game_data.current_day if game_data != null else -1, FieldFertilityService.retill_pending(building)])
 	# Resa prima dei punti: l'avanzamento è quello del raccolto.
 	var units := TrialGardenService.harvest_units(game_data, species, reaped, disease_yield_multiplier(building),
 		building.rules.cultivation_yield_cap)
@@ -328,6 +332,11 @@ static func finish_reaping(game_data: GameData, world: World, building: Building
 		if byproduct > 0:
 			drop[rules.byproduct_resource_name] = {"quantity": byproduct, "decay_fraction": 0.0}
 		GroundPileService.drop_at(game_data, Vector2i(building.macro_x, building.macro_y), lot.microcell, drop)
+	# Semina alla Fossa anche dal mietuto (2026-12-10, richiesta utente): le once mietute (orto e campo, selvatiche o
+	# domestiche) contano nel contatore del cereale SELVATICO della specie, come quelle raccolte da terra.
+	if units > 0:
+		PitSowingService.add_harvest(game_data, rules.harvest_resource_name, units)
+		ChronicleService.on_crop_harvested(game_data, species, rules.display_name, building, lot.microcell)  # Storia (G6).
 	log_line("%s #%d lotto %s: mietute %d piante di %s (%d once e %d %s a terra), marcite %d" % [
 		building.building_type_name, building.id, lot.microcell, reaped, species, units, byproduct, rules.byproduct_resource_name, rotten])
 	# Registro della coltivazione (2026-12-08): prima di _clear, che azzera l'annata del lotto.

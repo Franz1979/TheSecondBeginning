@@ -1,0 +1,17 @@
+[gd_resource type="Resource" script_class="Idea" format=3]
+
+[ext_resource type="Script" uid="uid://cqx38hirrk3s1" path="res://human/scripts/core/Idea.gd" id="1_cave_painting"]
+
+; Pitture rupestri (2026-12-13, richiesta utente — segnaposto): per ora non sblocca nulla. A metà tra il religioso e lo
+; scolastico, dopo Conoscenza delle stelle (che porta con sé l'Insegnamento orale), era paleolitica. Idea in progetto:
+; una roccia scelta diventa "edificio" dove si dipinge (come il ceppo con la pianta tagliata), con un'aura culturale e
+; religiosa; più pitture, più valore al villaggio. Parametri dell'edificio e meccaniche da decidere. Costo provvisorio.
+[resource]
+script = ExtResource("1_cave_painting")
+id = "cave_painting"
+display_name = "idea_cave_painting"
+summary = "idea_cave_painting_summary"
+description = "idea_cave_painting_description"
+thoughts_cost = 50
+prerequisites = Array[String](["star_knowledge"])
+era = "paleolithic"

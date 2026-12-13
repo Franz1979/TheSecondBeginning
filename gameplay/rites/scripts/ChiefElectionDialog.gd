@@ -8,8 +8,13 @@ extends Window
 #
 # Stesso formato delle altre finestre di gioco (BandDialog, EventDecisionDialog): costruita via codice, X nativa
 # nascosta, bloccante (GameScene collega visibility_changed a _on_blocking_dialog_visibility_changed).
+#
+# Tradizione "Chi può guidare il villaggio" (T3, 2026-12-10): in cima una riga coi tre pulsanti (Capi uomini, Capi donne,
+# Chiunque). Alla prima elezione si sceglie (di partenza Chiunque) e le colonne si rifanno coi migliori di quel gruppo
+# tra i presenti; la scelta si fissa con Eleggi. Dalla seconda elezione la riga mostra la tradizione in vigore, non
+# cliccabile (si cambierà col Gran consiglio).
 
-signal chief_chosen(village_id: int, individual_id: int)
+signal chief_chosen(village_id: int, individual_id: int, option: String)
 
 const COLUMN_WIDTH: int = 230
 const COLUMN_SEPARATION: int = 8
@@ -32,7 +37,11 @@ const SKILL_BAR_FILL := Color(0.55, 0.75, 1.0)
 var _village_id: int = -1
 var _margin: MarginContainer
 var _intro: Label
+var _tradition_row: HBoxContainer
 var _columns: HBoxContainer
+# Dati dell'elezione (ChiefElectionService.describe_election) e scelta della tradizione mostrata.
+var _election: Dictionary = {}
+var _option: String = ""
 
 
 func _init() -> void:
@@ -61,26 +70,87 @@ func _ready() -> void:
 	_intro.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	box.add_child(_intro)
 
+	_tradition_row = HBoxContainer.new()
+	_tradition_row.add_theme_constant_override("separation", 6)
+	box.add_child(_tradition_row)
+
 	_columns = HBoxContainer.new()
 	_columns.add_theme_constant_override("separation", COLUMN_SEPARATION)
 	box.add_child(_columns)
 
 
-# `candidates`: ChiefElectionService.describe_candidates.
-func open_election(village_id: int, village_name: String, candidates: Array) -> void:
+# `election`: ChiefElectionService.describe_election (o describe_preview).
+func open_election(village_id: int, village_name: String, election: Dictionary) -> void:
 	_village_id = village_id
+	_election = election
+	_option = String(election.get("selected", ""))
 	title = tr("chief_election_dialog_title")
 	_intro.text = tr("chief_election_dialog_intro").format({"village": village_name})
+	# Larghezza fissa sulla scelta con più candidati: cambiando tradizione la finestra non si allarga né si stringe.
+	var count := 1
+	var by_option: Dictionary = election.get("candidates", {})
+	for option_id in by_option.keys():
+		count = maxi(count, (by_option[option_id] as Array).size())
+	var width := count * COLUMN_WIDTH + (count - 1) * COLUMN_SEPARATION + 2 * CONTENT_MARGIN
+	_intro.custom_minimum_size = Vector2(width - 2 * CONTENT_MARGIN, 0)
+	_build_tradition_row()
+	_build_columns()
+	popup_centered(Vector2i(width, DIALOG_MIN_HEIGHT))
+	_fit_height.call_deferred()
+
+
+func _build_tradition_row() -> void:
+	for child in _tradition_row.get_children():
+		_tradition_row.remove_child(child)
+		child.queue_free()
+	var locked := bool(_election.get("locked", false))
+	var label := Label.new()
+	label.text = tr("chief_election_tradition")
+	label.tooltip_text = TooltipText.wrap(tr("chief_election_tradition_locked_tooltip" if locked else "chief_election_tradition_tooltip"))
+	label.mouse_filter = Control.MOUSE_FILTER_PASS
+	_tradition_row.add_child(label)
+	var group := ButtonGroup.new()
+	for option in _election.get("options", []):
+		var option_id := String(option["id"])
+		var button := Button.new()
+		button.text = tr(String(option["name"]))
+		button.toggle_mode = true
+		button.button_group = group
+		button.button_pressed = option_id == _option
+		button.disabled = locked
+		var description := String(option.get("description", ""))
+		var tooltip := tr(description) if description != "" else ""
+		if locked:
+			tooltip = (tooltip + "\n\n" if tooltip != "" else "") + tr("chief_election_tradition_locked_tooltip")
+		button.tooltip_text = TooltipText.wrap(tooltip)
+		button.toggled.connect(_on_option_toggled.bind(option_id))
+		_tradition_row.add_child(button)
+
+
+func _on_option_toggled(pressed: bool, option_id: String) -> void:
+	if not pressed or option_id == _option:
+		return
+	_option = option_id
+	_build_columns()
+	_fit_height.call_deferred()
+
+
+# Colonne dei candidati della scelta mostrata; nessuno ammesso tra i presenti: la scritta, e niente Eleggi.
+func _build_columns() -> void:
 	for child in _columns.get_children():
 		_columns.remove_child(child)
 		child.queue_free()
+	var candidates: Array = (_election.get("candidates", {}) as Dictionary).get(_option, [])
+	if candidates.is_empty():
+		var empty := Label.new()
+		empty.text = tr("chief_election_no_candidates")
+		empty.modulate = Color(1, 1, 1, 0.6)
+		empty.custom_minimum_size = Vector2(COLUMN_WIDTH, 60)
+		empty.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		_columns.add_child(empty)
+		return
 	for info in candidates:
 		_columns.add_child(_column(info))
-	var count := maxi(candidates.size(), 1)
-	var width := count * COLUMN_WIDTH + (count - 1) * COLUMN_SEPARATION + 2 * CONTENT_MARGIN
-	_intro.custom_minimum_size = Vector2(width - 2 * CONTENT_MARGIN, 0)
-	popup_centered(Vector2i(width, DIALOG_MIN_HEIGHT))
-	_fit_height.call_deferred()
 
 
 func _column(info: Dictionary) -> PanelContainer:
@@ -190,7 +260,7 @@ func _choose(individual_id: int) -> void:
 	var village_id := _village_id
 	_village_id = -1
 	hide()
-	chief_chosen.emit(village_id, individual_id)
+	chief_chosen.emit(village_id, individual_id, _option)
 
 
 func _fit_height() -> void:

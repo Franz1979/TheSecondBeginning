@@ -77,11 +77,13 @@ static func _check_chief_gone(village: Village, individuals: Array, game_data: G
 	var chief_name := String(record.get("name", "#%d" % chief_id))
 	village.previous_chief_individual_id = chief_id
 	village.chief_individual_id = -1
+	ChronicleService.end_chief_term(game_data, village, chief_id, int(record.get("cause", -1)))  # Storia: fine del mandato.
 	village.chief_candidate_ids.clear()
 	log_event("il capo #%d %s di %s non c'è più: fiducia ferma, si richiama l'elezione." % [
 		chief_id, chief_name, village.get_display_name()
 	])
-	if chief_gone_emitter.is_valid():
+	# Capo cacciato (2026-12-12, rivolta): l'avviso rosso l'ha già dato ChiefRevoltService.
+	if chief_gone_emitter.is_valid() and int(record.get("cause", -1)) != DeathTypes.DeathCause.EXILED:
 		chief_gone_emitter.call(village, chief_name)
 
 
@@ -183,20 +185,24 @@ static func get_candidate_score(individual: HumanIndividual, rules: ChiefElectio
 	return total
 
 
-# Candidati: gli adulti presenti con la somma più alta (a parità, l'id più basso), al massimo candidate_count.
+# Candidati: gli adulti presenti ammessi dalla scelta `option` di "Chi può guidare il villaggio" (TraditionService), con
+# la somma più alta (a parità, l'id più basso); al massimo `limit` (negativo = candidate_count, 0 = tutti).
 static func pick_candidates(
-	present: Array[HumanIndividual], rules: ChiefElectionRiteRules, game_data: GameData
+	present: Array[HumanIndividual], rules: ChiefElectionRiteRules, game_data: GameData,
+	option: String = TraditionService.CHIEF_ANYONE, limit: int = -1
 ) -> Array[HumanIndividual]:
 	var adults: Array[HumanIndividual] = []
 	for member in present:
-		if _is_counted_adult(member, rules, game_data):
+		if _is_counted_adult(member, rules, game_data) and TraditionService.option_allows_chief(option, member):
 			adults.append(member)
 	adults.sort_custom(func(a: HumanIndividual, b: HumanIndividual) -> bool:
 		var score_a := get_candidate_score(a, rules)
 		var score_b := get_candidate_score(b, rules)
 		return score_a > score_b if score_a != score_b else a.id < b.id
 	)
-	return adults.slice(0, rules.candidate_count)
+	if limit == 0:
+		return adults
+	return adults.slice(0, rules.candidate_count if limit < 0 else limit)
 
 
 # Tutte le skill di un abitante, in ordine: quelle dei candidati sono in candidate_skills, le altre più piccole nella
@@ -220,7 +226,7 @@ static func find_pending_village(individuals: Array) -> Village:
 			continue
 		for candidate_id in village.chief_candidate_ids.duplicate():
 			var candidate := _find(individuals, candidate_id)
-			if candidate == null or candidate.village_ref != village:
+			if candidate == null or candidate.village_ref != village or not TraditionService.can_lead(village, candidate):
 				village.chief_candidate_ids.erase(candidate_id)
 		if not village.chief_candidate_ids.is_empty():
 			return village
@@ -228,28 +234,51 @@ static func find_pending_village(individuals: Array) -> Village:
 	return null
 
 
-# Righe della finestra per ogni candidato di `village` (ChiefElectionDialog.open_election): {"id", "name", "age", "sum",
-# "main_skills"/"other_skills": [{"skill", "value"}], "health"/"happiness"/"faith" (frazioni del massimo),
-# "family_count" (quanti entrano nella Capanna del capo), "trust" (fiducia media prevista, frazione)}.
-static func describe_candidates(village: Village, individuals: Array, game_data: GameData) -> Array:
-	var candidates: Array[HumanIndividual] = []
+# Dati della finestra per l'elezione in attesa di `village` (ChiefElectionDialog.open_election), dai presenti salvati
+# (Village.chief_candidate_ids): vedi _describe_election.
+static func describe_election(village: Village, individuals: Array, game_data: GameData) -> Dictionary:
+	var pool: Array[HumanIndividual] = []
 	for candidate_id in village.chief_candidate_ids:
 		var candidate := _find(individuals, candidate_id)
 		if candidate != null:
-			candidates.append(candidate)
-	return _describe(candidates, village, individuals, game_data)
+			pool.append(candidate)
+	return _describe_election(pool, village, individuals, game_data)
 
 
 # Anteprima della finestra (2026-12-09, pulsante 👑 della barra di debug): come se tutti gli adulti (fasce
-# counted_age_bands, malati esclusi) fossero presenti, i migliori candidate_count, nel villaggio del primo di loro (anche
-# nessuno). Non tocca nulla: Eleggi non vale (ChiefElectionService.elect rifiuta chi non è tra i candidati salvati).
-static func describe_preview(individuals: Array[HumanIndividual], game_data: GameData) -> Array:
+# counted_age_bands, malati esclusi) fossero presenti, nel villaggio del primo di loro (anche nessuno). Non tocca nulla:
+# Eleggi non vale (elect rifiuta chi non è tra i presenti salvati).
+static func describe_preview(individuals: Array[HumanIndividual], game_data: GameData) -> Dictionary:
 	var rules := get_rules()
 	if rules == null:
-		return []
-	var candidates := pick_candidates(individuals, rules, game_data)
-	var village: Village = candidates[0].village_ref if not candidates.is_empty() else null
-	return _describe(candidates, village, individuals, game_data)
+		return {}
+	var pool := pick_candidates(individuals, rules, game_data, TraditionService.CHIEF_ANYONE, 0)
+	var village: Village = pool[0].village_ref if not pool.is_empty() else null
+	return _describe_election(pool, village, individuals, game_data)
+
+
+# Tradizione "Chi può guidare il villaggio" (T3, 2026-12-10): {"locked": già fissata (dalla seconda elezione),
+# "selected": scelta in vigore o di partenza, "options": [{"id", "name", "description"} (chiavi tr)], "candidates":
+# {id della scelta: righe dei candidati (_describe), i migliori candidate_count tra `pool` ammessi da quella scelta}}.
+static func _describe_election(pool: Array[HumanIndividual], village: Village, individuals: Array, game_data: GameData) -> Dictionary:
+	var rules := get_rules()
+	var tradition := TraditionService.get_rules(TraditionService.CHIEF_ELIGIBILITY)
+	var locked := TraditionService.is_chosen(village, TraditionService.CHIEF_ELIGIBILITY)
+	var options: Array = []
+	var candidates: Dictionary = {}
+	var option_ids: Array[String] = tradition.option_ids if tradition != null else [TraditionService.CHIEF_ANYONE]
+	for option_id in option_ids:
+		options.append({
+			"id": option_id,
+			"name": tradition.get_option_name(option_id) if tradition != null else option_id,
+			"description": tradition.get_option_description(option_id) if tradition != null else "",
+		})
+		candidates[option_id] = _describe(pick_candidates(pool, rules, game_data, option_id), village, individuals, game_data) \
+			if rules != null else []
+	return {
+		"locked": locked, "selected": TraditionService.get_option(village, TraditionService.CHIEF_ELIGIBILITY),
+		"options": options, "candidates": candidates,
+	}
 
 
 static func _describe(candidates: Array[HumanIndividual], village: Village, individuals: Array, game_data: GameData) -> Array:
@@ -261,7 +290,7 @@ static func _describe(candidates: Array[HumanIndividual], village: Village, indi
 	var seats := hut_rules.max_residents if hut_rules != null and hut_rules.max_residents > 0 else 8
 	var heirs := ChiefTrustService.get_previous_chief_relatives(village, individuals, game_data)
 	var previous_id: int = village.previous_chief_individual_id if village != null else -1
-	var previous_name := String(ChiefTrustService.find_death_record(previous_id, game_data).get("name", ""))
+	var previous_name := previous_chief_name(village, individuals, game_data) if village != null else ""
 	for candidate in candidates:
 		var main_skills: Array = []
 		var other_skills: Array = []
@@ -286,8 +315,11 @@ static func _describe(candidates: Array[HumanIndividual], village: Village, indi
 # candidati si svuotano, ogni abitante riceve la sua fiducia iniziale (ChiefTrustService; il capo stesso la massima) e la
 # famiglia del capo entra nella Capanna del capo (AssignHouseService, passata delle case del capo). L'avviso lo dà la
 # scena con l'eletto restituito; null se la scelta non vale più.
+# `option`: la scelta di "Chi può guidare il villaggio" nella finestra; alla prima elezione si fissa qui (T3), dopo vale
+# quella in vigore.
 static func elect(
-	village_id: int, individual_id: int, individuals: Array[HumanIndividual], world: World, game_data: GameData
+	village_id: int, individual_id: int, option: String, individuals: Array[HumanIndividual], world: World,
+	game_data: GameData
 ) -> HumanIndividual:
 	var folk := GameSettings.active_human_folk
 	var village: Village = folk.find_village(village_id) if folk != null else null
@@ -296,6 +328,13 @@ static func elect(
 	if village == null or chief == null or rules == null or village.has_chief() \
 			or not village.chief_candidate_ids.has(individual_id):
 		return null
+	var tradition_chosen := TraditionService.is_chosen(village, TraditionService.CHIEF_ELIGIBILITY)
+	if tradition_chosen:
+		option = TraditionService.get_option(village, TraditionService.CHIEF_ELIGIBILITY)
+	if not TraditionService.option_allows_chief(option, chief):
+		return null
+	if not tradition_chosen:
+		TraditionService.choose(village, TraditionService.CHIEF_ELIGIBILITY, option, game_data.get_absolute_day())
 	village.chief_individual_id = chief.id
 	village.chief_candidate_ids.clear()
 	var family_ids: Dictionary = {}
@@ -317,10 +356,23 @@ static func elect(
 		village.get_display_name(), chief.id, chief.name, " (parente del capo precedente)" if heir else "",
 		100.0 * total / float(inhabitants.size()) if not inhabitants.is_empty() else 0.0, inhabitants.size(),
 	])
-	AssignHouseService.assign_pending_residents(
-		world, individuals, game_data.get_absolute_day(), {}, "elezione del capo: %s" % chief.name
-	)
+	# Trasloco della famiglia all'arrivo del corteo (2026-12-13, ChiefProcessionService.start, chiamato dalla scena):
+	# fino ad allora la Capanna resta a chi c'è (AssignHouseService._assign_chief_houses).
+	village.chief_procession = {ChiefProcessionService.PENDING: true}
+	# Storia della partita (G4 la prima elezione, M1 le altre, 2026-12-12).
+	ChronicleService.on_chief_elected(game_data, village, chief, previous_chief_name(village, individuals, game_data))
 	return chief
+
+
+# Nome del capo precedente: dai morti, o tra i vivi (2026-12-13: decaduto senza Capanna, resta abitante). "" se nessuno.
+static func previous_chief_name(village: Village, individuals: Array, game_data: GameData) -> String:
+	var previous_id := village.previous_chief_individual_id
+	if previous_id < 0:
+		return ""
+	var living := _find(individuals, previous_id)
+	if living != null:
+		return living.name
+	return String(ChiefTrustService.find_death_record(previous_id, game_data).get("name", ""))
 
 
 static func _fraction(current: float, maximum: float) -> float:
@@ -346,15 +398,26 @@ static func on_finished(
 		member.skill_social = minf(member.skill_social + social_gain, HumanIndividual.SKILL_MAX)
 	var village := SocialRiteService._village_of(circle)
 	VillageCohesionService.add(village, rules.cohesion_gain, "elezione del capo")
-	var candidates := pick_candidates(present, rules, game_data)
 	if village == null:
 		return
+	# Corteo del capo (2026-12-13): i presenti seguiranno l'eletto alla Capanna.
+	village.chief_election_present_ids.clear()
+	for member in present:
+		village.chief_election_present_ids.append(member.id)
+	# Tutti gli adulti presenti ammessi dalla tradizione in vigore (alla prima elezione tutti: la finestra sceglie la
+	# tradizione e rifà i candidati); la finestra ne mostra i migliori. Nessuno ammesso: si richiama l'elezione.
+	var option := TraditionService.get_option(village, TraditionService.CHIEF_ELIGIBILITY) \
+		if TraditionService.is_chosen(village, TraditionService.CHIEF_ELIGIBILITY) else TraditionService.CHIEF_ANYONE
+	var pool := pick_candidates(present, rules, game_data, option, 0)
 	village.chief_candidate_ids.clear()
-	for candidate in candidates:
+	for candidate in pool:
 		village.chief_candidate_ids.append(candidate.id)
-	log_event("finisce all'edificio #%d: %d presenti, %d candidati per %s:" % [
-		circle.id, present.size(), candidates.size(), village.get_display_name()
+	var candidates := pool.slice(0, rules.candidate_count)
+	log_event("finisce all'edificio #%d: %d presenti, %d adulti eleggibili (tradizione '%s') per %s, i migliori:" % [
+		circle.id, present.size(), pool.size(), option, village.get_display_name()
 	])
+	if pool.is_empty():
+		log_event("  nessun adulto eleggibile tra i presenti: si richiama l'elezione.")
 	for candidate in candidates:
 		var parts: Array[String] = []
 		for skill_name in rules.candidate_skills:

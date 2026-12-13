@@ -629,8 +629,10 @@ static func try_chain_same_kind(individual: HumanIndividual) -> bool:
 		return false
 	var mode := JobChainService.MODE_TOWING if towing else JobChainService.MODE_SAME_KIND
 	var stats: Dictionary = {}
+	# Lavori "sempre per primi" (2026-12-12, richiesta utente: i "Porta alla banda" restavano in coda perché tutti
+	# restavano nella loro catena e nessuno passava dalla bacheca): accettati anche qui, e pick_job li sceglie per primi.
 	var job_filter := func(ctx: GameContext, job: Dictionary) -> bool:
-		return JobChainService.accepts(ctx, individual, job, mode, kind, stats)
+		return ALWAYS_FIRST_KINDS.has(String(job.get("kind", ""))) or JobChainService.accepts(ctx, individual, job, mode, kind, stats)
 	JobBoardTimingService.caller = "catena"
 	if bool(job_taker.call(individual, job_filter)):
 		# Il lavoro vero: se serve prima un attrezzo, la presa è la task corrente e il lavoro aspetta in coda (in fondo).

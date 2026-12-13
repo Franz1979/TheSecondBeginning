@@ -79,6 +79,9 @@ static func extractions_to_deplete_source(source: String, macro_state: MacroCell
 
 
 static func extractions_to_deplete(macro_state: MacroCellState, position: Vector2i) -> int:
+	# Roccia dipinta (2026-12-13): non si estrae.
+	if RockOutcropService.is_outcrop_rock(macro_state, position):
+		return 0
 	var rules := ResourceCalculator.get_density_rules(GameTypes.WorldObjectType.ROCK)
 	if rules == null or rules.extraction_units_per_extraction <= 0:
 		return 0

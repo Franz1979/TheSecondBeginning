@@ -56,6 +56,10 @@ var stream_fish_taken: Dictionary = {}
 # mai invalidata (posizioni e resource_quantity[ROCK] non cambiano). MAI persistita.
 var rock_stone_cache: Dictionary = {}
 var rock_stone_cache_built: bool = false
+# Rocce di un affioramento dipinto (2026-12-13, Roccia dipinta — RockOutcropService): Vector2i (posizione della roccia)
+# -> Building.id. Non si estraggono più. Registro RUNTIME, MAI persistito: lo rifanno il piazzamento e il caricamento
+# dalle Building.rock_cells (salvate), lo svuota la rimozione dell'edificio (cantiere annullato).
+var outcrop_rocks: Dictionary = {}
 # Guadi (2026-09-27, pathfinding step 1): microcelle di fiume attraversabili a piedi, Array[Vector2i]. Per ora sempre
 # vuoto (nessuna logica li genera); letto da PathfindingService. Salvato come stone_positions (chiave assente se vuoto).
 var ford_positions: Array = []

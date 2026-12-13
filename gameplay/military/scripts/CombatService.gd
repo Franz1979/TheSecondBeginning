@@ -368,6 +368,8 @@ static func kill_enemy(combatant: Combatant, world: World, now: float) -> void:
 		var quantity := int(loot[resource_name])
 		if quantity > 0:
 			entries[resource_name] = {"quantity": quantity, "decay_fraction": 0.0}
+	# Valore del bottino caduto (2026-12-13, attacco del capo): per la parte che la banda si porta via (fiducia).
+	BandRaidService.note_loot_dropped(party, loot)
 	if not entries.is_empty():
 		GroundPileService.drop_entries(game_data, party.macro_coords, position, entries, world)
 	game_data.expired_objects.append(_enemy_body_record(party, member, index, position, game_data))

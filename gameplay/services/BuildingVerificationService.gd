@@ -78,6 +78,10 @@ extends RefCounted
 # Criterio 13 (2026-10-31, Guado di pietre): un tipo con rules.requires_narrow_stream si piazza solo su un tratto del
 # ruscello largo 1, insenature escluse (StreamMicrocellService.is_ford_site); per lui, e solo per lui, il ruscello non è un ostacolo (Criteri 3-6).
 #
+# Criterio 17 (2026-12-13, Sbarramento sul ruscello): un tipo con rules.requires_stream si piazza solo su una microcella del
+# ruscello, insenature comprese; anche per lui il ruscello non è un ostacolo (Criteri 3-6). Il guado di pietre resta un
+# edificio che occupa la microcella, quindi lì non si piazza.
+#
 # Criterio 10 (2026-09-28, richiesta utente; dal 2026-10-04 sempre attivo nel piazzamento della Build Task — le piante
 # vive si abbattono solo con la task Cut): alberi e cespugli VIVI sulla microcella dell'edificio
 # (BuildingSiteClearingService.has_woody_vegetation; ceppi e piante morte non contano) la rendono non edificabile con
@@ -97,6 +101,9 @@ static func is_position_buildable(
 		return false
 	var cell: LiveMacroCell = placement["cell"]
 	var macro_coords := Vector2i(cell.macro_x, cell.macro_y)
+	# Criterio 16 (2026-12-13, Roccia dipinta): almeno rock_outcrop_min_rocks rocce intere attaccate (resolve_placement).
+	if RockOutcropService.is_outcrop_type(rules) and (placement.get("rock_cells", []) as Array).size() < rules.rock_outcrop_min_rocks:
+		return false
 	for microcell: Vector2i in placement["cells"]:
 		if not _is_position_clear(cell, microcell, current_absolute_day, macro_world, rules):
 			return false
@@ -107,6 +114,10 @@ static func is_position_buildable(
 
 		# Criterio 13 (2026-10-31, Guado di pietre): solo su un tratto del ruscello largo 1, mai su un'insenatura.
 		if rules.requires_narrow_stream and not StreamMicrocellService.is_ford_site(cell.stream_positions, microcell):
+			return false
+
+		# Criterio 17 (2026-12-13, Sbarramento sul ruscello): solo sulle microcelle del ruscello, di qualunque larghezza.
+		if rules.requires_stream and not cell.stream_positions.has(microcell):
 			return false
 
 		# Criterio 15 (2026-11-15, appezzamenti): accanto a un campo finito, dentro il suo quadrato (più campi: si sceglie).
@@ -204,6 +215,17 @@ static func resolve_placement(
 	if not BuildingFootprint.fits_in_macrocell(anchor, rect_size):
 		return {}
 	var placement := {"cell": resolved["cell"], "anchor": anchor, "cells": BuildingFootprint.cells(anchor, rect_size)}
+	# Roccia dipinta (2026-12-13): l'edificio è il gruppo di rocce intere attaccate a quella sotto il mouse (al massimo
+	# rock_outcrop_max_rocks, le più vicine), saltando quelle sotto un altro edificio. Il minimo lo controlla
+	# is_position_buildable (Criterio 16); un gruppo vuoto (non una roccia intera) lascia la sola microcella del mouse, che
+	# i criteri rifiutano.
+	if RockOutcropService.is_outcrop_type(rules):
+		var cell: LiveMacroCell = resolved["cell"]
+		var occupied: Variant = cell.path_obstacles.blocking_buildings if cell.path_obstacles != null else null
+		var group := RockOutcropService.collect_group(cell.macro_state, anchor, rules.rock_outcrop_max_rocks, occupied)
+		if not group.is_empty():
+			placement["cells"] = group
+			placement["rock_cells"] = group
 	# Guado sul gradino diagonale (2026-11-28): sulla Z del ruscello il guado prende anche la microcella compagna, scelta
 	# dal lato del cursore; i criteri del loop di is_position_buildable valgono anche per lei (libera, posto da guado).
 	if rules != null and rules.requires_narrow_stream:
@@ -271,7 +293,8 @@ static func _is_position_clear(cell: LiveMacroCell, microcell: Vector2i, current
 	return is_microcell_free(
 		Vector2i(cell.macro_x, cell.macro_y), cell.macro_cell, cell.macro_state, cell.river_positions, microcell, macro_world,
 		rules.buildable_on_water, rules.buildable_on_river, rules.buildable_on_stone, ignore_movement_buildings,
-		stacking and rules.allows_ground_beneath, stacking and rules.walkable, rules.requires_narrow_stream and not ignore_movement_buildings
+		stacking and rules.allows_ground_beneath, stacking and rules.walkable,
+		(rules.requires_narrow_stream or rules.requires_stream) and not ignore_movement_buildings
 	)
 
 

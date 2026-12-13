@@ -12,7 +12,9 @@ extends RefCounted
 #     per ora senza moltiplicatori;
 #   - eventi a somma diretta (add): talk TALK_GAIN, idea scoperta IDEA_GAIN, banchetto (futuro) +0.1;
 #   - nuovi arrivati (add_newcomers): media pesata con NEWCOMER_COHESION, contando solo chi non è INFANT o CHILD.
-# Effetti sul gioco (lealtà, abbandoni…) non ancora: per ora solo il valore e le statistiche.
+#   - rocce dipinte vive (apply_annual_outcrop_gain, 2026-12-13): a fine anno +BuildingRules.cohesion_per_rock_per_year
+#     (0,1) per ogni roccia dell'affioramento, al villaggio dell'edificio; si pareggia col calo a 50 × guadagno.
+# Effetti sul gioco: partenze sotto 15 e avvisi sotto 25/15 (CohesionDepartureService, 2026-12-12).
 
 const MIN_COHESION := 0.0
 const MAX_COHESION := 100.0
@@ -62,6 +64,22 @@ static func apply_annual_decay(folk: Folk) -> void:
 		return
 	for village in folk.villages:
 		add(village, -village.cohesion / DECAY_DIVISOR, "calo annuale")
+
+
+# Rocce dipinte (2026-12-13, richiesta utente): a fine anno ogni affioramento finito e vivo (Integrità almeno
+# rules.rock_outcrop_alive_ratio, cioè non sbiadito oltre metà) dà al suo villaggio cohesion_per_rock_per_year per roccia.
+static func apply_annual_outcrop_gain(folk: Folk, world: World) -> void:
+	if folk == null or world == null:
+		return
+	var gains := {}
+	for building in world.buildings:
+		if building.rules == null or building.rules.cohesion_per_rock_per_year <= 0.0 or not RockOutcropService.is_alive(building):
+			continue
+		gains[building.village_id] = float(gains.get(building.village_id, 0.0)) \
+			+ building.rules.cohesion_per_rock_per_year * float(building.rock_cells.size())
+	for village in folk.villages:
+		if gains.has(village.id):
+			add(village, float(gains[village.id]), "rocce dipinte")
 
 
 # Media semplice delle coesioni dei villaggi; 0 senza villaggi.

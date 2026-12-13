@@ -315,6 +315,9 @@ var live_product_collect_override: int = -1
 # Once di seme da tenere nel capanno del campo (2026-11-15, passo 3a — FieldSeedStoreService): -1 = regola generale,
 # 0 = nessuno, > 0 = valore suo. Salvato.
 var field_seed_level: int = -1
+# Livelli della scorta di ingredienti scelti a mano (2026-12-11, IngredientStockService): ingrediente -> once (a passi di
+# un vaso); chi manca si divide i vasi rimasti in parti uguali. Salvato.
+var ingredient_stock_levels: Dictionary = {}
 # Al lavoro insieme in questo terreno (2026-12-08, CropWorkerLimitService): -1 = regola generale (GameData.stock_crop_workers),
 # > 0 = valore suo. Salvato.
 var crop_worker_limit: int = -1
@@ -347,6 +350,10 @@ var plot_field_id: int = -1
 # tutte e due (BuildingFootprint.cells_of) e costa uno. NO_FORD_PARTNER = nessuna (tratto dritto, ogni altro edificio). Salvato.
 const NO_FORD_PARTNER := Vector2i(-1, -1)
 var ford_partner: Vector2i = NO_FORD_PARTNER
+# Rocce dell'affioramento (2026-12-13, richiesta utente — Roccia dipinta, BuildingRules.rock_outcrop_min_rocks): le
+# microcelle delle rocce che SONO l'edificio, in coordinate della macrocella, scelte al piazzamento (RockOutcropService.
+# collect_group); la prima è quella cliccata (micro_x/micro_y). Vuoto per ogni altro edificio. Salvato.
+var rock_cells: Array[Vector2i] = []
 # Materiali davvero usati per costruirlo (2026-11-15, materiali con opzioni): nome -> quantità consumata alla fine della
 # costruzione (es. corda di lino al posto di quella di fibre); vuoto = sconosciuti (salvataggi di prima, miglioramenti),
 # allora vale required_materials. Il recupero della demolizione ne rende metà. Salvato.

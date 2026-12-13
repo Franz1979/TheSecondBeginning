@@ -7,7 +7,9 @@
 ; grano (wheat_bread), a partite da 4. Tiene una scorta di combustibile (fuel_stock_min, come il focolare); semola e farina
 ; arrivano solo per l'ordine in corso (il forno non ha vasi); il prodotto resta nel buffer di uscita finché non si porta
 ; in magazzino (buffer di 40 pezzi: ci stanno due ordini pieni). Giare per l'acqua (2026-11-16, richiesta utente — acqua come
-; risorsa, passo 3a): Attrezzeria con 4 giare (1600 d'acqua), arrivano con «Rifornisci le Attrezzerie». Due ordini insieme (2026-12-10, richiesta utente; era uno) più 2 in coda, al massimo 20 pezzi (5 partite) per ordine. Vita 30 anni.
+; risorsa, passo 3a): Attrezzeria con 4 giare (1600 d'acqua), arrivano con «Rifornisci le Attrezzerie». Due ordini insieme (2026-12-10, richiesta utente; era uno) più 2 in coda, al massimo 20 pezzi (5 partite) per ordine. Vita 30 anni. Deposito 6 posti da 100 (2026-12-10, richiesta utente; era 4 da 50). Scorta di farine (2026-12-11, richiesta utente —
+; IngredientStockService): 8 vasi da semi nell'Attrezzeria, divisi tra semola e farine delle ricette sbloccate e tenuti
+; pieni da soli; gli ordini usano prima la scorta.
 [resource]
 script = ExtResource("1_clay_oven")
 lifespan_years = 40
@@ -17,8 +19,8 @@ building_name = "building_clay_oven"
 category = 4
 required_idea_id = "agriculture"
 required_labor = 2000
-storage_slot_count = 4
-storage_space_per_slot = 50
+storage_slot_count = 6
+storage_space_per_slot = 100
 accepted_categories = Array[int]([1, 3, 6])
 categories_locked = true
 required_materials = {
@@ -36,9 +38,13 @@ storage_accepts_recipe_materials_only = true
 production_max_quantity = 20
 production_concurrent_orders = 2
 production_max_orders = 4
-toolkit_tool_types = 1
+toolkit_tool_types = 2
 toolkit_units_per_type = 4
-toolkit_extra_tools = Array[String](["clay_jar"])
+toolkit_units_by_tool = {
+"seed_jar": 8
+}
+toolkit_extra_tools = Array[String](["clay_jar", "seed_jar"])
+ingredient_stock = true
 fire_risk_per_year = 0.03
 fire_burn_days = 4.0
 non_flammable = true

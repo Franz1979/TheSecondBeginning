@@ -87,6 +87,8 @@ func _resolve(individual: Variant, context: Dictionary) -> void:
 					LedAnimalService.finish(game_data, led_id)
 				DebugLogging.print_event("[TRANSFER] #%d %s: %s #%d nella %s #%d" % [individual.id, individual.name, species,
 					moving.id, building.building_type_name, building.id])
+				DebugLogging.print_birth("[NASCITE] %s #%d portato da %s nella %s #%d" % [species, moving.id, individual.name,
+					building.building_type_name, building.id])
 				continue
 			var animal := KeptAnimalService.keep_animal(game_data, building, entry)
 			if led_id >= 0:
@@ -130,6 +132,7 @@ func _resolve(individual: Variant, context: Dictionary) -> void:
 		if moving != null:
 			DebugLogging.print_event("[TRANSFER] #%d %s: nessun posto per %s #%d, ucciso sul posto" % [individual.id,
 				individual.name, species, moving.id])
+			DebugLogging.print_birth("[NASCITE] %s #%d: all'arrivo nessun posto, ucciso sul posto" % [species, moving.id])
 			DomesticTransferService.kill_on_spot(game_data, moving, building)
 			if led_id >= 0:
 				LedAnimalService.finish(game_data, led_id)

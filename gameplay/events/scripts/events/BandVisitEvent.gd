@@ -42,6 +42,9 @@ const ERA_MIN_WEAPONS: Dictionary = {
 	"paleolithic": ["wooden_spear", "stone_knife"],
 	"neolithic": ["wooden_spear", "stone_knife", "stone_axe", "bow", "stone_spear"],
 }
+# Prova della banda che non tratta (2026-12-13, richiesta utente): lanciata dalla barra di debug arriva sempre bellicosa
+# e affamata (BandTalkService.refuses_talk). Il sorteggio automatico non cambia. Da rimettere a false dopo le prove.
+const DEBUG_FORCE_NO_TALK: bool = true
 const STEP_AHEAD_CHANCE: float = 0.25
 const STEP_AHEAD_WEIGHT: float = 8.0
 # Fame (2026-12-03, richiesta utente): tirata all'arrivo, fissa per tutta la sosta (non cresce aspettando). Stagione ->
@@ -80,6 +83,10 @@ func apply(context: RandomEventContext) -> bool:
 	party.band_hunger = roll_hunger(SeasonCalculator.get_season_for_day(context.game_data.current_day))
 	var strength_tier := BandVisitService.strength_tier(party, context.game_data, context.world, context.human_individuals)
 	party.band_nature = roll_nature()
+	if DEBUG_FORCE_NO_TALK and bool(context.params.get(RandomEventService.PARAM_FROM_DEBUG, false)):
+		party.band_nature = VisitorTypes.BandNature.WARLIKE
+		if party.band_hunger == VisitorTypes.BandHunger.FED:
+			party.band_hunger = VisitorTypes.BandHunger.HUNGRY
 	party.band_attitude = attitude_score(strength_tier, party.band_hunger, party.band_nature)
 	# Storico (2026-12-04, pannello militare): annotata da subito, completata quando se ne va.
 	BandHistoryService.record_arrival(context.game_data, party, strength_tier)

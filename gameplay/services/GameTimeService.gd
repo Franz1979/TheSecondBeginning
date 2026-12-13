@@ -7,7 +7,7 @@ extends RefCounted
 # _run_annual_human_conception sotto). Riattivabili a `true` senza dover riscrivere nulla. Non
 # tocca "[HUMAN MORTALITY DEBUG]" (diagnostico per-individuo, tag distinto, non menzionato dalla
 # richiesta) né alcun'altra logica dei due service.
-const DEBUG_LOG_MORTALITY := true
+const DEBUG_LOG_MORTALITY := false
 const DEBUG_LOG_COUPLING := false
 # Log spenti il 2026-11-09 (richiesta utente: restano accesi solo concepimento e parto): [HUMAN DEATH]/[DEATH LOG]/
 # [DEAD BODY LOG] e gli altri di questo file ([RANDOM EVENTS], [EXPIRED OBJECTS CLEANUP]). Riattivabili a true.
@@ -195,6 +195,16 @@ func _on_day_advanced(_checkpoint_ran: bool) -> void:
 	StarVigilService.on_day_advanced(_world, _game_data, _human_individuals)
 	# Fiducia nel capo (2026-12-09): chi diventa ragazzo prende quella dei genitori.
 	ChiefTrustService.on_day_advanced(_human_individuals, _game_data)
+	# Giudizio del capo (2026-12-12): giorni di fame e senza casa dell'anno.
+	ChiefJudgmentService.on_day_advanced(_human_individuals, _game_data)
+	# Rivolta (2026-12-12, passo R1): avviso dello scontento e scatto della rivolta.
+	ChiefRevoltService.on_day_advanced(_human_individuals, _game_data)
+	# Capanna del capo persa (2026-12-13): scadenza dei 180 giorni e avvisi.
+	ChiefHutLossService.on_day_advanced(_world, _game_data, _human_individuals)
+	# Partenze per coesione bassa (2026-12-12): avvisi gialli sotto 25 e sotto 15.
+	CohesionDepartureService.on_day_advanced(_game_data)
+	# Storia della partita (G7, 2026-12-12): traguardi di popolazione.
+	ChronicleService.check_population(_game_data, _human_individuals.size())
 	# Decadimento giornaliero dei pensieri nelle idee non attive (2026-09-21, richiesta utente) —
 	# INCONDIZIONATO come gli altri _advance_daily_* sopra; IdeaDecayService agisce solo sulle voci
 	# scadute di Folk.idea_decay_due_day. Nessun refresh UI: il TechTreePanel ricalcola tutto ad ogni
@@ -522,8 +532,9 @@ func _log_random_event_roll(report: Dictionary) -> void:
 
 # Scatena subito un evento (barra di debug), senza vincoli di sorteggio: stesso percorso dell'applicazione
 # programmata (effetti + popup).
+# Parametro RandomEventService.PARAM_FROM_DEBUG (2026-12-13): l'evento sa di essere stato lanciato dalla barra di debug.
 func trigger_random_event_now(event_id: String) -> void:
-	_apply_random_event(event_id, {})
+	_apply_random_event(event_id, {RandomEventService.PARAM_FROM_DEBUG: true})
 
 
 func _apply_random_event(event_id: String, params: Dictionary) -> void:
@@ -990,7 +1001,10 @@ func _on_year_rolled_over() -> void:
 	# Coesione (2026-10-14): calo annuale, poi le serie di fine anno per le statistiche (popolazione, coesione, medie,
 	# influenze, edifici), prima della determinazione della mortalità: StatisticsSnapshotService.
 	VillageCohesionService.apply_annual_decay(_human_folk)
+	VillageCohesionService.apply_annual_outcrop_gain(_human_folk, _world)
 	StatisticsSnapshotService.record_year_end(_game_data, _human_individuals, _human_folk, _world)
+	# Storia della partita (M5/G8, 2026-12-12): morti raggruppate dell'anno appena finito.
+	ChronicleService.on_year_end(_game_data, _human_individuals.size())
 	# Ossario (2026-11-14): i sepolti da OSSUARY_YEARS anni liberano il posto nel cumulo.
 	BodyBurialService.move_old_to_ossuary(_world, _game_data.year)
 	_run_annual_human_mortality_determination()
@@ -1176,11 +1190,16 @@ func _kill_individual(
 	BodyBurialService.put_down_carried_body(individual)
 	# Morto per la ferita da battaglia (2026-12-07): nel resoconto della banda passa tra gli uccisi.
 	BandFightService.on_villager_died(individual, _game_data, cause)
+	# Fiducia nel capo (2026-12-12, eventi puntuali): disgrazie del villaggio e lutto dei familiari, prima che il morto
+	# esca dalla lista.
+	ChiefTrustService.on_death(individual, cause, _human_individuals)
 	# Attrezzi della cintura (2026-10-19, richiesta utente): non finiscono nella tomba, cadono in un mucchio accanto al
 	# corpo con i loro usi residui e tornano in magazzino come ogni mucchio (PileJobProvider). Zaino e vestiario no.
-	GroundPileService.drop_entries(
-		_game_data, individual.home_macro_coords, individual.position, individual.take_equipped_tools_as_entries(), _world
-	)
+	# Chi parte (LEFT_VILLAGE, 2026-12-12) se li porta via.
+	if cause != DeathTypes.DeathCause.LEFT_VILLAGE:
+		GroundPileService.drop_entries(
+			_game_data, individual.home_macro_coords, individual.position, individual.take_equipped_tools_as_entries(), _world
+		)
 	_game_data.death_events.append({
 		"individual_id": individual.id,
 		"name": individual.name,
@@ -1197,6 +1216,8 @@ func _kill_individual(
 		# Villaggio al momento della morte (2026-10-12, statistiche per villaggio), -1 = nessuno. Non ricostruibile dopo.
 		"village_id": individual.village_ref.id if individual.village_ref != null else -1,
 	})
+	# Storia della partita (M6, 2026-12-12): decano o maestro.
+	ChronicleService.on_individual_died(_game_data, individual, cause, age_at_death, _human_individuals)
 	# Log di verifica SEPARATO dal riepilogo "[HUMAN DEATH]" (mai toccato, richiesta esplicita) —
 	# conferma che l'evento è stato davvero registrato in game_data.death_events e mostra il
 	# conteggio totale accumulato (utile anche per controllare che sopravviva a un save/load).
@@ -1260,19 +1281,20 @@ func _kill_individual(
 		},
 	}
 	# Rapito (2026-12-06): nessun corpo; il record serve solo per i parenti nell'evento di felicità sotto.
-	if cause != DeathTypes.DeathCause.KIDNAPPED:
+	if not DeathTypes.leaves_alive(cause):
 		_game_data.expired_objects.append(body_record)
 	# Log di verifica, stesso stile/scopo di "[DEATH LOG]" sopra per death_events — conferma che il
 	# record è stato registrato in game_data.expired_objects e mostra il conteggio totale.
-	if DebugLogging.ENABLED and DEBUG_LOG_DEATHS and cause != DeathTypes.DeathCause.KIDNAPPED:
+	if DebugLogging.ENABLED and DEBUG_LOG_DEATHS and not DeathTypes.leaves_alive(cause):
 		print("[DEAD BODY LOG] registrato: %s (totale oggetti scaduti finora: %d)" % [
 			_game_data.expired_objects[-1], _game_data.expired_objects.size()
 		])
 	# Morte (2026-10-10, richiesta utente — evento di felicità): tutto il villaggio perde felicità, i parenti (partner,
 	# genitori, figli, dal record del corpo appena registrato) di più al posto del valore del villaggio. Si somma
 	# all'eventuale calo successivo per il corpo rimasto insepolto (_apply_unburied_penalty).
+	# Chi parte (LEFT_VILLAGE, 2026-12-12) non è un lutto: nessun calo di felicità.
 	var death_rules := HumanVitalsInteractionService.get_human_rules(individual)
-	if death_rules != null:
+	if death_rules != null and cause != DeathTypes.DeathCause.LEFT_VILLAGE:
 		HumanVitalsInteractionService.apply_happiness_event(
 			_human_individuals, -death_rules.death_village_happiness_loss,
 			BodyBurialService.get_relative_ids(body_record, _human_individuals),
@@ -1439,4 +1461,9 @@ func _apply_daily_illness_deaths() -> void:
 # Placeholder: nessuna reazione ancora, solo il collegamento richiesto (vedi doc di testa al
 # file). Prossimo consumo reale probabilmente qui, quando arriverà una logica per-stagione.
 func _on_season_ended(season: GameTypes.Season) -> void:
-	pass
+	# Partenze per coesione bassa (2026-12-12, CohesionDepartureService): sotto 15 parte un nucleo per villaggio.
+	CohesionDepartureService.on_season_changed(_human_individuals, _game_data, _world, _leave_village)
+
+
+func _leave_village(individual: HumanIndividual) -> void:
+	kill_individual_now(individual, DeathTypes.DeathCause.LEFT_VILLAGE)

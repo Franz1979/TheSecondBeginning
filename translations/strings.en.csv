@@ -16,6 +16,9 @@ build_bar_earthwork_tooltip,Earthwork
 building_palisade,Palisade
 build_bar_palisade_tooltip,Palisade
 build_bar_palisade_description,Sharpened stakes set in an earth bank.
+building_stream_barrier,Stream barrier
+build_bar_stream_barrier_tooltip,"Stream barrier: stakes driven into the streambed, water flows through but people don't. Closes the enclosure where it meets a stream. Only on stream water, never on a ford; gives way before the palisade"
+build_bar_stream_barrier_description,Lashed stakes driven into the streambed.
 building_gate,Gate
 build_bar_gate_tooltip,Gate
 build_bar_gate_description,"Opening in the wall with two leaves: open you pass, closed you don't."
@@ -99,8 +102,13 @@ task_assignment_tooltip,Assignment
 task_assignment_dialog_title,Task assignment
 task_assignment_list_section,Queued
 task_assignment_list_section_count,Queued · {count} jobs
+task_assignment_list_section_count_ready,Queued · {count} jobs ({ready} assignable)
 task_assignment_list_empty,No queued tasks
+task_assignment_list_empty_assignable,No assignable jobs: everything in the queue is stalled or locked.
+task_assignment_assignable_only_tooltip,Hides the jobs nobody can take right now: stalled ones and the ones you locked.
+task_assignment_assignable_only,Show only\nassignable
 task_assignment_lock,Lock
+task_assignment_lock_group_tooltip,Lock all {count} jobs in the group.
 task_assignment_unlock,Unlock
 task_assignment_locked,Locked
 task_assignment_waiting,Awaiting assignment
@@ -343,16 +351,16 @@ building_status_demolition_in_progress,Being demolished
 build_bar_demolish_tooltip,Demolish: pick a building on the map. It keeps working until an individual starts demolishing it (right-click with an individual selected).
 demolish_pick_banner_text,🧨 Demolish: click a building (Esc to cancel)
 building_demolish_button,Demolish
-building_influence_political_tooltip,"Political influence: radius {radius}"
-building_influence_political_none_tooltip,No political influence
-building_influence_cultural_tooltip,"Cultural influence: radius {radius}"
-building_influence_cultural_none_tooltip,No cultural influence
-building_influence_religious_tooltip,"Religious influence: radius {radius} · Sanctity {points} / {next}"
-building_influence_religious_none_tooltip,No religious influence
-building_influence_religious_max_tooltip,"Religious influence: radius {radius} · Sanctity {points}"
-building_influence_no_rite_tooltip,No rite for over a year: −{loss} sanctity per year
-notification_influence_religious_level_up,"{building}: religious influence rises to radius {radius}."
-notification_influence_religious_level_down,"{building}: religious influence drops to radius {radius}."
+building_influence_political_tooltip,Political coverage: radius {radius}
+building_influence_political_none_tooltip,No political coverage
+building_influence_cultural_tooltip,Cultural coverage: radius {radius}
+building_influence_cultural_none_tooltip,No cultural coverage
+building_influence_religious_tooltip,Religious coverage: radius {radius} → {next_radius} ({points}/{next})
+building_influence_religious_none_tooltip,No religious coverage
+building_influence_religious_max_tooltip,Religious coverage: radius {radius} (max)
+building_influence_no_rite_tooltip,No rite for over a year: coverage loses {loss} points per year
+notification_influence_religious_level_up,{building}: religious coverage grows to radius {radius}.
+notification_influence_religious_level_down,{building}: religious coverage shrinks to radius {radius}.
 notification_auto_progress_completed,{building}: {resource} ×{quantity} ready
 notification_processing_station_full,{building} full: {resource} taken to the warehouse
 building_cancel_site_button,Cancel construction
@@ -364,7 +372,7 @@ building_not_yet_built,Not yet built
 building_built_year_unknown,Built: year unknown
 building_stored_label,Stored: {entries}
 building_residents_caption,Residents
-building_influence_received_label,"Influence received: {types}"
+building_influence_received_label,Coverage received: {types}
 building_influence_received_none,none
 building_heating_label,Heating: {state}
 building_soup_none,Marrow and toasted seed soup: none
@@ -404,6 +412,8 @@ map_legend_trap_fish_trap,Fish trap
 map_legend_trap_drop_basket,Drop basket
 map_legend_trap_hunting_funnel,Hunting funnel
 map_legend_trap_broken,"Broken trap (type colour, faded)"
+map_legend_resources_none,Nothing known in the explored part of this area.
+map_legend_resources_hint,Click to show it on the map (faded: used up for now)
 map_legend_water_band,No-thirst band: no water lost here
 map_legend_water_access,Bank: drink and fill the waterskin
 map_legend_water_shelter,Jar shelter with water: drink here
@@ -855,6 +865,8 @@ building_info_production_multipliers,"Labor ×{labor}, fuel ×{fuel}"
 building_info_max_durability,Max integrity: {value}
 building_info_political_radius,Political radius: {radius}
 building_info_cultural_radius,Cultural radius: {radius}
+building_info_cultural_radius_per_rock,Cultural radius: {radius} + 1 every {rocks} rocks
+building_info_religious_radius_per_rock,Religious radius: {radius} + 1 every {rocks} rocks
 help_explore_task,"assign the Explore task to the selected individual: two legs in a random direction, looking around, then back to the starting point (not for children)"
 task_activity_explore,explore
 task_activity_talk,chat
@@ -914,8 +926,8 @@ task_bury_activity_funeral,Funeral of {name}
 building_info_burial_capacity,Capacity: {max} buried
 building_buried_entry,{name} · year {year}
 building_info_ossuary,"Ossuary: the bones of {count} dead, rearranged after {years} years"
-building_sacredness,Sacredness {points} / {next} · radius {radius} (+{bonus})
-building_sacredness_max,Sacredness {points} · radius {radius} (+{bonus})
+building_sacredness,Religious coverage: radius {radius} → {next_radius} ({points}/{next})
+building_sacredness_max,Religious coverage: radius {radius} (max)
 building_sacredness_radius,Radius: {radius} (+{bonus})
 building_info_religious_radius_range,"Religious radius: base {base}, max {max}"
 task_procession_name,Procession
@@ -1386,6 +1398,7 @@ pending_stock_bedding_blocked,"Bedding full, or no storage with straw"
 pending_stock_manure_blocked,"No manure to take away, or no manure heap or Pit with room"
 pending_stock_live_product_blocked,"Nothing to collect, or no storage with room"
 pending_stock_field_seed_blocked,"Shed full, or no storage with these seeds"
+pending_stock_ingredient_blocked,"Workstation jars full, or no storage with this ingredient"
 pending_stock_field_seed_remove_blocked,No storage with room for these seeds
 warehouse_food_days_name,Food
 warehouse_food_days_auto_tooltip,"Minimum days of autonomy: below this value the warehouse has free raw meat cooked (beyond what processing needs), then any food gathered in the work areas. Food already being processed counts as arriving."
@@ -1466,7 +1479,7 @@ pending_village_without_center,{village}: no center
 pending_village_without_center_detail,Build a new Pebble circle to restore it.
 statistics_scope_label,Show:
 statistics_scope_folk,{folk} (whole people)
-statistics_tab_influence,Traditions
+statistics_tab_influence,Influence
 statistics_tab_parameters,Vitals
 statistics_caption_current_parameters,Current averages
 statistics_caption_parameters_per_year,Averages per year
@@ -1545,6 +1558,13 @@ pending_stock_water_missing,"{count} jars missing in the warehouses to keep the 
 building_info_shelter_target_general,Wanted level:
 building_info_shelter_target_own,Wanted level:
 building_info_shelter_target_excluded,"Wanted level: excluded from the WM"
+building_ingredient_stock_title,Quantity in the building:
+building_ingredient_stock_tooltip,"How much to keep ready in the oven: water in the jars, semolina and flours in the seed jars.\nWhen one drops below half, someone brings it back to full.\nWhoever bakes uses what is there first: they go to the oven and start right away, bringing only what is missing.\nEach quantity stops at what the containers present can hold."
+building_ingredient_stock_row_tooltip,"How much to keep ready in the oven, one jar (50) at a time.\nWith — no stock: it only arrives for the order in progress."
+building_ingredient_stock_default_tooltip,D = equal share: the jars are split evenly among the ingredients you can already use.
+building_ingredient_stock_reset_tooltip,Back to the equal share
+building_ingredient_stock_no_jars,The seed jars are missing: they arrive with «Restock toolkits» in Stock management.
+building_ingredient_stock_few_jars,Not all the seed jars are here: the stock stops at what the jars present can hold.
 building_info_shelter_target_tooltip,"Water to keep in this building. When it drops below, at the inventory the WM orders to fill the jars needed (a travois is required). Changing the value gives this building its own instead of the village default; 0 = the WM fills it only when an order already on the building runs out of water (the shelter never). Each trip brings back a full jar (400)."
 building_info_shelter_target_reset,Back to the village default (Stock management)
 warehouse_rule_water_tooltip,"Water to keep in buildings with jars, by type (water shelter, oven…). When a building drops below its level, the inventory starts an order that fills the jars needed (a travois is required). Shelters also take empty jars from the storage; other buildings only use the jars in their toolkit. Each building can have its own level in its panel. 0 = off: the oven is filled only when an order already on it lacks water, and a queued recipe with water stays stuck until you fill it by hand."
@@ -1552,6 +1572,11 @@ drawer_order_water_row,{building}: fill {quantity} jars
 pending_stock_water_blocked,Shelter not available or no jar to fill
 building_teaching_stump,Teaching stump
 build_bar_teaching_stump_tooltip,"Teaching stump: built where a tree has been cut down, the stump becomes the elder's seat"
+building_painted_rock,Painted rock
+build_bar_painted_rock_tooltip,"Painted rock: made on a group of at least 4 intact touching rocks (up to 12), which can no longer be quarried. It cannot be demolished"
+quarry_reject_painted_rock,This rock is painted: it cannot be quarried
+notification_building_not_demolishable,This building cannot be demolished
+build_blocked_needs_rock_outcrop,It needs at least {min} intact rocks touching each other, never touched by the quarry
 building_category_cultural,Cultural
 building_category_recreational,Recreational
 build_blocked_needs_tree_stump,Needs a microcell with at least one cut tree (a stump)
@@ -1578,12 +1603,15 @@ job_postponed_material,"Postponed by {name}: missing {materials}"
 job_held_in_queue,"In {name}'s queue: next up"
 build_blocked_collect_pebbles_first,Collect the pebbles on the ground first
 build_blocked_door_obstacle,There is an obstacle in front of the door: rotate the building
-building_tradition,Tradition {points} / {next} · radius {radius} (+{bonus})
-building_tradition_max,Tradition {points} · radius {radius} (+{bonus})
-building_authority,Authority {points} / {next} · radius {radius} (+{bonus})
-building_authority_max,Authority {points} · radius {radius} (+{bonus})
-building_influence_no_lesson_tooltip,No lesson for over a year: −{loss} tradition per year
-building_influence_no_meeting_tooltip,No meeting for over a year: −{loss} authority per year
+building_tradition,Cultural coverage: radius {radius} → {next_radius} ({points}/{next})
+building_tradition_max,Cultural coverage: radius {radius} (max)
+building_authority,Political coverage: radius {radius} → {next_radius} ({points}/{next})
+building_authority_max,Political coverage: radius {radius} (max)
+building_authority_fixed,Political coverage: radius {radius}
+building_tradition_fixed,Cultural coverage: radius {radius}
+building_sacredness_fixed,Religious coverage: radius {radius}
+building_influence_no_lesson_tooltip,No lesson for over a year: coverage loses {loss} points per year
+building_influence_no_meeting_tooltip,No meeting for over a year: coverage loses {loss} points per year
 task_oral_lesson_name,Oral teaching
 material_fuel_label,fuel
 building_feast_ground,Feast ground
@@ -1860,6 +1888,10 @@ chief_election_trust,Average trust: {trust}%
 chief_election_trust_tooltip,"Trust the village would start with in this chief, on average. Everyone feels it their own way: the more the chief surpasses them in the candidates' skills, the more they trust; the chief's family a bit more."
 chief_election_elect,Elect
 chief_election_elect_tooltip,"Elect {name} chief of the village."
+chief_election_tradition,Village tradition:
+chief_election_tradition_tooltip,"Who can be elected chief. Chosen now, at the first election, and fixed together with the chief when you press Elect; then it stays the village tradition (shown in the Story of the game)."
+chief_election_tradition_locked_tooltip,Tradition already chosen by the village: it applies to every election. It can be changed by the Great council.
+chief_election_no_candidates,No candidate among those present.
 notification_chief_elected,"{name} is the new chief of {village}"
 individual_chief_title,Chief of {village}
 notification_chief_gone,"Chief {name} is gone: {village} will elect a new chief"
@@ -1870,6 +1902,10 @@ notification_political_rite_quarrel,{rite}: the meeting ended in a quarrel
 notification_star_vigil_clear,"Star vigil: clear sky, the village saw the stars"
 notification_star_vigil_seen_by_guide,"Star vigil: cloudy sky, but the guide spotted a star through the clouds"
 notification_star_vigil_cloudy,"Star vigil: cloudy sky, no stars"
+notification_star_vigil_skipped_no_guide,Star vigil skipped: nobody can lead it. The village loses faith and cohesion
+notification_star_vigil_skipped_not_started,Star vigil skipped: it never began. The village loses faith and cohesion
+notification_star_vigil_skipped_few_people,Star vigil skipped: too few people at the circle. The village loses faith and cohesion
+notification_star_vigil_skipped_guide_absent,Star vigil skipped: the guide did not come. The village loses faith and cohesion
 building_selection_village_center,This building is the village center
 individual_loyalty_frozen_tooltip,Trust is born when the village elects a chief
 individual_loyalty_child_tooltip,"Children have no opinion on the chief yet: trust is born as teenagers, from their parents' trust"
@@ -1897,9 +1933,9 @@ star_vigil_next_label,Star vigil in {days} days
 star_vigil_today_label,Star vigil today
 star_vigil_state_announced,"announced, led by {guide}"
 star_vigil_all_seasons,Vigil: all seasons
-star_vigil_seasons_tooltip,"The Star vigil takes place by itself on the last day of every checked season. In an unchecked season the vigil is skipped: the village loses some faith and cohesion."
+star_vigil_seasons_tooltip,"The Star vigil takes place by itself on the last day of every checked season. In an unchecked season it doesn't take place: no benefits, but no loss either. If a checked season is skipped instead (no guide, too few people at the circle), the village loses some faith and cohesion."
 star_vigil_state_planned,planned
-star_vigil_state_skipped,season unchecked: it will be skipped
+star_vigil_state_skipped,season unchecked: it won't take place
 star_vigil_state_called,"called: the village is walking to the circle, led by {guide}"
 star_vigil_state_running,"under way, led by {guide}"
 season_winter,Winter
@@ -2124,7 +2160,7 @@ idea_village_defense,Village Defense
 idea_village_defense_summary,"Discovered by suffering the first raid. The village learns to defend itself; it opens the way to Fortifications."
 idea_village_defense_description,"After a band has carried off the fruit of our labor, we understand that working is not enough: we must also be able to defend ourselves."
 idea_fortifications,Fortifications
-idea_fortifications_summary,"Unlocks the palisade and the gate."
+idea_fortifications_summary,"Unlocks the palisade, the gate and the stream barrier."
 idea_fortifications_description,"Those who have learned to defend themselves understand that an enclosure of sturdy stakes keeps raiders away better than any guard."
 idea_advanced_traps,Advanced Traps
 idea_advanced_traps_summary,"Pens and traps that catch large animals alive, to be brought to the pen."
@@ -2188,7 +2224,7 @@ building_info_toolkit_seed_jars,"Holds seed jars: only the ones set up here take
 carried_resource_tooltip_wild_seeds,Wild barley
 toolkit_reject_container_in_use,{tool}: it holds seeds that won't fit elsewhere. Take them out of the storage first.
 toolkit_reject_container_category,{tool}: this storage doesn't accept Grain so the seeds couldn't go in. Enable the category to set it up.
-toolkit_storage_tooltip,"Storage toolkit: seed jars are set up here (click a jar in the storage, or the stock manager rule «Restock the toolkits»). Only jars set up here take in seeds, 50 ounces each, and the seeds take no other room. A jar can be set up only if the storage accepts Raw materials; if you turn them off later, the seeds already inside stay but no more come in. Every ounce going in or out wears the jar: when it breaks, the seeds that don't fit in the other jars are lost. A jar can't be removed if its seeds wouldn't fit in the others."
+toolkit_storage_tooltip,"Storage toolkit: seed jars are set up here (click a jar in the storage, or the stock manager rule «Restock toolkits»). Only jars set up here take in seeds, 50 ounces each, and the seeds take no other room. A jar can be set up only if the storage accepts Raw materials; if you turn them off later, the seeds already inside stay but no more come in. Every ounce going in or out wears the jar: when it breaks, the seeds that don't fit in the other jars are lost. A jar can't be removed if its seeds wouldn't fit in the others."
 discovery_grant_waiting_title,Idea waiting: {idea}
 discovery_grant_waiting_line,"The village is ready for «{idea}», but it still needs {missing}. It will come on its own once that is completed."
 domestic_plant_barley,Barley
@@ -2209,7 +2245,7 @@ toolkit_container_fill_water,"Water in the jars: {quantity} / {capacity}"
 toolkit_containers_empty_water,no water jars
 toolkit_container_click_return_water,Click: put an empty water jar back in storage
 toolkit_container_click_blocked_water,"All jars hold water: none can be removed"
-toolkit_storage_tooltip_water,"Building jars: water jars are set up here (click a jar in the storage, or the stock manager rule «Restock the toolkits»). Water stays only in the jars set up here, 400 each, and takes no other room. Jars are filled at the river bank or at a water shelter: every trip wears the jar by one use. A jar can't be removed if its water wouldn't fit in the others."
+toolkit_storage_tooltip_water,"Building jars: water jars are set up here (click a jar in the storage, or the stock manager rule «Restock toolkits»). Water stays only in the jars set up here, 400 each, and takes no other room. Jars are filled at the river bank or at a water shelter: every trip wears the jar by one use. A jar can't be removed if its water wouldn't fit in the others."
 building_info_toolkit_seed_jar_count_water,"Water jars: up to {max} ({capacity} water)"
 building_info_toolkit_water_jars,"Holds water jars: water stays only in this building's jars"
 toolkit_tooltip_max,At most {max} here
@@ -2224,6 +2260,7 @@ warehouse_rule_field_seeds,Seeds in the fields
 warehouse_rule_field_seeds_tooltip,"Ounces of each domestic seed to keep in the shed of every field that sows it: the WM brings them from the granary and takes away seeds the shed no longer keeps. A field can have its own value. 0 = none."
 warehouse_rule_field_seeds_empty,No plant domesticated yet.
 drawer_order_field_seed_row,"{building}: shed, bring {quantity} {resource}"
+drawer_order_ingredient_stock_row,"{building}: stock, bring {quantity} {resource}"
 drawer_order_field_seed_remove_row,"{building}: shed, take away {quantity} {resource}"
 pending_stock_feeder,Feeders to restock
 pending_stock_feeder_missing,"No diet food in the warehouses for: {buildings}"
@@ -2249,7 +2286,7 @@ building_field_care_threshold_own,Fertility threshold
 field_care_none,Nothing
 field_care_fallow,Fallow
 field_care_retill,Re-tilling
-field_care_tooltip,"What to do when the field's fertility, counted after the harvest, is below the threshold. Fallow: the field skips the coming sowing and recovers 20%. Re-tilling: decided at the start of the harvest season; each lot is re-tilled with a pickaxe once reaped, +30% for the whole field (4 lots of 8 = +15%). When sowing starts, unfinished re-tilling is cancelled and does not count."
+field_care_tooltip,"What to do when fertility drops below the threshold.\nFallow: the field goes unsown for a year and fertility recovers 20%.\nRe-tilling: after the harvest each lot is turned over with the pickaxe, before the next sowing. Up to +30% without losing the harvest. Lots not finished in time give nothing.\nNothing: the field is always sown and fertility keeps dropping."
 field_care_threshold_tooltip,Fertility (%) below which field care starts.
 warehouse_rule_field_care,Field care
 warehouse_rule_field_care_threshold,Fertility threshold (%)
@@ -2346,6 +2383,12 @@ discovery_first_wild_oats_p2,"It grows like a weed wherever the ground has been 
 idea_spinning,Spinning
 idea_spinning_summary,Some plants have long fibres that can be twisted into thread.
 idea_spinning_description,"Looking at the stems of wild plants, the group notices that some hold long, strong fibres: beaten and twisted, they become a thin thread. People learn to recognise flax."
+idea_weaving,Weaving
+idea_weaving_summary,Threads interlaced together become cloth and nets.
+idea_weaving_description,"By crossing threads one over and one under, the group discovers they can be joined into a fabric: first small strips and mats made by hand, then denser cloth."
+idea_cave_painting,Cave painting
+idea_cave_painting_summary,Animals and stars are painted on the rock for everyone to see.
+idea_cave_painting_description,"With ochre and charcoal from the fire, someone traces the outline of an animal on the rock. The others stop to look: that wall tells of hunts, stars and ancestors, and becomes a place to learn and to pray."
 carried_resource_tooltip_wild_flax,Wild flax seeds
 carried_resource_tooltip_flax_rope,Flax rope
 carried_resource_tooltip_flax_seeds,Flax seeds
@@ -2539,6 +2582,10 @@ building_kept_move_all,Move all
 building_kept_move_all_cancel,Cancel move
 building_kept_move_all_tooltip,"Carry all animals to other {building} with room (Transfer animals job, Husbandry row). There is room for {fits} of {count} now: the others wait here until room frees up. Also useful to empty the building before demolishing it."
 building_kept_move_all_cancel_tooltip,Cancel moving the animals not yet picked up.
+building_kept_slaughter_all,Slaughter all
+building_kept_slaughter_all_cancel,Cancel slaughter
+building_kept_slaughter_all_tooltip,"Order the slaughter of all animals in the building (Slaughter job, Husbandry row). Once the building is empty you can change its species."
+building_kept_slaughter_all_cancel_tooltip,Cancel the slaughter of all animals in the building not yet picked up.
 notification_domestic_animal_extinct,"{domestic}: extinct, no domestic animal is left. To get it back, catch wild ones alive ({wild}) and keep them in the {shelter}: their young will be born domestic."
 notification_domestic_plant_extinct,"{domestic}: extinct, no domestic seed is left in storage or in the fields. To get it back, sow {wild} in the {garden}: the harvest will give domestic seed again."
 options_show_grid,Show the microcell grid
@@ -2620,6 +2667,17 @@ advice_cage_shelter_full_p2,"The more points you have, the longer caged animals 
 advice_cage_shelter_full_tip_slaughter,"Slaughter the extra males and the old animals, keep one adult male and young females: lose a few points now so you don't lose more later."
 advice_cage_shelter_full_tip_threshold,Turn on «Slaughter above» on the shelter.
 advice_cage_shelter_full_tip_build,Build another cage shelter.
+advice_star_vigil_at_risk_title,The star vigil will be skipped
+advice_star_vigil_at_risk_p1,"In {days} days, at the end of {season}, the village expects the star vigil, but today it would be skipped. A checked vigil that is skipped costs everyone faith and the village cohesion."
+advice_star_vigil_at_risk_no_guide,"Nobody can lead it: it needs a healthy mature or elderly adult with Ritual of at least {min_skill}. The best today is {name}, with Ritual {skill}."
+advice_star_vigil_at_risk_no_guide_nobody,Nobody can lead it: there are no mature or elderly adults in the village.
+advice_star_vigil_at_risk_few_adults,The village has only {adults} healthy adults: the vigil needs at least {min_adults}.
+advice_star_vigil_at_risk_tip_ritual,"Have whoever has the most Ritual celebrate rites: each rite gives them +3, and +1 to those attending."
+advice_star_vigil_at_risk_tip_uncheck,"If you can't make it in time, uncheck the season in the circle's panel: you lose the benefits, but not faith and cohesion."
+advice_star_vigil_idle_title,The star circle is idle
+advice_star_vigil_idle_p1,"No season is checked in the circle's panel, so the village never celebrates the star vigil."
+advice_star_vigil_idle_p2,"A vigil under the stars brings everyone faith, plus cohesion, happiness and religious influence. Today {name} could lead it."
+advice_star_vigil_idle_tip_check,Check at least one season in the circle's panel: in summer the sky is clear more often.
 advice_tools_all_borrowed_title,All tools are borrowed
 advice_tools_all_borrowed_p1,"{name} is waiting for a tool for {tools}: there are none in storage, and the village's ones ({count}: {tool_names}) are borrowed by whoever is using them."
 advice_tools_all_borrowed_p2,"Whoever holds a borrowed tool takes it back to storage only after finishing the jobs that use it."
@@ -2746,6 +2804,7 @@ notification_band_raid_empty,"The band flees empty-handed."
 notification_band_raid_nothing,"The band finds nothing to take and leaves."
 notification_band_breach_gate,"The {count} raiders are at the closed gate, trying to break it down!"
 notification_band_breach_palisade,"The {count} raiders are at the palisade, trying to break through!"
+notification_band_breach_stream_barrier,"The {count} raiders are at the stream barrier, trying to break through!"
 notification_band_breach_earthwork,"The {count} raiders are at the earthwork, trying to climb over it!"
 notification_merchants_blocked,"The merchant caravan can't find a way to the feast ground and waits outside: open the gate to let it in."
 notification_migrants_blocked,"The arriving family can't find a way to the village center and waits outside: open the gate to let it in."
@@ -2753,6 +2812,8 @@ notification_merchants_blocked_exit,"The merchant caravan wants to leave but can
 notification_migrants_blocked_exit,"The family wants to leave but can't find a way out: open the gate."
 notification_merchants_gave_up,"The merchant caravan got tired of waiting at the closed gate and leaves."
 notification_merchant_deal_expired,"The merchants have left: the deal fell through because the goods didn't arrive in time. What was already delivered goes back to the village."
+notification_merchant_deal_done,Trade with the merchants completed: the goods you bought are at the Feast ground and now belong to the village. The merchants are leaving.
+notification_merchant_deal_done_no_goods,Trade with the merchants completed: everything has been delivered. The merchants are leaving.
 notification_migrants_gave_up,"The family got tired of waiting at the closed gate and leaves."
 notification_merchants_blocked_reminder,"The merchant caravan has been waiting at the closed gate for {days} days: if you don't open it, it leaves in {left} days."
 notification_migrants_blocked_reminder,"The family has been waiting at the closed gate for {days} days: if you don't open it, it leaves in {left} days."
@@ -2857,6 +2918,7 @@ military_gates_open_tooltip,Open gates
 military_gates_closed_tooltip,Closed gates
 military_gates_broken_tooltip,"Broken gates: Integrity below 30%, people get through (slowly). They can't be opened or closed until repaired."
 building_gate_broken_detail,"Broken gate: Integrity below 30%, it is a breach and anyone gets through (slowly). Repair it to open or close it again."
+building_gate_waiting,to be assigned
 military_gates_pending_tooltip,"Gates to change: someone has to go there (Military row of the job list)."
 military_close_all_gates,Close all
 military_close_all_gates_tooltip,"Send someone to close every open gate (Military row of the job list)."
@@ -2986,6 +3048,33 @@ statistics_wealth_info_goods,"Everything the village owns: storehouses, workstat
 statistics_wealth_info_animals,"Domestic animals and the wild ones kept, at their species' base value. Females are worth one and a half times as much, as at the market; young ones as much as adults."
 statistics_wealth_info_buildings,"Finished buildings: the value of their construction materials (plus the building-site sticks), multiplied by Integrity, so a half-damaged hut is worth half. An upgraded building is worth the materials of its level. Building sites, rubble and demolished buildings do not count here: a site's materials are in Goods."
 statistics_wealth_info_per_capita,"Total wealth divided by the current inhabitants. This is the number that tells whether life is getting better: if wealth grows only because the population grows, it stays flat. For past years, the start-of-year snapshot divided by the inhabitants at that time."
+statistics_info_population_total,"The inhabitants alive now in the chosen scope (the whole people or one village), split by sex below."
+statistics_info_population_average_age,"The average age in years of all inhabitants alive now, infants included."
+statistics_info_population_age_bands,"How many living inhabitants are in each age band. Bands depend on age and sex, and their length changes with the era (for example the mature band comes earlier in the Paleolithic than in the Neolithic)."
+statistics_info_population_per_year,"The number of inhabitants counted at every new year, before anything happens in the new year (deaths, births, arrivals). One point per year: it is not births minus deaths, it is the real count."
+statistics_info_population_housing,"For each inhabitant the assigned home is checked: those who have one are counted under that building type (hut, tent...), the others are without a home. The home counts even if it belongs to another village."
+statistics_info_parameters_current,"For each parameter (health, happiness, stamina, trust/loyalty, faith) the average among current inhabitants of the value as a percentage of their own maximum. A percentage because the maximum changes with age and sex: an infant does not lower the average just because its maximum is lower. Hovering a bar shows the real average value and the average maximum."
+statistics_info_parameters_per_year,"The same percentage average, snapshotted at every new year; the last point is the current year, computed now. The checkboxes turn lines on and off."
+statistics_info_parameters_sick,"Ill: those with an illness, or with health below the sickness threshold (500) even without a specific cause. Wounded: those with a wound. Someone with both counts in both. The list shows the reason and the health next to the name."
+statistics_info_skills_current,"For each skill already discovered by the people, the average among current inhabitants, as a percentage of the skill's maximum. Hovering a bar shows the full name and the real average value. Skills not yet discovered do not appear."
+statistics_info_skills_per_year,"The same percentage average, snapshotted at every new year; the last point is the current year, computed now."
+statistics_info_skills_best,"For each discovered skill, the current inhabitant with the highest value and that value."
+statistics_info_influence_political,"At every new year it grows by the sum of the political radii of all the village's finished buildings (base radius plus the levels earned with points; a damaged building counts with its reduced radius): this is the ""by year end"" number in brackets, computed with the current radii. On top of that: +10 for every adult welcomed into the village and a small gain at every village assembly or council of elders, larger with more participants and a skilled leader. Only a village with a centre accumulates. For the whole people it is the sum of the villages."
+statistics_info_influence_cultural,"At every new year it grows by the sum of the cultural radii of all the village's finished buildings (base radius plus the levels earned with points): this is the ""by year end"" number in brackets, computed with the current radii. On top of that: at every unlocked idea half of its thought cost, and at every oral lesson +1 plus +0.2 per student. Only a village with a centre accumulates. For the whole people it is the sum of the villages."
+statistics_info_influence_religious,"At every new year it grows by the sum of the religious radii of all the village's finished buildings (base radius plus the levels earned with rites; a damaged building has half its sacredness): this is the ""by year end"" number in brackets, computed with the current radii. On top of that, at every rite: simple rite and memorial +1, funeral and star vigil +2, more with a skilled celebrant. It drops for every dead left unburied. Only a village with a centre accumulates. For the whole people it is the sum of the villages."
+statistics_info_influence_military,"Military experience does not grow with buildings, only with events: raid suffered +10, raid stopped by the walls +8, raid fought +15, raid repelled by fighting +20. You learn even when you lose. For the whole people it is the sum of the villages."
+statistics_info_influence_cohesion,"How united the village is, from 0 to 100; it starts at 50. At every new year it drops by one fiftieth of its value (from 50 it loses 1). It rises with talks (+0.01 each), discovered ideas (+1), social rites, the star vigil when the stars are seen, the naming of the village and the chief's election; it drops with a cloudy vigil and skipped meetings. Newcomers enter at 20 and lower the average (infants and children do not count). For the whole people it is the average of the villages."
+statistics_info_births_total,"All births since the start of the game, stillborn children included; below, how many children were born alive. People who arrived from outside already born are not births."
+statistics_info_births_average_children,"For each fertile woman alive now, her children born alive (even if they later died) plus the children who arrived from outside with her are counted; then the average over all these women, childless ones included."
+statistics_info_births_fertile_women,"The women alive now in the fertile age band, those with the most children first: for each one how many children she has had (same count as the average) and her partner, if any, noting whether he is also of fertile age."
+statistics_info_births_pregnant,"The women pregnant now, nearest birth first. The time is an estimate in months: the exact day is not known. Birth comes about 270 days after conception."
+statistics_info_deaths_total,"All inhabitants who died since the start of the game in the chosen scope, from any cause."
+statistics_info_deaths_average_age,"The average age in years of the inhabitants when they died, over all deaths of the game."
+statistics_info_deaths_causes,The game's deaths split by cause. Causes that never happened appear at 0.
+statistics_info_deaths_per_year,How many deaths in each game year; a year without deaths drops to 0.
+statistics_info_buildings_total,"The buildings finished now, without building sites, rubble and demolished buildings. Passages (beaten earth, paths...) do not count; they are shown separately under the pie."
+statistics_info_buildings_per_year,"Finished buildings counted at every new year, with the same rules as the total (no building sites, rubble or passages)."
+statistics_info_buildings_categories,"The same buildings as the total split by category (homes, storage, production, religious...). Categories without buildings appear at 0; below, separately, the passage cells."
 statistics_wealth_row_total,Wealth
 statistics_wealth_row_per_capita,Per inhabitant
 chronicle_tooltip,History
@@ -2993,3 +3082,287 @@ chronicle_tab_events,Chronicle
 chronicle_tab_chiefs,Village chiefs
 chronicle_events_empty,No events to tell yet.
 chronicle_chiefs_empty,The village has not had a chief yet.
+chronicle_tab_traditions,Traditions
+chronicle_traditions_empty,The village has not chosen any tradition yet.
+chronicle_tradition_since,"Chosen in year {year}, day {day}"
+chronicle_tradition_changed,"Last changed in year {year}, day {day}"
+tradition_chief_eligibility_name,Village leadership
+tradition_chief_eligibility_description,Who can be elected chief of the village. Chosen at the first election of the chief.
+tradition_chief_eligibility_men,Male chiefs
+tradition_chief_eligibility_women,Female chiefs
+tradition_chief_eligibility_anyone,Anyone
+tradition_chief_eligibility_men_description,Only men can be elected chief.
+tradition_chief_eligibility_women_description,Only women can be elected chief.
+tradition_chief_eligibility_anyone_description,Men and women can be elected chief: only abilities count.
+advice_capturable_species_idle_title,Animals to domesticate: something is missing
+advice_capturable_species_idle_p1,"{species}: they can already be caught alive and, kept in captivity, become domestic over time. But something is missing to do it."
+advice_capturable_species_idle_tip_build_keeper,Build: {building}. Animals caught alive are kept there.
+advice_capturable_species_idle_tip_keeper_busy,"{species}: every {building} is set to None, to another species, or already holds another species. Choose {species} or Any, or build another one."
+advice_capturable_species_idle_tip_build_workstation,Build: {workstation}. The {trap} is made there.
+advice_capturable_species_idle_tip_make_traps,Have some {trap} made: there are none in storage.
+advice_capturable_species_idle_tip_make_zone,Create a work zone with the {job} job: the {trap} are placed there.
+advice_capturable_species_idle_tip_set_number,"The {trap} are there, but nobody places them: raise their number in a work zone with {job}, or the general WM rule."
+chronicle_year,Year {year}
+chronicle_day,Day {day}
+chronicle_band_first_raid,First raid: a band of {members} men. {outcome}{details}
+chronicle_band_raid,Raid by a band of {members} men. {outcome}{details}
+chronicle_band_left,Band of {members} men. {outcome}{details}
+chronicle_detail_loot,Loot: {list}.
+chronicle_detail_tribute,Tribute: {list}.
+chronicle_detail_burned,Burned: {list}.
+chronicle_detail_kidnapped,Kidnapped: {list}.
+chronicle_detail_killed,Killed: {list}.
+chronicle_village_founded,"The village is founded, with {count} inhabitants."
+chronicle_village_named,The village is named {village}.
+chronicle_idea_completed,New idea: {idea}.
+chronicle_first_building,First building: {building}.
+chronicle_first_chief,{chief} is elected first chief of the village.
+chronicle_new_chief,"{chief} is elected chief of the village, replacing {previous}."
+chronicle_new_chief_no_previous,{chief} is elected chief of the village.
+chronicle_event_tradition_chosen,"Tradition chosen: {tradition}, {option}."
+chronicle_event_tradition_changed,"Tradition changed: {tradition}, {option} instead of {previous}."
+chronicle_first_rite,"First rite: {rite}, led by {leader}."
+chronicle_first_rite_for,"First rite: {rite} for {deceased}, led by {leader}."
+chronicle_domesticated,A new species is domesticated: {species}.
+chronicle_first_harvest,First harvest: {crop}.
+chronicle_first_family,"The first family arrives: {count} people, with {head}."
+chronicle_first_merchant,The first merchant arrives.
+chronicle_building_fire,Fire: {building}.
+chronicle_elder_died,"{name}, the oldest in the village, dies at {age}."
+chronicle_master_died,"{name}, master of {skill} ({value}), dies at {age}."
+chronicle_grouped_deaths,Year {year}: {count} deaths from {cause}.
+chronicle_black_year,Black year: {count} deaths from {cause} in year {year}.
+chronicle_population,The people reach {count} persons.
+death_cause_killed_by_wolf,killed by wolves
+chronicle_wolf_killed,"{name}, aged {age}, killed by wolves."
+chronicle_chief_current,"In office since year {year}, day {day}"
+chronicle_chief_current_untracked,In office (elected before the History kept records)
+chronicle_chief_term,"From year {start_year}, day {start_day}, to year {end_year}, day {end_day}"
+chronicle_chief_end_death,End of office: died ({cause})
+chronicle_chief_end_kidnapped,End of office: kidnapped by raiders
+chronicle_filter_macro,Major
+chronicle_filter_micro,Minor
+chronicle_filter_macro_tooltip,"Events that change the village's story: founding, ideas, first buildings and rites, chiefs, first raid..."
+chronicle_filter_micro_tooltip,"Notable events that can happen again: bands, fires, deaths, visits..."
+chronicle_filter_all,All
+chronicle_filter_none,None
+chronicle_filter_all_none_tooltip,Turns all categories on or off together
+chronicle_events_filtered_empty,No events match the chosen filters.
+chronicle_category_village,Village
+chronicle_category_chiefs,Chiefs
+chronicle_category_discoveries,Discoveries
+chronicle_category_traditions,Traditions
+chronicle_category_rites,Rites
+chronicle_category_war,War
+chronicle_category_disasters,Disasters
+chronicle_category_people,People
+chronicle_category_visits,Visits
+rite_reject_chief_convenes,"With a chief, the Council of Elders is called by the chief: choose how often in the Chief's hut"
+chief_calendar_caption,Chief's calendar
+chief_calendar_tooltip,"The periodic meetings the chief calls on their own at the Sacred council circle, and who leads them. The leader gets the meeting's Leadership."
+chief_calendar_council,Council of Elders:
+chief_calendar_council_tooltip,"How often the chief calls the Council of Elders. Skipping it only costs cohesion, not trust in the chief."
+chief_calendar_led_by,Led by:
+chief_calendar_council_leader_tooltip,"The chief leads the Council of Elders only if mature or elder. The most suitable is whoever has the most Leadership among those who can. If the leader can't (sick, busy) it waits up to 3 days, then the chief leads if able, otherwise the most suitable; if nobody can, the Council is skipped."
+chief_calendar_assembly_led_by,"Annual Great council, led by:"
+chief_calendar_assembly_leader_tooltip,"Who leads the annual Great council (day 30 of the year). Needs Leadership 150; the chief can lead it anyway, and if they do the chance of a quarrel drops by 5%."
+chief_calendar_every_month,Every month (30 days)
+chief_calendar_every_season,Every season (91 days)
+chief_calendar_every_year,Every year
+chief_calendar_never,Never
+chief_calendar_leader_chief,The chief
+chief_calendar_leader_best,The most suitable
+chief_calendar_council_off,The chief does not call the Council
+chief_calendar_council_waiting,Council postponed: waiting for its leader (max 3 days)
+chief_calendar_council_today,Council called today
+chief_calendar_council_next,Next Council in {days} days
+rite_reject_assembly_annual,The Great council is held on its own on day 30 of every year; choose who leads it in the Chief's hut
+chief_calendar_assembly_next,Next Great council in {days} days
+chief_calendar_assembly_today,Great council called
+chief_calendar_assembly_waiting,Great council postponed: waiting for its leader (max 3 days)
+chief_calendar_assembly_tooltip,"The annual Great council is held on day 30 of every year and judges the year just closed. With fewer than 10 adults it is not held. At least half of the adults must attend (minimum 8), waiting 2.5 days. Success: trust +250 to those present and +100 to the others, cohesion +2. Quarrel: cohesion -1 and trust -250 to unhappy attendees. Skipped: cohesion -1 and trust -250 to everyone."
+chief_judgment_dialog_title,Chief's judgment
+chief_judgment_heading,The village judges {chief}'s work over the last year: {vote}
+chief_judgment_report_only,"Report of the last year: {chief} has been chief for less than 6 months, the village does not judge them yet"
+chief_judgment_outcome_success,Great council succeeded
+chief_judgment_outcome_quarrel,Great council ended in a quarrel
+chief_judgment_outcome_skipped,Great council skipped
+chief_judgment_band_bad,Terrible
+chief_judgment_band_poor,Poor
+chief_judgment_band_fair,Fair
+chief_judgment_band_good,Good
+chief_judgment_band_great,Excellent
+chief_judgment_param_population,Population
+chief_judgment_param_raids,Raids
+chief_judgment_param_wealth,Wealth per inhabitant
+chief_judgment_param_hunger,Hunger in the village
+chief_judgment_param_premature_deaths,Premature deaths
+chief_judgment_param_homeless,Homeless in the village
+chief_judgment_param_cohesion,Cohesion
+chief_judgment_param_my_hunger,My hunger
+chief_judgment_param_my_homeless,My days without a home
+chief_judgment_param_family_lost,Family lost
+chief_judgment_param_population_tooltip,"Change in inhabitants between the last two year-end statistics: vote 6, plus 1 every 5% growth (minus 1 every 5% decline)."
+chief_judgment_param_raids_tooltip,"No raids: 8. Raid repelled +1, each fallen enemy +0.5; tribute paid -1, raid suffered -3 (each band's final outcome counts); each kidnapped -1, each of our fallen -1."
+chief_judgment_param_wealth_tooltip,"Change in wealth per inhabitant between the last two year-end statistics: vote 6, plus 1 every 5% growth (minus 1 every 5% decline)."
+chief_judgment_param_hunger_tooltip,"Average days of hunger per inhabitant in the year: 10, minus 0.5 per day (18 days or more: 1)."
+chief_judgment_param_premature_deaths_tooltip,"Deaths from hunger, thirst, illness, wounds and wolves in the year: 10, minus 2 per death every 10 inhabitants."
+chief_judgment_param_homeless_tooltip,"Average days without a home per inhabitant in the year: 10, minus 1 every 10 days (90 days or more: 1)."
+chief_judgment_param_cohesion_tooltip,"Change in cohesion between the last two year-end statistics: vote 6, plus or minus 1 per point."
+chief_judgment_no_data,no data (counts as 6)
+chief_judgment_raids_none,no raids
+chief_judgment_raids_repelled,repelled {n}
+chief_judgment_raids_paid,tributes {n}
+chief_judgment_raids_success,suffered {n}
+chief_judgment_raids_enemies,fallen enemies {n}
+chief_judgment_raids_kidnapped,kidnapped {n}
+chief_judgment_raids_our_dead,our fallen {n}
+chief_judgment_days_each,{n} days each
+chief_judgment_days,{n} days
+chief_judgment_deaths,{n} deaths
+chief_judgment_family_none,none
+chief_judgment_family,"partner or children {close}, parents or siblings {far}"
+chief_judgment_personal_note,"Everyone adds 3 votes of their own (their hunger, their days without a home, family lost): each person's vote is shown in their card."
+chief_judgment_voters,{n} inhabitants voted: {bands}
+chief_judgment_trust,Average trust in the chief: {before}% → {after}%
+chief_judgment_trust_unchanged,Average trust in the chief: {before}% (unchanged)
+chief_judgment_close,Close
+individual_last_judgment,Last judgment of the chief (year {year}): {vote}
+individual_last_judgment_report_only,(report only)
+individual_last_judgment_trust,Trust: {before} → {after}
+chronicle_judgment_line,Year {year}: {vote}{notes} · trust {before}% → {after}%
+chronicle_judgment_report,report only
+chronicle_judgment_skipped,Great council skipped
+chronicle_judgment_average,Term average: {vote} ({count} judgments)
+notification_chief_discontent,"{village} is unhappy with chief {name}: a third of the inhabitants no longer trust them. If they become more than half, the people will drive them out."
+rite_chief_revolt_name,Revolt against the chief
+task_chief_revolt_name,Revolt at the Chief's hut
+notification_chief_expelled,The people of {village} drove out chief {name}: they are gone for good. A new chief will be elected.
+death_cause_exiled,driven out of the village
+band_demand_offer_less_no_chief,The chief was not at the talks: only they can bargain.
+band_demand_offer_less_done,You already made your offer: you can bargain only once.
+band_offer_title,Bargain
+band_offer_intro,"{name} is dealing with the band. Make up the offer: you can remove goods or offer different ones. The less your offer is worth compared to their demand, the more you risk offending them. You can offer only once."
+band_offer_they_ask,They ask
+band_offer_we_offer,We offer
+band_offer_add,Add goods…
+band_offer_nothing,Nothing.
+band_offer_value,Offered value: {offered} of {wanted} asked
+band_offer_chance,Chance they accept: {percent}%
+band_offer_chance_sure,They will surely accept: you offer what they ask or more.
+band_offer_make,Make the offer
+band_offer_make_tooltip,"The chief puts the offer to the band. If they accept, the goods must be delivered as with Accept; if they take offense it counts as a refusal. (Shift with + and −: steps of 10.)"
+band_offer_cancel,Cancel
+band_offer_right_goods,It's what they want: counts in full.
+band_offer_wrong_goods,Not what they are after now: counts for three quarters of its value.
+notification_band_offer_accepted,The band accepted the chief's offer: deliver the goods within {days} days.
+notification_band_offer_refused,The band took offense at the chief's offer. They will attack in {days} days.
+band_show_force_done,You have already lined up in front of this band.
+band_show_force_no_chief,The village has no chief.
+band_show_force_chief_unavailable,"The chief cannot lead the line: they are sick, far away or busy."
+band_show_force_nobody,"Apart from the chief, nobody trusts them enough to answer the call."
+task_show_force_name,Line up before the band
+task_show_force_step_walk,Goes to their place in the line
+task_show_force_step_stand,Lined up before the band
+task_activity_show_force,lining up before the band
+notification_band_show_force_called,"The chief calls to arms: {n} answer, take up weapons and line up before the band."
+notification_band_show_force_nobody,Nobody can line up before the band right now.
+band_outcome_repelled_by_show,Fled before our line: they leave empty-handed.
+military_event_band_repelled_by_show,Band fled before our line
+notification_band_show_force_fled,The band loses heart: they flee before our armed men!
+notification_band_show_force_attack,The band is not intimidated: they attack!
+band_talk_after_show,You have lined up: there is no more talking now.
+death_cause_left_village,left the village
+notification_cohesion_fraying,"{village} is falling apart: people are less and less united. Rites, feasts and talk can bring them back together."
+notification_cohesion_departures,The cohesion of {village} is below 15: at the change of season someone will leave the village.
+notification_family_left_village,The family of {name} ({count} people) has left {village}.
+notification_person_left_village,{name} has left {village}.
+chronicle_first_family_left,"For the first time a family abandons {village}: {name} leaves, with {count} people. The village no longer held together."
+chronicle_family_left,The family of {name} ({count} people) leaves {village}.
+chronicle_person_left,{name} leaves {village}.
+council_motive_change_tradition_name,Change a tradition
+council_motive_change_tradition_description,The chief proposes to change one of the village's customs. Only some traditions can be changed.
+council_motive_rename_village_name,Rename the village
+council_motive_rename_village_description,The chief proposes a new name for the village. The elders are attached to the name they grew up with.
+council_motive_needs_idea,Requires an idea the people don't have yet.
+council_motive_no_tradition,None of the village's traditions can be changed.
+council_motive_not_named,The village has no name yet: it must be named first.
+convoke_now_button,Convene now
+convoke_now_tooltip,The chief convenes a Great council outside the calendar to decide something: change a tradition or the village's name. It doesn't replace the yearly Great council.
+convoke_now_no_chief,The village has no chief.
+convoke_now_pending,A proposal is already waiting for the council.
+convoke_now_no_circle,The village has no Council circle.
+convoke_now_rite_running,A meeting is already under way at the Circle.
+convoke_now_too_soon,The people met recently: {days} days to go before another Great council can be convened.
+convoke_now_no_motive,There is nothing to decide right now.
+convoke_now_title,Convene now
+convoke_now_intro,What does the chief want to put to the Great council?
+convoke_now_new_option,New choice:
+convoke_now_new_name,New name:
+convoke_now_confirm,Convene
+convoke_now_confirm_tooltip,"The chief convenes the Great council with this proposal. If they approve it trust in the chief rises, if they reject it, it falls."
+convoke_now_proposal_tradition,{tradition}: {option}
+convoke_now_proposal_rename,"new name ""{name}"""
+convoke_now_pending_line,Proposal for the Great council: {proposal}. The chief is gathering the village.
+convoke_now_withdraw,Withdraw the proposal
+convoke_now_withdraw_tooltip,The chief gives up the proposal before the council.
+notification_convoke_now_proposed,The chief convenes the Great council: {proposal}.
+rite_convoked_assembly_name,Convened Great council
+task_convoked_assembly_name,Convened Great council
+rite_reject_convoked_assembly,The chief convenes it from their hut (Convene now).
+convoke_now_few_adults,The village needs at least {count} adults.
+convoke_now_running_line,Convened Great council under way: {proposal}.
+notification_convoked_approved,{village}: the Great council approves the chief's proposal ({proposal}).
+notification_convoked_rejected,{village}: the Great council rejects the chief's proposal ({proposal}). Trust in the chief falls.
+notification_convoked_skipped,"{village}: the convened Great council doesn't take place, the proposal falls ({proposal})."
+chronicle_village_renamed,The Great council renames the village: {old} is now called {village}.
+notification_convoked_renamed,{village}: the Great council approves. The village is now called {new_name}.
+rally_panel_title,Gathering of armed villagers
+rally_button,Gather armed villagers
+rally_button_tooltip,The chief calls the adults who trust them (at least 50%): they take a weapon from the storehouse and go to the flag you place with a click on the map. Click the flag to move it.
+rally_no_chief,The village has no chief.
+rally_already_active,A gathering is already under way.
+rally_chief_unavailable,"The chief can't lead the gathering right now (sick, captured or busy with something urgent)."
+rally_nobody,Nobody answers the chief's call.
+rally_arrived,Arrived {n} of {m}
+rally_attack,Attack
+rally_attack_tooltip,The gathered villagers attack the band.
+rally_attack_next_step,Comes with the next step.
+rally_dismiss,Dismiss the gathering
+rally_dismiss_tooltip,The gathered villagers go back to their tasks and return the weapons.
+rally_pick_banner_text,Choose where to gather the armed villagers (right click or Esc to cancel)
+rally_move_banner_text,Choose where to move the flag (right click or Esc to cancel)
+rally_wrong_macro,The flag must go in the macrocell where the chief lives.
+notification_rally_called,The chief gathers the armed villagers: {n} answer.
+task_rally_name,Armed gathering
+task_rally_step,At the gathering
+task_activity_rally,going to the armed gathering
+rally_no_rally,No gathering under way.
+rally_attack_no_band,There is no band to attack.
+rally_attack_band_leaving,The band is leaving: attacking it while it departs comes with the next step.
+rally_attack_band_not_here,The band hasn't arrived yet.
+rally_attack_band_routed,The band is already routed.
+rally_attack_nobody_armed,None of the gathered villagers who arrived has a weapon to fight with.
+rally_attack_no_fight,The band has nothing to raid: there is no battle.
+notification_rally_attack,The chief leads the armed villagers against the band!
+rally_attacking,Attacking: {n} of {m} still standing
+rally_retreat,Retreat
+rally_retreat_tooltip,The gathered villagers turn and run back to the flag. Whoever is in contact with the enemy takes a blow in the back; the band doesn't chase.
+rally_attack_band_leaving_peace,The band is leaving in peace: there's nothing to take back.
+notification_chief_hut_lost,{village} has lost the Chief's hut: rebuild it within {days} days or the village will be left without a chief.
+notification_chief_hut_reminder,"{village}: {days} days left to rebuild the Chief's hut, then the village will be left without a chief."
+notification_chief_hut_rebuilt,{village} has a Chief's hut again.
+advice_chief_hut_lost_title,Chief's hut to rebuild
+advice_chief_hut_lost_p1,"Hut to rebuild: {days} days. If there is no finished Chief's hut when time runs out, the village will be left without a chief."
+advice_chief_hut_lost_tip_build,Place a new Chief's hut and put builders on it.
+notification_chief_hut_demolished,{village} watches its chief's hut being torn down: trust in the chief and cohesion drop.
+notification_chief_hut_expired,{village} is left without a chief: the Chief's hut was not rebuilt in time and {name} no longer leads the village. Build a new hut to elect a chief.
+chronicle_chief_end_no_hut,stepped down: Chief's hut not rebuilt
+task_chief_procession_name,Chief's procession
+task_chief_procession_step_walk,Walks to their hut
+task_activity_chief_procession,New chief's procession to their hut
+rite_chief_acclaim_name,Acclaiming the chief
+task_chief_acclaim_name,Acclaiming the chief
+notification_band_arrived_no_talk,"A warlike, hungry band of {count} armed men has arrived: they will not bargain."
+band_option_talk_no_talk,They are warlike and hungry: they will not listen to anyone.
+band_no_talk_line,They have not come to bargain.

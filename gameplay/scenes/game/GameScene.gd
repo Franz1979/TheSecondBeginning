@@ -182,8 +182,14 @@ var event_decision_dialog: EventDecisionDialog
 var market_dialog: MarketDialog
 # Finestra della banda (2026-12-02, filone militare: banda cliccabile), _try_open_band_dialog.
 var band_dialog: BandDialog
+# Offerta del capo alla banda (2026-12-12, Contrattiamo passo C2).
+var band_offer_dialog: BandOfferDialog
+# "Convoca adesso" del capo (2026-12-13, passo 1).
+var council_proposal_dialog: CouncilProposalDialog
 # Finestra dell'elezione del capo (2026-12-09, Capo villaggio passo 3b), _open_pending_chief_election.
 var chief_election_dialog: ChiefElectionDialog
+# Resoconto del giudizio del capo (2026-12-12, passo 5).
+var chief_judgment_dialog: ChiefJudgmentDialog
 # Popup "Scoperta" (2026-09-28, richiesta utente — sostituisce il NotificationPopup IDEA_COMPLETED), creato in
 # _setup_clock. Le sezioni che scattano nello stesso frame si raccolgono qui e finiscono in UN popup
 # (_flush_discoveries, deferred); le azioni di chiusura (insieme, quindi senza doppioni) partono dopo l'OK.
@@ -582,11 +588,6 @@ var side_drawer: SideDrawer
 # Cassetto delle Scorte (2026-10-11, richiesta utente): istanza propria, così si apre insieme all'Assegnazione, affiancato
 # alla sua sinistra (_layout_side_drawer). Creato in _setup_side_drawer.
 var warehouse_drawer: SideDrawer
-# Cassetto "In sospeso" (2026-12-08, richiesta utente — prima una scheda dell'info panel): aperto dalla campanella della
-# riga del governo, affiancato a sinistra degli altri cassetti aperti. Il suo contenuto (_pending_scroll con pending_panel)
-# è creato una volta in _ready e tenuto chiudendo (SideDrawer.KEEP_CONTENT_META), così numero e righe restano aggiornati.
-var pending_drawer: SideDrawer
-var _pending_scroll: ScrollContainer = null
 # Contenuto dell'assegnazione aperto nel cassetto (null se chiuso): _refresh_pending_entries gli passa la lista.
 var _task_assignment_panel: TaskAssignmentPanel = null
 # Contenuto del cassetto "Gestione scorte" mentre è aperto (2026-10-10), null altrimenti — vedi _refresh_warehouse_panel.
@@ -874,6 +875,7 @@ func _ready() -> void:
 		_on_population_individual_center_requested.bind("population_panel")
 	)
 	human_population_info_panel.sort_changed.connect(_on_population_sort_changed)
+	human_population_info_panel.show_tasks_changed.connect(_on_population_show_tasks_changed)
 	# Pulsanti del gruppo "Azioni" sulle righe degli abitanti (2026-10-04): stato chiesto al passaggio del mouse, clic
 	# che dà l'ordine a quell'abitante con lo stesso flusso della barra.
 	human_population_info_panel.command_state_provider = _command_state_for
@@ -883,19 +885,16 @@ func _ready() -> void:
 	# lo stato di un edificio cambia (vedi _refresh_buildings_panel/i suoi call site).
 	buildings_info_panel = BUILDINGS_INFO_PANEL_SCENE.instantiate()
 	game_info_tabs.buildings_tab.add_child(buildings_info_panel)
-	# "In sospeso" (2026-10-04): elenco ricalcolato una volta al secondo (_refresh_pending_entries). Dal 2026-12-08 nel
-	# cassetto della campanella (_toggle_pending_drawer): scroll verticale, mai orizzontale (il pannello va a capo).
+	# "In sospeso" (2026-10-04): elenco ricalcolato una volta al secondo (_refresh_pending_entries). Nella scheda dell'info
+	# panel con la linguetta nascosta, aperta dalla campanella della riga del governo (2026-12-13, prima un cassetto).
 	pending_panel = PendingPanel.new()
-	_pending_scroll = ScrollContainer.new()
-	_pending_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	_pending_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	_pending_scroll.set_meta(SideDrawer.KEEP_CONTENT_META, true)
-	_pending_scroll.add_child(pending_panel)
+	game_info_tabs.pending_tab.add_child(pending_panel)
 	pending_panel.entry_activated.connect(_on_pending_entry_activated)
 	buildings_info_panel.building_center_requested.connect(_on_buildings_panel_center_requested)
 	military_panel = MilitaryPanel.new()
 	game_info_tabs.military_tab.add_child(military_panel)
 	military_panel.all_gates_requested.connect(_on_all_gates_requested)
+	military_panel.rally_requested.connect(_enter_rally_pick.bind(false))
 	# Scheda 🌾 (2026-12-08): regole dell'agricoltura (AgriculturePanel), ricostruita entrando nella scheda.
 	agriculture_panel = AgriculturePanel.new()
 	game_info_tabs.agriculture_tab.add_child(agriculture_panel)
@@ -956,10 +955,12 @@ func _ready() -> void:
 	GateService.gate_changed_emitter = _on_gate_changed
 	MerchantVisitService.talk_emitter = _emit_merchants_talked
 	MerchantVisitService.thoughts_emitter = _on_merchant_thoughts_bought
+	MerchantVisitService.trade_done_emitter = _on_merchant_trade_done
 	DomesticAnimalSlaughterService.kill_sound_emitter = _emit_domestic_animal_slaughtered
 	DomesticAnimalGuardService.bark_emitter = _emit_domestic_animal_alarmed
 	StarVigilService.start_effect_emitter = _spawn_social_rite_started_effect.bind(StarVigilService.RITE_ID)
 	StarVigilService.sky_outcome_emitter = _on_star_vigil_sky_outcome
+	StarVigilService.skipped_emitter = _on_star_vigil_skipped
 	JobBoardService.open_jobs_counter = _job_board_open_job_count
 	options_menu.visibility_changed.connect(_on_blocking_dialog_visibility_changed.bind(options_menu))
 	statistics_panel.visibility_changed.connect(_on_blocking_dialog_visibility_changed.bind(statistics_panel))
@@ -968,7 +969,6 @@ func _ready() -> void:
 	domestication_panel = (load("res://gameplay/domestic_animals/scenes/DomesticationPanel.tscn") as PackedScene).instantiate()
 	add_child(domestication_panel)
 	domestication_panel.visibility_changed.connect(_on_blocking_dialog_visibility_changed.bind(domestication_panel))
-	domestication_panel.debug_add_points_requested.connect(_on_domestication_debug_add_points)
 	domestication_panel.debug_add_animal_requested.connect(_on_domestication_debug_add_animal)
 	# Non bloccante (2026-11-15, richiesta utente): resta aperta mentre si gioca.
 	hunt_trap_stats_panel = HuntTrapStatsPanel.new()
@@ -1013,11 +1013,13 @@ func _ready() -> void:
 	building_info_panel.field_care_remedy_changed.connect(func(building: Building, remedy: int) -> void:
 		if building != null and FieldFertilityService.applies_to(building):
 			building.field_care_remedy = remedy
+			FieldFertilityService.reevaluate_resting(game_data, building)
 			_refresh_selected_building_panel()
 	)
 	building_info_panel.field_care_threshold_changed.connect(func(building: Building, threshold: int) -> void:
 		if building != null and FieldFertilityService.applies_to(building):
 			building.field_care_threshold = threshold
+			FieldFertilityService.reevaluate_resting(game_data, building)
 			_refresh_selected_building_panel()
 	)
 	building_info_panel.kept_species_changed.connect(_on_kept_species_changed)
@@ -1027,6 +1029,7 @@ func _ready() -> void:
 	building_info_panel.kept_animal_slaughter_toggled.connect(_on_kept_animal_slaughter_toggled)
 	building_info_panel.kept_animal_move_toggled.connect(_on_kept_animal_move_toggled)
 	building_info_panel.kept_animals_move_all.connect(_on_kept_animals_move_all)
+	building_info_panel.kept_animals_slaughter_all.connect(_on_kept_animals_slaughter_all)
 	building_info_panel.domestication_panel_requested.connect(func() -> void:
 		if DomesticationPanel.is_available(human_folk, game_data):
 			domestication_panel.open_dialog(human_folk, game_data)
@@ -1332,6 +1335,7 @@ func _process(delta: float) -> void:
 	Perf3D.begin() # TEMPORANEO misura FPS
 	_debug_watch_task(delta)
 	_update_raid_speed_lock()
+	_update_rally_ui(delta)
 	Perf3D.mark(&"gi_debug_watch") # TEMPORANEO misura gs_inizio
 	# Fotogrammi già girati (2026-10-09): il coordinatore decide solo a scena pronta (_is_coordinator_scene_ready).
 	if _coordinator_frames < 2:
@@ -1439,6 +1443,7 @@ func _process(delta: float) -> void:
 		_sync_work_area_selection_overlay()
 	_open_pending_visitor_decision()
 	_open_pending_chief_election()
+	_open_pending_chief_judgment()
 	_sync_dropped_weapon_markers()
 	_track_rite_tasks()
 	_track_talk_tasks()
@@ -1568,6 +1573,11 @@ func _unhandled_input(event: InputEvent) -> void:
 		return
 	# Scelta dell'edificio da demolire (2026-10-14, Demolisci della barra delle costruzioni).
 	if _demolish_pick_active and _handle_demolish_pick_input(event):
+		return
+	# Raduno degli abitanti armati (2026-12-13): scelta del punto della bandierina, clic sulla bandierina per spostarla.
+	if _rally_pick_active and _handle_rally_pick_input(event):
+		return
+	if _try_grab_rally_flag(event):
 		return
 	# Ordine "Trasporta" del cassetto (2026-11-06): partenza e destinazione col clic sinistro.
 	if _transport_order_stage != TransportOrderStage.NONE and _handle_transport_order_input(event):
@@ -3631,7 +3641,7 @@ func _refresh_building_panel() -> void:
 	# Fabbisogno dell'ordine intero aggiornato prima di mostrarlo (2026-09-26).
 	_reconcile_production_units(building)
 	_sync_production_queue_mode(building)
-	building_info_panel.show_building(building, _resolve_building_residents_display_data(building), _resolve_names_working_on_building(building, JobWorkScanService.BUILD_TASK_NAMES), _resolve_production_claimant_names(building), _resolve_production_orders(building), _resolve_production_tool_wait_lines(building), _resolve_names_working_on_building(building, JobWorkScanService.demolish_task_names_for(building)), _resolve_names_working_on_building(building, JobWorkScanService.REPAIR_TASK_NAMES))
+	building_info_panel.show_building(building, _resolve_building_residents_display_data(building), _resolve_names_working_on_building(building, JobWorkScanService.BUILD_TASK_NAMES), _resolve_production_claimant_names(building), _resolve_production_orders(building), _resolve_production_tool_wait_lines(building), _resolve_names_working_on_building(building, JobWorkScanService.demolish_task_names_for(building)), _resolve_names_working_on_building(building, JobWorkScanService.REPAIR_TASK_NAMES), _resolve_names_working_on_building(building, GateService.TASK_NAMES))
 	_show_building_ground_pile(building)
 	var shared_links: Array[Dictionary] = []
 	for other in _find_buildings_sharing_microcells(building):
@@ -3730,7 +3740,7 @@ func _on_empty_all_requested(building: Building) -> void:
 func _empty_building_contents(building: Building) -> void:
 	var pile := GroundPileService.drop_building_contents(game_data, building, macro_world)
 	_sync_production_queue_mode(building)
-	building_info_panel.show_building(building, _resolve_building_residents_display_data(building), _resolve_names_working_on_building(building, JobWorkScanService.BUILD_TASK_NAMES), _resolve_production_claimant_names(building), _resolve_production_orders(building), _resolve_production_tool_wait_lines(building), _resolve_names_working_on_building(building, JobWorkScanService.demolish_task_names_for(building)), _resolve_names_working_on_building(building, JobWorkScanService.REPAIR_TASK_NAMES))
+	building_info_panel.show_building(building, _resolve_building_residents_display_data(building), _resolve_names_working_on_building(building, JobWorkScanService.BUILD_TASK_NAMES), _resolve_production_claimant_names(building), _resolve_production_orders(building), _resolve_production_tool_wait_lines(building), _resolve_names_working_on_building(building, JobWorkScanService.demolish_task_names_for(building)), _resolve_names_working_on_building(building, JobWorkScanService.REPAIR_TASK_NAMES), _resolve_names_working_on_building(building, GateService.TASK_NAMES))
 	_show_building_ground_pile(building)
 	var macro_coords := Vector2i(building.macro_x, building.macro_y)
 	if live_cells.has(macro_coords):
@@ -7059,7 +7069,8 @@ func _spawn_talk_effect(member: HumanIndividual, is_caller: bool) -> void:
 	if member == null or not live_cells.has(member.home_macro_coords):
 		return
 	var label := Label.new()
-	label.text = "💬"
+	# Brontolio (2026-12-12, ChiefTrustService.is_grumbler): chi ha poca fiducia nel capo parla male di lui.
+	label.text = "😤" if ChiefTrustService.is_grumbler(member) else "💬"
 	label.z_index = 2
 	label.add_theme_font_size_override("font_size", 6)
 	label.position = member.position * MicroCellRenderer.CELL_SIZE + Vector2(-3, -12)
@@ -7155,6 +7166,9 @@ func _show_political_rite_outcome(building: Building) -> void:
 		)
 	var rules := RiteService.get_rules(String(outcome.get("rite_id", ""))) as PoliticalRiteRules
 	if rules == null or rules.quarrel_base_chance <= 0.0 or not UserOptions.show_notification_popups:
+		return
+	# Gran consiglio convocato (2026-12-13): l'avviso con la proposta lo dà _on_convoked_council_ended.
+	if rules.id == CouncilMotiveService.CONVOKED_ID:
 		return
 	notification_popup.enqueue(
 		NotificationTypes.NotificationPopupType.POLITICAL_RITE_OUTCOME,
@@ -7390,6 +7404,181 @@ func _exit_worker_pick_mode() -> void:
 	if worker_pick_banner != null:
 		worker_pick_banner.visible = false
 	Input.set_custom_mouse_cursor(null, Input.CURSOR_ARROW)
+
+
+# --- Raduno degli abitanti armati (2026-12-13, richiesta utente — RallyService, passo 1) --------------------------------
+# Riquadro (RallyPanel) aggiornato 4 volte al secondo; scelta del punto col banner e il cursore della scelta del
+# lavoratore (sinistro sulla mappa = bandierina, destro/Esc/H annulla); bandierina disegnata nella cella accesa (solo 2D
+# per ora); sinistro vicino alla bandierina = spostala.
+var rally_panel: RallyPanel
+const RALLY_UI_INTERVAL := 0.25
+const RALLY_FLAG_GRAB_DISTANCE := 0.7
+var _rally_ui_timer: float = 0.0
+var _rally_pick_active: bool = false
+var _rally_pick_moving: bool = false
+var _rally_flag_node: Label = null
+var _rally_flag_macro: Vector2i = Vector2i(-99999, -99999)
+
+
+func _update_rally_ui(delta: float) -> void:
+	if rally_panel == null or game_data == null:
+		return
+	_rally_ui_timer -= delta
+	if _rally_ui_timer > 0.0:
+		return
+	_rally_ui_timer = RALLY_UI_INTERVAL
+	var village := RallyService.player_village()
+	var active := RallyService.is_active(village)
+	var macro := RallyService.macro_of(village) if active else RallyService.home_macro(village, human_individuals)
+	var party := RallyService.band_in(macro, game_data) if village != null else null
+	var state := {"active": active, "band": party != null}
+	if active:
+		var arrived := RallyService.arrived(village, human_individuals)
+		state["arrived"] = arrived.size()
+		state["total"] = RallyService.members(village, human_individuals).size()
+		if party != null:
+			state["tier"] = RallyService.strength_tier(arrived, party)
+		state["attack_reason"] = RallyService.attack_reason(village, human_individuals, game_data)
+		state["attacking"] = RallyService.is_attacking(village)
+		var standing := 0
+		for member in RallyService.members(village, human_individuals):
+			if member.current_health >= member.max_health * CombatService.SLOW_HEALTH_RATIO:
+				standing += 1
+		state["standing"] = standing
+		# Tutti andati via (richiamati, malati, morti): il raduno si chiude da solo.
+		if int(state["total"]) == 0:
+			RallyService.dismiss(village)
+			state["active"] = false
+	elif village != null:
+		state["rejection"] = RallyService.rejection_text(village, human_individuals, game_data)
+	var top := StrategicHintPanel.DEFAULT_TOP_MARGIN
+	if debug_bar != null and debug_bar.visible:
+		top = debug_bar.get_global_rect().end.y + 8.0
+	if strategic_hint_panel != null and strategic_hint_panel.visible:
+		top = strategic_hint_panel.get_global_rect().end.y + 8.0
+	rally_panel.refresh(state, top)
+	_sync_rally_flag(village)
+
+
+func _sync_rally_flag(village: Village) -> void:
+	var active := RallyService.is_active(village)
+	var macro := RallyService.macro_of(village) if active else Vector2i(-99999, -99999)
+	var cell: LiveMacroCell = live_cells.get(macro) if active else null
+	if cell == null or macro != _rally_flag_macro or (_rally_flag_node != null and not is_instance_valid(_rally_flag_node)):
+		if _rally_flag_node != null and is_instance_valid(_rally_flag_node):
+			_rally_flag_node.queue_free()
+		_rally_flag_node = null
+		_rally_flag_macro = Vector2i(-99999, -99999)
+	if cell == null:
+		return
+	if _rally_flag_node == null:
+		_rally_flag_node = Label.new()
+		_rally_flag_node.text = IconRegistry.get_command_icon(RallyService.ICON_KEY)
+		_rally_flag_node.add_theme_font_size_override("font_size", 14)
+		_rally_flag_node.z_index = 3
+		_rally_flag_node.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		cell.container.add_child(_rally_flag_node)
+		_rally_flag_macro = macro
+	# L'asta in basso a sinistra sul punto della bandierina.
+	_rally_flag_node.position = RallyService.point_of(village) * MicroCellRenderer.CELL_SIZE - Vector2(3.0, 18.0)
+
+
+func _enter_rally_pick(moving: bool) -> void:
+	var village := RallyService.player_village()
+	if not moving and RallyService.rejection_text(village, human_individuals, game_data) != "":
+		return
+	_rally_pick_active = true
+	_rally_pick_moving = moving
+	if worker_pick_banner_label != null:
+		worker_pick_banner_label.text = tr("rally_move_banner_text" if moving else "rally_pick_banner_text")
+	if worker_pick_banner != null:
+		worker_pick_banner.visible = true
+	var cursor_center := Vector2(WORKER_PICK_CURSOR_SIZE, WORKER_PICK_CURSOR_SIZE) / 2.0
+	Input.set_custom_mouse_cursor(_get_worker_pick_cursor(), Input.CURSOR_ARROW, cursor_center)
+
+
+func _exit_rally_pick() -> void:
+	_rally_pick_active = false
+	if worker_pick_banner != null:
+		worker_pick_banner.visible = false
+	Input.set_custom_mouse_cursor(null, Input.CURSOR_ARROW)
+
+
+func _handle_rally_pick_input(event: InputEvent) -> bool:
+	if event is InputEventKey and event.pressed and not event.echo and (event.keycode == KEY_ESCAPE or event.keycode == KEY_H):
+		_exit_rally_pick()
+		get_viewport().set_input_as_handled()
+		return true
+	if not (event is InputEventMouseButton) or not event.pressed:
+		return false
+	get_viewport().set_input_as_handled()
+	if event.button_index != MOUSE_BUTTON_LEFT:
+		_exit_rally_pick()
+		return true
+	var hit := _resolve_microcell_at_click()
+	var moving := _rally_pick_moving
+	_exit_rally_pick()
+	if hit.is_empty():
+		return true
+	var village := RallyService.player_village()
+	var macro: Vector2i = hit["macro_coords"]
+	var point := Vector2(hit["lot"] as Vector2i) + Vector2(0.5, 0.5)
+	var effects := GameEffects.new()
+	var home := RallyService.macro_of(village) if moving else RallyService.home_macro(village, human_individuals)
+	if macro != home:
+		effects.notify(NotificationTypes.NotificationPopupType.TASK_REJECTED, tr("rally_wrong_macro"))
+	elif moving:
+		RallyService.move(village, macro, point)
+	elif RallyService.start(_game_context(), village, macro, point, effects):
+		effects.notify(NotificationTypes.NotificationPopupType.POLITICAL_RITE_OUTCOME, tr("notification_rally_called").format(
+			{"n": (village.rally.get(RallyService.IDS, []) as Array).size()}), false)
+		var cell: LiveMacroCell = live_cells.get(macro)
+		if cell != null:
+			_spawn_command_icon(cell, point, RallyService.ICON_KEY)
+	else:
+		effects.notify(NotificationTypes.NotificationPopupType.TASK_REJECTED, tr("rally_nobody"))
+	_apply_effects(effects)
+	_rally_ui_timer = 0.0
+	return true
+
+
+# Sinistro vicino alla bandierina: si riprende per spostarla.
+func _try_grab_rally_flag(event: InputEvent) -> bool:
+	if not (event is InputEventMouseButton) or not event.pressed or event.button_index != MOUSE_BUTTON_LEFT:
+		return false
+	var village := RallyService.player_village()
+	if not RallyService.is_active(village):
+		return false
+	var cell: LiveMacroCell = live_cells.get(RallyService.macro_of(village))
+	if cell == null or cell.renderer == null:
+		return false
+	var mouse := cell.renderer.get_local_mouse_position() / float(MicroCellRenderer.CELL_SIZE)
+	if mouse.distance_to(RallyService.point_of(village)) > RALLY_FLAG_GRAB_DISTANCE:
+		return false
+	get_viewport().set_input_as_handled()
+	_enter_rally_pick(true)
+	return true
+
+
+func _on_rally_dismiss_requested() -> void:
+	var village := RallyService.player_village()
+	if RallyService.is_attacking(village):
+		return
+	RallyService.dismiss(village)
+	_rally_ui_timer = 0.0
+
+
+# Attacca (2026-12-13, passo 2).
+func _on_rally_attack_requested() -> void:
+	var effects := GameEffects.new()
+	RallyService.attack(RallyService.player_village(), human_individuals, macro_world, game_data, _job_board_now(), effects)
+	_apply_effects(effects)
+	_rally_ui_timer = 0.0
+
+
+func _on_rally_retreat_requested() -> void:
+	RallyService.retreat(RallyService.player_village(), human_individuals, macro_world, game_data, _job_board_now())
+	_rally_ui_timer = 0.0
 
 
 # Scelta dell'edificio da demolire (2026-10-14, richiesta utente — Demolisci della barra delle costruzioni): stesso banner e
@@ -8365,22 +8554,45 @@ func _find_visitor_party_in_phase(phase: VisitorTypes.Phase) -> VisitorParty:
 func _open_pending_chief_election() -> void:
 	if chief_election_dialog == null or chief_election_dialog.visible:
 		return
-	for dialog in [discovery_popup, event_decision_dialog, market_dialog, band_dialog]:
+	for dialog in [discovery_popup, event_decision_dialog, market_dialog, band_dialog, chief_judgment_dialog]:
 		if dialog != null and dialog.visible:
 			return
 	var village := ChiefElectionService.find_pending_village(human_individuals)
 	if village == null:
 		return
 	chief_election_dialog.open_election(
-		village.id, village.get_display_name(), ChiefElectionService.describe_candidates(village, human_individuals, game_data)
+		village.id, village.get_display_name(), ChiefElectionService.describe_election(village, human_individuals, game_data)
 	)
 
 
+# Resoconto del giudizio del capo (2026-12-12, passo 5): a fine Gran consiglio annuale la finestra (bloccante) si apre da
+# sola sulla prima voce di GameData.chief_judgments non ancora vista; Chiudi la segna vista. Aspetta le altre finestre.
+func _open_pending_chief_judgment() -> void:
+	if chief_judgment_dialog == null or chief_judgment_dialog.visible:
+		return
+	for dialog in [discovery_popup, event_decision_dialog, market_dialog, band_dialog, chief_election_dialog]:
+		if dialog != null and dialog.visible:
+			return
+	var entry := ChiefJudgmentService.find_unshown(game_data)
+	if not entry.is_empty():
+		chief_judgment_dialog.open_report(entry)
+
+
+func _on_chief_judgment_closed(entry: Dictionary) -> void:
+	entry["shown"] = true
+
+
 # Scelta nella finestra dell'elezione (2026-12-09, passo 3c): fiducia, trasloco e avviso (ChiefElectionService.elect).
-func _on_chief_chosen(village_id: int, individual_id: int) -> void:
-	var chief := ChiefElectionService.elect(village_id, individual_id, human_individuals, macro_world, game_data)
+# `option`: la tradizione "Chi può guidare il villaggio" scelta nella finestra (fissata alla prima elezione, T3).
+func _on_chief_chosen(village_id: int, individual_id: int, option: String) -> void:
+	var chief := ChiefElectionService.elect(village_id, individual_id, option, human_individuals, macro_world, game_data)
 	if chief == null:
 		return
+	# Corteo dal Cerchio alla Capanna (2026-12-13, ChiefProcessionService): la famiglia entra all'arrivo.
+	var procession_effects := GameEffects.new()
+	ChiefProcessionService.start(_game_context(), human_folk.find_village(village_id) if human_folk != null else null, chief,
+		_job_board_now(), procession_effects)
+	_apply_effects(procession_effects)
 	if UserOptions.show_notification_popups:
 		var village: Village = human_folk.find_village(village_id) if human_folk != null else null
 		notification_popup.enqueue(
@@ -8397,6 +8609,121 @@ func _on_chief_gone(village: Village, chief_name: String) -> void:
 	notification_popup.enqueue(
 		NotificationTypes.NotificationPopupType.CHIEF_GONE,
 		tr("notification_chief_gone").format({"name": chief_name, "village": village.get_display_name()}), false
+	)
+
+
+# Scontento del capo (2026-12-12, rivolta passo R1): avviso giallo, un terzo del villaggio è deluso.
+func _on_chief_discontent(village: Village, chief_name: String) -> void:
+	if not UserOptions.show_notification_popups:
+		return
+	notification_popup.enqueue(
+		NotificationTypes.NotificationPopupType.CHIEF_DISCONTENT,
+		tr("notification_chief_discontent").format({"name": chief_name, "village": village.get_display_name()}), false
+	)
+
+
+# Capanna del capo persa (2026-12-13, ChiefHutLossService): gialli alla perdita e al promemoria, normale a Capanna rifatta.
+func _on_chief_hut_lost(village: Village, days_left: int) -> void:
+	if UserOptions.show_notification_popups:
+		notification_popup.enqueue(NotificationTypes.NotificationPopupType.CHIEF_DISCONTENT,
+			tr("notification_chief_hut_lost").format({"village": village.get_display_name(), "days": days_left}), false)
+
+
+func _on_chief_hut_reminder(village: Village, days_left: int) -> void:
+	if UserOptions.show_notification_popups:
+		notification_popup.enqueue(NotificationTypes.NotificationPopupType.CHIEF_DISCONTENT,
+			tr("notification_chief_hut_reminder").format({"village": village.get_display_name(), "days": days_left}), false)
+
+
+func _on_chief_hut_demolished(village: Village) -> void:
+	if UserOptions.show_notification_popups:
+		notification_popup.enqueue(NotificationTypes.NotificationPopupType.CHIEF_DISCONTENT,
+			tr("notification_chief_hut_demolished").format({"village": village.get_display_name()}), false)
+
+
+# Corteo del capo (2026-12-13, passo 2): grida di festa alla partenza, dove si trova il capo.
+func _on_chief_procession_sound(macro: Vector2i, point: Vector2) -> void:
+	if not live_cells.has(macro):
+		return
+	var cell: LiveMacroCell = live_cells[macro]
+	social_rite_effect_shown.emit(cell.container.to_global(point * MicroCellRenderer.CELL_SIZE), &"chief_acclaim")
+
+
+# Scaduti i 180 giorni (passo 3): avviso rosso, pannelli aggiornati (niente più capo).
+func _on_chief_hut_expired(village: Village, chief_name: String) -> void:
+	if UserOptions.show_notification_popups:
+		notification_popup.enqueue(NotificationTypes.NotificationPopupType.CHIEF_EXPELLED,
+			tr("notification_chief_hut_expired").format({"village": village.get_display_name(), "name": chief_name}), false)
+	var effects := GameEffects.new()
+	effects.refresh_panel(GameEffects.PanelKind.POPULATION)
+	effects.refresh_panel(GameEffects.PanelKind.BUILDINGS)
+	effects.refresh_panel(GameEffects.PanelKind.SELECTED_INDIVIDUAL)
+	_apply_effects(effects)
+
+
+func _on_chief_hut_rebuilt(village: Village) -> void:
+	if UserOptions.show_notification_popups:
+		notification_popup.enqueue(NotificationTypes.NotificationPopupType.POLITICAL_RITE_OUTCOME,
+			tr("notification_chief_hut_rebuilt").format({"village": village.get_display_name()}), false)
+
+
+# Capo cacciato dal popolo (2026-12-12, rivolta passo R2): avviso rosso; il capo esce come un rapito (_on_chief_exiled).
+func _on_chief_expelled(village: Village, chief_name: String) -> void:
+	if not UserOptions.show_notification_popups:
+		return
+	notification_popup.enqueue(
+		NotificationTypes.NotificationPopupType.CHIEF_EXPELLED,
+		tr("notification_chief_expelled").format({"name": chief_name, "village": village.get_display_name()}), false
+	)
+
+
+# Gran consiglio convocato finito (2026-12-13, CouncilMotiveService): approvata normale, bocciata e saltata gialli.
+func _on_convoked_council_ended(village: Village, outcome: String, proposal_text: String, old_name: String) -> void:
+	# Nome o tradizione cambiati: pannelli come al battesimo (BuildingLifecycleService.name_village).
+	var effects := GameEffects.new()
+	effects.refresh_panel(GameEffects.PanelKind.POPULATION)
+	effects.refresh_panel(GameEffects.PanelKind.BUILDINGS)
+	effects.refresh_panel(GameEffects.PanelKind.SELECTED_BUILDING)
+	_apply_effects(effects)
+	if not UserOptions.show_notification_popups or outcome == CouncilMotiveService.OUTCOME_CANCELLED:
+		return
+	var key := "notification_convoked_skipped"
+	var type := NotificationTypes.NotificationPopupType.CHIEF_DISCONTENT
+	if outcome == ChiefCalendarService.OUTCOME_SUCCESS:
+		key = "notification_convoked_approved"
+		type = NotificationTypes.NotificationPopupType.POLITICAL_RITE_OUTCOME
+	elif outcome == ChiefCalendarService.OUTCOME_QUARREL:
+		key = "notification_convoked_rejected"
+	if outcome == ChiefCalendarService.OUTCOME_SUCCESS and old_name != village.get_display_name():
+		key = "notification_convoked_renamed"
+	notification_popup.enqueue(type, tr(key).format({
+		"village": old_name, "proposal": proposal_text, "new_name": village.get_display_name()}), false)
+
+
+
+func _on_chief_exiled(chief: HumanIndividual) -> void:
+	if game_time_service != null:
+		game_time_service.kill_individual_now(chief, DeathTypes.DeathCause.EXILED)
+
+
+# Coesione bassa (2026-12-12, CohesionDepartureService): avviso giallo sotto 25 (si sfalda) e sotto 15 (qualcuno partirà).
+func _on_cohesion_low(village: Village, level: int) -> void:
+	if not UserOptions.show_notification_popups:
+		return
+	var key := "notification_cohesion_departures" if level == CohesionDepartureService.WARNING_DEPARTURES else "notification_cohesion_fraying"
+	notification_popup.enqueue(
+		NotificationTypes.NotificationPopupType.COHESION_LOW, tr(key).format({"village": village.get_display_name()}), false
+	)
+
+
+# Un nucleo ha lasciato il villaggio (2026-12-12, CohesionDepartureService): avviso rosso.
+func _on_family_left_village(village: Village, head_name: String, count: int) -> void:
+	if not UserOptions.show_notification_popups:
+		return
+	var key := "notification_family_left_village" if count > 1 else "notification_person_left_village"
+	notification_popup.enqueue(
+		NotificationTypes.NotificationPopupType.FAMILY_LEFT_VILLAGE,
+		tr(key).format({"name": head_name, "count": count, "village": village.get_display_name()}), false
 	)
 
 
@@ -9388,8 +9715,8 @@ func _pending_entry(key: String, text: String, data: Dictionary) -> Dictionary:
 	return PendingEntryService.make_entry(key, text, data, live_cells.has(Vector2i(data["macro"])))
 
 
-# Clic su una voce (🎯): seleziona l'oggetto sulla mappa e centra la visuale; il cassetto "In sospeso" resta aperto
-# (dal 2026-12-08 non c'è più una scheda da cui la selezione porterebbe via).
+# Clic su una voce (🎯): seleziona l'oggetto sulla mappa e centra la visuale. La selezione porta sulla scheda 🔍; tolta
+# la selezione si torna alla scheda "In sospeso" (GameInfoTabs.hide_selection_tab).
 func _on_pending_entry_activated(entry: Dictionary) -> void:
 	# Nessuna idea in sviluppo (2026-10-16): il clic apre l'albero delle idee.
 	if String(entry.get("kind", "")) == PendingEntryService.KIND_IDEA:
@@ -10236,6 +10563,20 @@ func _on_merchant_thoughts_bought(party: VisitorParty, idea_id: String, count: i
 			tech_tree_panel.refresh_content()
 
 
+# Scambio coi mercanti concluso (2026-12-12, richiesta utente): avviso marrone delle visite. Il clic porta al mucchio
+# delle merci comprate se c'è, altrimenti ai mercanti (che stanno ripartendo).
+func _on_merchant_trade_done(party: VisitorParty, bought_pile: GroundPile) -> void:
+	if not UserOptions.show_notification_popups:
+		return
+	var has_goods := bought_pile != null
+	var target := NotificationTypes.target_point(bought_pile.macro_coords, bought_pile.get_position()) \
+		if has_goods else NotificationTypes.target_party(party.id)
+	notification_popup.enqueue(
+		NotificationTypes.NotificationPopupType.MERCHANT_DEAL_DONE,
+		tr("notification_merchant_deal_done" if has_goods else "notification_merchant_deal_done_no_goods"), false, target
+	)
+
+
 # Secondi tra una lampadina e l'altra dei suggerimenti del mercante.
 const MERCHANT_BULB_INTERVAL: float = 0.35
 
@@ -10286,13 +10627,18 @@ func _on_band_talk_requested(party_id: int) -> void:
 	_apply_effects(effects)
 
 
-# Rifiutiamo (BandDialog.refuse_requested): atteggiamento peggiore, finestra rifatta.
+# Rifiutiamo (BandDialog.refuse_requested): atteggiamento peggiore, finestra chiusa e avviso rosso coi giorni che restano
+# (2026-12-12, richiesta utente: prima la finestra si riapriva). Riaprendola col clic sulla banda c'è ancora Accettiamo.
 func _on_band_refuse_requested(party_id: int) -> void:
 	var party := _find_visitor_party(party_id)
 	if party == null:
 		return
 	BandTalkService.refuse(party)
-	band_dialog.open_band(party.id, _band_dialog_info(party))
+	band_dialog.hide()
+	var effects := GameEffects.new()
+	effects.notify(NotificationTypes.NotificationPopupType.BAND_ATTACK, tr("notification_band_refused").format(
+		{"days": "%.1f" % BandTalkService.days_left(party, _job_board_now())}), false, NotificationTypes.target_party(party.id))
+	_apply_effects(effects)
 
 
 # Accettiamo (2026-12-06, BandDialog.accept_requested): l'accordo di consegna, avviso, finestra rifatta (mostra il tempo).
@@ -10305,6 +10651,87 @@ func _on_band_accept_requested(party_id: int) -> void:
 		{"days": "%.0f" % BandTalkService.TRIBUTE_DAYS}), false, NotificationTypes.target_party(party.id))
 	_apply_effects(effects)
 	band_dialog.open_band(party.id, _band_dialog_info(party))
+
+
+# Inizio dello schieramento (2026-12-12, passo 2): icona sopra la fila e grido di guerra.
+func _on_band_show_force_started(party: VisitorParty, point: Vector2) -> void:
+	if party == null or not live_cells.has(party.macro_coords):
+		return
+	var cell: LiveMacroCell = live_cells[party.macro_coords]
+	_spawn_command_icon(cell, point, "show_force")
+	social_rite_effect_shown.emit(cell.container.to_global(point * MicroCellRenderer.CELL_SIZE), &"show_force")
+
+
+# Convoca adesso (2026-12-13, passo 1 — BuildingInfoPanel.convoke_now_requested): finestra della proposta.
+func _on_convoke_now_requested(building: Building) -> void:
+	var village: Village = human_folk.find_village(building.village_id) if human_folk != null else null
+	if village == null or CouncilMotiveService.rejection_text(village, macro_world, game_data) != "":
+		return
+	council_proposal_dialog.open_for(village)
+
+
+func _on_council_proposal_made(village_id: int, proposal: Dictionary) -> void:
+	var village: Village = human_folk.find_village(village_id) if human_folk != null else null
+	var effects := GameEffects.new()
+	if village != null and CouncilMotiveService.propose(village, proposal):
+		effects.notify(NotificationTypes.NotificationPopupType.POLITICAL_RITE_OUTCOME, tr("notification_convoke_now_proposed").format(
+			{"proposal": CouncilMotiveService.proposal_text(village)}))
+	effects.refresh_panel(GameEffects.PanelKind.SELECTED_BUILDING)
+	_apply_effects(effects)
+
+
+# Mostrati in forze (2026-12-12, passo 1 — BandDialog.show_force_requested): chiamata a raccolta, finestra chiusa, avviso.
+func _on_band_show_force_requested(party_id: int) -> void:
+	var party := _find_visitor_party(party_id)
+	if party == null:
+		return
+	var effects := GameEffects.new()
+	if BandShowForceService.call_to_arms(_game_context(), party, _job_board_now(), effects):
+		band_dialog.hide()
+		# Stile normale (non un problema): un ordine del capo.
+		effects.notify(NotificationTypes.NotificationPopupType.POLITICAL_RITE_OUTCOME, tr("notification_band_show_force_called").format(
+			{"n": (party.band_talk.get(BandShowForceService.CALLED_IDS, []) as Array).size()}), false,
+			NotificationTypes.target_party(party.id))
+	else:
+		effects.notify(NotificationTypes.NotificationPopupType.TASK_REJECTED, tr("notification_band_show_force_nobody"))
+	_apply_effects(effects)
+
+
+# Contrattiamo (2026-12-12, passo C2 — BandDialog.bargain_requested): la finestra della banda lascia il posto a quella
+# dell'offerta (due finestre esclusive insieme non si possono).
+func _on_band_bargain_requested(party_id: int) -> void:
+	var party := _find_visitor_party(party_id)
+	if party == null or not BandBargainService.can_bargain(party):
+		return
+	band_dialog.hide()
+	band_offer_dialog.open_offer(party.id, BandTalkService.demand(party), BandTalkService.village_stock(party, macro_world),
+		BandBargainService.context(party, game_data, macro_world, human_individuals))
+
+
+# Annulla nella finestra dell'offerta: torna la finestra della banda.
+func _on_band_offer_cancelled(party_id: int) -> void:
+	var party := _find_visitor_party(party_id)
+	if party != null and party.phase == VisitorTypes.Phase.STAYING:
+		band_dialog.open_band.call_deferred(party.id, _band_dialog_info(party))
+
+
+# "Fai l'offerta": tiro. Accettano: avviso marrone e la finestra della banda con la nuova richiesta e il tempo per
+# consegnare. Si offendono: come Rifiutiamo (avviso rosso coi giorni che restano).
+func _on_band_offer_made(party_id: int, offer: Dictionary) -> void:
+	var party := _find_visitor_party(party_id)
+	if party == null:
+		return
+	var ctx := BandBargainService.context(party, game_data, macro_world, human_individuals)
+	var effects := GameEffects.new()
+	if BandBargainService.make_offer(party, offer, ctx, macro_world, _job_board_now()):
+		effects.notify(NotificationTypes.NotificationPopupType.BAND_LEFT, tr("notification_band_offer_accepted").format(
+			{"days": "%.0f" % BandTalkService.TRIBUTE_DAYS}), false, NotificationTypes.target_party(party.id))
+		_apply_effects(effects)
+		band_dialog.open_band.call_deferred(party.id, _band_dialog_info(party))
+	else:
+		effects.notify(NotificationTypes.NotificationPopupType.BAND_ATTACK, tr("notification_band_offer_refused").format(
+			{"days": "%.1f" % BandTalkService.days_left(party, _job_board_now())}), false, NotificationTypes.target_party(party.id))
+		_apply_effects(effects)
 
 
 # Chiacchierata finita (BandTalkService.demand_emitter): la finestra della banda con la richiesta. Aspetta un'altra
@@ -10369,6 +10796,16 @@ func _on_star_vigil_sky_outcome(building: Building, stars_seen: bool, seen_by_gu
 		key = "notification_star_vigil_clear"
 	notification_popup.enqueue(
 		NotificationTypes.NotificationPopupType.STAR_VIGIL_OUTCOME, tr(key), false, NotificationTypes.target_building(building)
+	)
+
+
+# Veglia delle stelle saltata con la stagione spuntata (2026-12-12, passo 2c.2): avviso giallo col motivo, clic che centra
+# il cerchio.
+func _on_star_vigil_skipped(building: Building, reason_key: String) -> void:
+	if building == null or not UserOptions.show_notification_popups:
+		return
+	notification_popup.enqueue(
+		NotificationTypes.NotificationPopupType.STAR_VIGIL_SKIPPED, tr(reason_key), false, NotificationTypes.target_building(building)
 	)
 
 
@@ -12357,7 +12794,7 @@ func _refresh_population_panel() -> void:
 		human_folk.count_members(human_individuals), human_individuals, game_data.get_absolute_day(),
 		game_data.era_effective_age_band_durations_male, game_data.era_effective_age_band_durations_female,
 		human_folk.name, village.get_display_name() if village != null else "", village.count_inhabitants(human_individuals) if village != null else 0,
-		_compute_housing_capacity(), game_data.population_list_sort
+		_compute_housing_capacity(), game_data.population_list_sort, game_data.population_show_tasks
 	)
 
 
@@ -12365,6 +12802,11 @@ func _refresh_population_panel() -> void:
 func _on_population_sort_changed(sort_id: String) -> void:
 	game_data.population_list_sort = sort_id
 	_refresh_population_panel()
+
+
+# Compiti mostrati/nascosti dal pulsante della scheda popolazione (2026-12-12): salvato con la partita.
+func _on_population_show_tasks_changed(show_tasks: bool) -> void:
+	game_data.population_show_tasks = show_tasks
 
 
 # Somma di rules.max_residents sui soli edifici COMPLETI con max_residents > 0 (2026-09-12,
@@ -12419,6 +12861,8 @@ func _refresh_buildings_panel() -> void:
 # Reazione a GameInfoTabs.tab_changed (segnale NATIVO di TabContainer): le schede che non si aggiornano a scheda nascosta
 # si ricostruiscono quando ci si entra.
 func _on_game_info_tab_changed(tab: int) -> void:
+	# Campanella evidenziata finché la scheda "In sospeso" è aperta (anche chiusa cliccando un'altra linguetta).
+	game_info_panel.set_pending_open(tab == GameInfoTabs.TAB_PENDING)
 	if tab == GameInfoTabs.TAB_ANIMALS:
 		domestic_animals_panel.refresh(game_data, macro_world)
 	elif tab == GameInfoTabs.TAB_AGRICULTURE:
@@ -12504,7 +12948,7 @@ func _on_human_individual_died(
 	# game_data.expired_objects[-1]: stessi identici dati, senza dipendere da un indice fragile
 	# nell'array. Nessuna view se home_macro_coords non è (più) una cella viva — stesso principio
 	# del resto del progetto, niente si disegna fuori dal focus LOD.
-	if live_cells.has(individual.home_macro_coords) and cause != DeathTypes.DeathCause.KIDNAPPED:
+	if live_cells.has(individual.home_macro_coords) and not DeathTypes.leaves_alive(cause):
 		var dead_body_view := DeadBodyView.new()
 		live_cells[individual.home_macro_coords].container.add_child(dead_body_view)
 		dead_body_view.setup_dead_body(
@@ -12517,7 +12961,7 @@ func _on_human_individual_died(
 		# questo corpo viene selezionato in seguito — vedi dead_body_views/_select_dead_body.
 		dead_body_views[individual.id] = dead_body_view
 	# Rapito (2026-12-06): l'avviso rosso è della banda (BandRaidService.try_kidnap), niente popup di morte.
-	if UserOptions.show_notification_popups and cause != DeathTypes.DeathCause.KIDNAPPED:
+	if UserOptions.show_notification_popups and not DeathTypes.leaves_alive(cause):
 		var cause_key := "death_cause_%s" % String(DeathTypes.DeathCause.keys()[cause]).to_lower()
 		notification_popup.enqueue(
 			NotificationTypes.NotificationPopupType.DEATH,
@@ -13659,9 +14103,6 @@ func _exit_tree() -> void:
 	Input.set_custom_mouse_cursor(null, Input.CURSOR_ARROW)
 	if macro_world != null:
 		macro_world.lod_focus_active = false
-	# Contenuto del cassetto "In sospeso" tenuto fuori dall'albero a cassetto chiuso: non muore con la scena da solo.
-	if _pending_scroll != null and is_instance_valid(_pending_scroll) and _pending_scroll.get_parent() == null:
-		_pending_scroll.queue_free()
 
 
 # ============================================================================================
@@ -15895,9 +16336,9 @@ func _on_primary_action_pressed(action_id: StringName) -> void:
 		&"domestication":
 			if DomesticationPanel.is_available(human_folk, game_data):
 				domestication_panel.open_dialog(human_folk, game_data)
-		# 🔔 (2026-12-08): apre e richiude il cassetto "In sospeso".
+		# 🔔 (2026-12-08): apre e richiude la scheda "In sospeso" dell'info panel (2026-12-13, prima un cassetto).
 		&"pending":
-			_toggle_pending_drawer()
+			game_info_tabs.toggle_pending_tab()
 
 
 # toggle_animals_visibility/toggle_flora_updates/world_debug/macro_cell_debug — vissuti prima
@@ -15945,6 +16386,11 @@ func _on_debug_action_pressed(action_id: StringName) -> void:
 				var preview := ChiefElectionService.describe_preview(human_individuals, game_data)
 				var preview_village: Village = human_individuals[0].village_ref if not human_individuals.is_empty() else null
 				chief_election_dialog.open_election(-1, preview_village.get_display_name() if preview_village != null else "?", preview)
+		# Coesione −10 (2026-12-12): prova delle partenze per coesione bassa.
+		&"cohesion_minus_10":
+			if human_folk != null:
+				for village in human_folk.villages:
+					VillageCohesionService.add(village, -10.0, "debug")
 		&"toggle_band_aura":
 			GameStateReader.show_band_aura = not GameStateReader.show_band_aura
 			debug_bar.band_aura_button.set_pressed_no_signal(GameStateReader.show_band_aura)
@@ -16047,6 +16493,9 @@ func _building_type_name_for_action(action_id: StringName) -> String:
 		# Cancello (2026-10-23).
 		&"build_gate":
 			return "gate"
+		# Sbarramento sul ruscello (2026-12-13).
+		&"build_stream_barrier":
+			return "stream_barrier"
 		# Appoggio per travois (2026-10-23).
 		&"build_travois_rack":
 			return "travois_rack"
@@ -16127,6 +16576,9 @@ func _building_type_name_for_action(action_id: StringName) -> String:
 		# Capanna del capo villaggio (2026-12-08) — azione cablata in BuildBar._ready.
 		&"build_chief_hut":
 			return "chief_hut"
+		# Roccia dipinta (2026-12-13) — azione cablata in BuildBar._ready.
+		&"build_painted_rock":
+			return "painted_rock"
 		_:
 			return ""
 
@@ -16164,6 +16616,10 @@ func _apply_grid_visibility() -> void:
 
 func _on_demolish_requested(building: Building) -> void:
 	if building == null or building.is_demolished or building.is_marked_for_demolition:
+		return
+	# Mai demolibile (2026-12-13, Roccia dipinta): avviso al posto della conferma (anche dalla modalità di demolizione).
+	if not BuildingLifecycleService.is_demolishable(building):
+		_report_command_rejection(null, tr("notification_building_not_demolishable"))
 		return
 	# Fossa dei rifiuti con dei rifiuti (2026-10-18): non si demolisce, avviso al posto della conferma.
 	if WasteDisposalService.blocks_demolition(building):
@@ -16660,6 +17116,21 @@ func _on_kept_animals_move_all(building: Building, on: bool) -> void:
 	_refresh_selected_building_panel()
 
 
+# "Macella tutti" (2026-12-11, richiesta utente: svuotare l'edificio per cambiarne la specie): l'ordine "Macella" a tutti
+# gli animali non in braccio (lavoro in lista, come il 🔪 di riga con la lista accesa), o tolto a tutti.
+func _on_kept_animals_slaughter_all(building: Building, on: bool) -> void:
+	for animal in DomesticAnimalService.get_kept_animals(game_data, building.id):
+		if animal.carried_by >= 0:
+			continue
+		var ordered := animal.slaughter_requested or DomesticAnimalSlaughterService.has_worker(human_individuals, animal.id)
+		if on and not ordered:
+			animal.slaughter_requested = true
+		elif not on and ordered:
+			_cancel_animal_slaughter(animal)
+	_refresh_pending_entries()
+	_refresh_selected_building_panel()
+
+
 # Soglia "Macella oltre" della tettoia (2026-11-14, pezzo 2): 0 = ∞, mai oltre la capienza.
 func _on_slaughter_above_changed(building: Building, value: int) -> void:
 	if building == null or KeptAnimalService.capacity(building) <= 0:
@@ -16814,16 +17285,6 @@ func _on_domestication_points_earned(_individual: HumanIndividual, points: Dicti
 func _on_terrain_resources_collected(_individual: HumanIndividual, resource_names: Array) -> void:
 	for resource_name in resource_names:
 		_trigger_discoveries(DiscoveryTypes.TriggerType.RESOURCE_FIRST_COLLECTED, {"resource_name": String(resource_name)})
-
-
-# "+100" di debug del pannello delle Addomesticazioni: con l'eventuale scoperta.
-func _on_domestication_debug_add_points(species: String) -> void:
-	var domestication_effects := GameEffects.new()
-	DomesticationPointsService.discover_species(game_data, species, domestication_effects)
-	DomesticationPointsService.add_points(game_data, human_folk, species, DomesticationPanel.DEBUG_POINTS, domestication_effects,
-		"+100 di debug")
-	_apply_effects(domestication_effects)
-	domestication_panel.refresh_content()
 
 
 # "+1" di debug del pannello delle Addomesticazioni: un animale nato 3 anni fa, finché non esistono gli arrivi veri.
@@ -17112,7 +17573,6 @@ func _refresh_military_tab() -> void:
 func _setup_side_drawer() -> void:
 	side_drawer = _create_side_drawer()
 	warehouse_drawer = _create_side_drawer()
-	pending_drawer = _create_side_drawer()
 	game_info_panel.item_rect_changed.connect(_layout_side_drawer)
 	get_viewport().size_changed.connect(_layout_side_drawer)
 
@@ -17137,8 +17597,6 @@ func _create_side_drawer() -> SideDrawer:
 			_task_assignment_panel = null
 		if content_id == WarehousePanel.DRAWER_CONTENT_ID:
 			_warehouse_panel = null
-		if content_id == PENDING_DRAWER_CONTENT_ID:
-			game_info_panel.set_pending_open(false)
 		_sync_task_assignment_highlight()
 		_sync_warehouse_highlight()
 		# Le Scorte tornano contro il bordo quando l'Assegnazione si chiude.
@@ -17161,16 +17619,11 @@ func _layout_side_drawer() -> void:
 	var right_edge := sidebar_rect.end.x if UserOptions.side_drawer_overlay else sidebar_rect.position.x
 	side_drawer.set_overlay_mode(UserOptions.side_drawer_overlay)
 	side_drawer.place(right_edge, panel_rect.position.y, panel_rect.end.y, sidebar_rect.end.y)
-	# Scorte (2026-10-11): alla sinistra dell'Assegnazione se aperta, altrimenti contro lo stesso bordo. In sospeso
-	# (2026-12-08): alla sinistra dei cassetti aperti prima di lui, allo stesso modo.
+	# Scorte (2026-10-11): alla sinistra dell'Assegnazione se aperta, altrimenti contro lo stesso bordo.
 	var edge := right_edge - SideDrawer.WIDTH if side_drawer.visible else right_edge
-	for drawer: SideDrawer in [warehouse_drawer, pending_drawer]:
-		if drawer == null:
-			continue
-		drawer.set_overlay_mode(UserOptions.side_drawer_overlay)
-		drawer.place(edge, panel_rect.position.y, panel_rect.end.y, sidebar_rect.end.y)
-		if drawer.visible:
-			edge -= SideDrawer.WIDTH
+	if warehouse_drawer != null:
+		warehouse_drawer.set_overlay_mode(UserOptions.side_drawer_overlay)
+		warehouse_drawer.place(edge, panel_rect.position.y, panel_rect.end.y, sidebar_rect.end.y)
 	_fit_bottom_bar_row_to_drawers(right_edge, sidebar_rect.position.x)
 
 
@@ -17181,31 +17634,13 @@ func _fit_bottom_bar_row_to_drawers(right_edge: float, sidebar_left: float) -> v
 	if _bottom_bar_row == null:
 		return
 	var left_edge := right_edge
-	for drawer: SideDrawer in [side_drawer, warehouse_drawer, pending_drawer]:
+	for drawer: SideDrawer in [side_drawer, warehouse_drawer]:
 		if drawer != null and drawer.visible:
 			left_edge -= SideDrawer.WIDTH
 	left_edge = minf(left_edge, sidebar_left)
 	_bottom_bar_row.offset_right = left_edge - get_viewport().get_visible_rect().size.x
 	if command_panel != null:
 		_layout_bottom_bar_row(command_panel.visible)
-
-
-# Campanella 🔔 (2026-12-08): apre il cassetto "In sospeso", o lo richiude se lo mostra già. Il contenuto è sempre lo
-# stesso (_pending_scroll, tenuto alla chiusura); le righe arrivate a cassetto chiuso si mettono all'apertura (PendingPanel).
-const PENDING_DRAWER_CONTENT_ID := &"pending"
-
-
-func _toggle_pending_drawer() -> void:
-	if pending_drawer == null or _pending_scroll == null:
-		return
-	if pending_drawer.is_showing(PENDING_DRAWER_CONTENT_ID):
-		pending_drawer.close()
-		return
-	_layout_side_drawer()
-	pending_drawer.show_content(PENDING_DRAWER_CONTENT_ID, tr("pending_title"), _pending_scroll)
-	_layout_side_drawer()
-	pending_drawer.align_top_to(game_info_panel)
-	game_info_panel.set_pending_open(true)
 
 
 # Bottone 📋: apre il cassetto con l'assegnazione delle task, o lo richiude se la mostra già.
@@ -17778,6 +18213,15 @@ func _is_placement_buildable_or_report(world_position: Vector2, rules: BuildingR
 		_report_command_rejection(stump_selected[0] if not stump_selected.is_empty() else null, tr("build_blocked_needs_tree_stump"))
 		_spawn_command_icon_at_microcell(footprint_placement["cell"], stump_micro, "task_rejected")
 		return false
+	# Roccia dipinta (2026-12-13): servono almeno rock_outcrop_min_rocks rocce intere attaccate, il motivo con lo stesso canale.
+	if RockOutcropService.is_outcrop_type(rules) and not footprint_placement.is_empty() \
+			and (footprint_placement.get("rock_cells", []) as Array).size() < rules.rock_outcrop_min_rocks:
+		var outcrop_selected := _get_selected_individuals()
+		_report_command_rejection(outcrop_selected[0] if not outcrop_selected.is_empty() else null, tr("build_blocked_needs_rock_outcrop").format({
+			"min": rules.rock_outcrop_min_rocks,
+		}))
+		_spawn_command_icon_at_microcell(footprint_placement["cell"], footprint_placement["anchor"], "task_rejected")
+		return false
 	# Appezzamento (2026-11-15): fuori posto rispetto al campo, il motivo con lo stesso canale.
 	if rules.extends_field and not footprint_placement.is_empty():
 		var plot_cell: LiveMacroCell = footprint_placement["cell"]
@@ -17889,7 +18333,10 @@ func _place_building_at(world_position: Vector2) -> void:
 	building.built_year = game_data.year
 	building.rotation = _building_ghost.rotation_dir
 	building.ford_partner = placement.get("ford_partner", Building.NO_FORD_PARTNER)
+	# Roccia dipinta (2026-12-13): le rocce dell'affioramento, protette dalla cava (RockOutcropService).
+	building.rock_cells.assign(placement.get("rock_cells", []))
 	macro_world.buildings.append(building)
+	RockOutcropService.register(macro_world, building)
 	# Rinfresca la scheda 🏠 (2026-09-12, richiesta utente) — nuovo edificio in lista, già completo
 	# per questo piazzamento istantaneo (B+click).
 	_refresh_buildings_panel()
@@ -18047,6 +18494,9 @@ func _start_building_task_at(world_position: Vector2, chosen_field_id: int = -2)
 	)
 	# Guado sul gradino diagonale (2026-11-28): microcella compagna scelta dal cursore (resolve_placement).
 	building.ford_partner = placement.get("ford_partner", Building.NO_FORD_PARTNER)
+	# Roccia dipinta (2026-12-13): le rocce dell'affioramento, protette dalla cava dal cantiere in poi (RockOutcropService).
+	building.rock_cells.assign(placement.get("rock_cells", []))
+	RockOutcropService.register(macro_world, building)
 	building.plot_field_id = plot_field_id
 	# Rinfresca la scheda 🏠 (2026-09-12, richiesta utente) — nuovo cantiere in lista, "in
 	# costruzione" (is_complete è già false qui sopra).
@@ -19117,6 +19567,9 @@ func _buildings_for_cell(cell: LiveMacroCell) -> Array:
 					cell.stream_positions, Vector2i(building.micro_x, building.micro_y), building.ford_partner,
 					_ford_linked_cells(Vector2i(building.macro_x, building.macro_y), BuildingFootprint.cells_of(building), linear_tiles_by_group.get(joins_group, {}))
 				)
+			# Roccia dipinta (2026-12-13): le rocce dell'affioramento, ognuna coi suoi segni (PaintedRockShape).
+			if not building.rock_cells.is_empty():
+				entry["rock_cells"] = building.rock_cells
 			# Porta degli edifici grandi (2026-10-17): punto a metà del lato della porta rispetto al centro, in microcelle.
 			if building.rules != null and building.rules.has_door and BuildingFootprint.is_large(building.rules):
 				entry["door_edge"] = BuildingFootprint.door_edge_offset(building.rules, building.rotation)
@@ -19297,6 +19750,15 @@ func _sync_footprint_ghost(mouse_position: Vector2) -> void:
 		if rules.requires_narrow_stream:
 			_building_ghost.set_stream_crossing_angle(StreamMicrocellService.ford_angle((placement["cell"] as LiveMacroCell).stream_positions, placement["micro_pos"]))
 			_sync_ford_span_ghost(mouse_position, rules)
+		# Roccia dipinta (2026-12-13): le rocce che il clic prenderebbe (resolve_placement), attorno a quella del mouse.
+		if RockOutcropService.is_outcrop_type(rules):
+			var outcrop := BuildingVerificationService.resolve_placement(
+				live_cells, MACRO_CELL_PIXELS, MicroCellRenderer.CELL_SIZE, mouse_position, _building_ghost.rotation_dir, rules
+			)
+			var offsets: Array[Vector2i] = []
+			for rock: Vector2i in outcrop.get("rock_cells", []):
+				offsets.append(rock - (placement["micro_pos"] as Vector2i))
+			_building_ghost.set_rock_cells(offsets)
 
 
 # Sagoma del guado sul gradino diagonale (2026-11-28): la compagna che il cursore sceglierebbe (resolve_placement) e la
@@ -19764,11 +20226,40 @@ func _setup_clock() -> void:
 	band_dialog.talk_requested.connect(_on_band_talk_requested)
 	band_dialog.refuse_requested.connect(_on_band_refuse_requested)
 	band_dialog.accept_requested.connect(_on_band_accept_requested)
+	band_dialog.bargain_requested.connect(_on_band_bargain_requested)
+	band_dialog.show_force_requested.connect(_on_band_show_force_requested)
+	council_proposal_dialog = CouncilProposalDialog.new()
+	add_child(council_proposal_dialog)
+	council_proposal_dialog.visibility_changed.connect(_on_blocking_dialog_visibility_changed.bind(council_proposal_dialog))
+	council_proposal_dialog.proposal_made.connect(_on_council_proposal_made)
+	building_info_panel.convoke_now_requested.connect(_on_convoke_now_requested)
+	band_offer_dialog = BandOfferDialog.new()
+	add_child(band_offer_dialog)
+	band_offer_dialog.visibility_changed.connect(_on_blocking_dialog_visibility_changed.bind(band_offer_dialog))
+	band_offer_dialog.offer_made.connect(_on_band_offer_made)
+	band_offer_dialog.cancelled.connect(_on_band_offer_cancelled)
 	chief_election_dialog = ChiefElectionDialog.new()
 	add_child(chief_election_dialog)
 	chief_election_dialog.visibility_changed.connect(_on_blocking_dialog_visibility_changed.bind(chief_election_dialog))
 	chief_election_dialog.chief_chosen.connect(_on_chief_chosen)
+	chief_judgment_dialog = ChiefJudgmentDialog.new()
+	add_child(chief_judgment_dialog)
+	chief_judgment_dialog.visibility_changed.connect(_on_blocking_dialog_visibility_changed.bind(chief_judgment_dialog))
+	chief_judgment_dialog.closed_report.connect(_on_chief_judgment_closed)
 	ChiefElectionService.chief_gone_emitter = _on_chief_gone
+	ChiefRevoltService.discontent_emitter = _on_chief_discontent
+	ChiefRevoltService.expelled_emitter = _on_chief_expelled
+	ChiefHutLossService.lost_emitter = _on_chief_hut_lost
+	ChiefHutLossService.reminder_emitter = _on_chief_hut_reminder
+	ChiefHutLossService.rebuilt_emitter = _on_chief_hut_rebuilt
+	ChiefHutLossService.demolished_emitter = _on_chief_hut_demolished
+	ChiefHutLossService.expired_emitter = _on_chief_hut_expired
+	ChiefProcessionService.sound_emitter = _on_chief_procession_sound
+	CouncilMotiveService.ended_emitter = _on_convoked_council_ended
+	ChiefRevoltService.exile_emitter = _on_chief_exiled
+	CohesionDepartureService.warning_emitter = _on_cohesion_low
+	CohesionDepartureService.departed_emitter = _on_family_left_village
+	BandShowForceService.started_emitter = _on_band_show_force_started
 	# Popup delle scoperte (2026-09-28): bloccante come gli altri dialoghi, stesso motivo di posizione.
 	discovery_popup = DiscoveryPopup.new()
 	add_child(discovery_popup)
@@ -19776,6 +20267,13 @@ func _setup_clock() -> void:
 	discovery_popup.acknowledged.connect(_run_discovery_close_actions)
 	strategic_hint_panel = StrategicHintPanel.new()
 	$CanvasLayer.add_child(strategic_hint_panel)
+	# Raduno degli abitanti armati (2026-12-13, RallyService): riquadro sotto i consigli.
+	rally_panel = RallyPanel.new()
+	$CanvasLayer.add_child(rally_panel)
+	rally_panel.rally_requested.connect(_enter_rally_pick.bind(false))
+	rally_panel.dismiss_requested.connect(_on_rally_dismiss_requested)
+	rally_panel.attack_requested.connect(_on_rally_attack_requested)
+	rally_panel.retreat_requested.connect(_on_rally_retreat_requested)
 	_setup_transport_selection_banner()
 	if macro_world == null:
 		play_pause_button.disabled = true

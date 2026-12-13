@@ -4,3 +4,5 @@
 
 [node name="TreeStressTest" type="Node3D" unique_id=806494419]
 script = ExtResource("1")
+
+[node name="Node" type="Node" parent="." unique_id=1780313603]

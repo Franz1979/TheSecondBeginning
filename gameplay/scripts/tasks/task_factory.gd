@@ -386,6 +386,17 @@ static func build_task(definition: TaskDefinition, context: Dictionary) -> Task:
 					talk_days = float(context[step_definition.context_keys[0]])
 				steps.append(BandTalkAction.new(talk_days))
 				step_descriptions.append(step_definition.step_description)
+			TaskTypes.ActionType.RALLY:
+				# Raduno degli abitanti armati (2026-12-13): il villaggio e il posto nel context della Task.
+				steps.append(RallyAction.new())
+				step_descriptions.append(step_definition.step_description)
+			TaskTypes.ActionType.SHOW_FORCE:
+				# Mostrati in forze (2026-12-12): la banda nel context della Task, il tetto dell'attesa in context_keys[0].
+				var show_days := BandShowForceService.MAX_DAYS
+				if not step_definition.context_keys.is_empty() and context.has(step_definition.context_keys[0]):
+					show_days = float(context[step_definition.context_keys[0]])
+				steps.append(ShowForceAction.new(show_days))
+				step_descriptions.append(step_definition.step_description)
 			TaskTypes.ActionType.BEAT_FLAMES:
 				# Nessun argomento (2026-11-28, incendio passo 2b): l'edificio è nel context della Task
 				# (FirefightingService.CONTEXT_FIRE_BUILDING_ID), il tetto di sicurezza in context_keys[0].

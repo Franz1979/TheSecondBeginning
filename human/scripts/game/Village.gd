@@ -31,6 +31,48 @@ var chief_candidate_ids: Array[int] = []
 # Capo precedente (2026-12-09, passo 3d): HumanIndividual.id del capo morto, -1 = nessuno (primo capo). Per la base
 # ereditaria della fiducia quando si elegge un suo parente (ChiefTrustService). Salvato; -1 per i salvataggi precedenti.
 var previous_chief_individual_id: int = -1
+# Tradizioni fissate (2026-12-10, TraditionService): id della tradizione -> {"option": id della scelta, "day": giorno
+# assoluto della prima scelta, "changed_day": giorno dell'ultima modifica}. Assente = non ancora scelta (vale la scelta di partenza). Salvato; {} per i
+# salvataggi precedenti.
+var traditions: Dictionary = {}
+# Calendario del capo (2026-12-12, passo 2 — ChiefCalendarService): ogni quanti giorni il capo indice il Consiglio degli
+# anziani (0 = mai), chi guida il Consiglio e il Gran consiglio annuale (ChiefCalendarService.LEADER_CHIEF = il capo,
+# LEADER_BEST = il più adatto, altrimenti HumanIndividual.id), giorno assoluto dell'ultimo Consiglio indetto o saltato
+# (-1 = mai) e da quando si aspetta chi guida (-1 = non si aspetta, rinvio fino a 3 giorni). Salvati; default per i
+# salvataggi precedenti.
+var council_frequency_days: int = 91
+var council_leader: int = -2
+var assembly_leader: int = -1
+var council_last_call_day: int = -1
+var council_waiting_since: float = -1.0
+# Gran consiglio annuale (2026-12-12, passo 3): ultimo anno in cui è stato indetto (o non tenuto) e da quando si aspetta
+# chi lo guida (-1 = non si aspetta). Salvati.
+var assembly_last_year: int = -1
+var assembly_waiting_since: float = -1.0
+# "Convoca adesso" (2026-12-13, CouncilMotiveService): proposta scelta in attesa del consiglio ({} = nessuna) e giorno
+# assoluto dell'ultimo Gran consiglio convocato (anche saltato; -1 mai). Salvati.
+var convoked_proposal: Dictionary = {}
+var convoked_last_day: int = -1
+# Raduno degli abitanti armati (2026-12-13, RallyService): {} = nessuno; macrocella, bandierina, chi ha risposto. Salvato.
+var rally: Dictionary = {}
+# Giudizio del capo (2026-12-12, ChiefJudgmentService): contatori dell'anno in corso e di quello chiuso. Salvati.
+var judgment_counters: Dictionary = {}
+var judgment_closed: Dictionary = {}
+# Rivolta (2026-12-12, ChiefRevoltService): avviso giallo già dato (finché la quota dei delusi non scende) e rivolta
+# scattata. Salvati.
+var revolt_warned: bool = false
+# Capanna del capo persa (2026-12-13, ChiefHutLossService): giorno assoluto in cui il villaggio col capo è rimasto senza
+# Capanna in servizio (-1 = c'è) e promemoria dei 30 giorni già dato. Salvati.
+var chief_hut_lost_day: int = -1
+# Corteo del capo (2026-12-13, ChiefProcessionService): presenti all'ultima elezione (seguono il nuovo capo) e stato del
+# corteo ({} = nessuno; finché c'è, la famiglia del capo non entra ancora nella Capanna). Salvati.
+var chief_election_present_ids: Array = []
+var chief_procession: Dictionary = {}
+var chief_hut_reminded: bool = false
+var revolt_pending: bool = false
+# Partenze per coesione bassa (2026-12-12, CohesionDepartureService): ultimo avviso giallo dato, COHESION_WARNING_* (0 =
+# nessuno, 1 = sotto 25, 2 = sotto 15). Salvato; 0 per i salvataggi precedenti.
+var cohesion_warning_level: int = 0
 
 
 # Nome mostrato: quello scelto dal giocatore, altrimenti il provvisorio "Village <id>" (2026-10-12, richiesta utente).

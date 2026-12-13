@@ -48,6 +48,13 @@ static func assign_quarry(ctx: GameContext, worker: HumanIndividual, rock: Dicti
 	var cell: LiveMacroCell = ctx.live_cells.get(macro_coords)
 	if cell == null or cell.macro_state == null:
 		return
+	# Roccia dipinta (2026-12-13): non si estrae, col suo motivo.
+	if RockOutcropService.is_outcrop_rock(cell.macro_state, rock_position):
+		if silent:
+			return
+		effects.command_icon_at_microcell(macro_coords, rock_position, "task_rejected")
+		CommandFeedback.reject(worker, GameContext.tr_text("quarry_reject_painted_rock"), effects)
+		return
 	if RockStoneService.get_remaining_stone(cell.macro_state, rock_position) <= 0:
 		if silent:
 			return

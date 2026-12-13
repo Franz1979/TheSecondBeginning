@@ -196,8 +196,9 @@ static func is_targetable(party: VisitorParty, member: Dictionary) -> bool:
 
 
 # `person` (libero, non in fuga: lo controlla chi chiama) prende di mira un razziatore entro ENGAGE_RADIUS (vedi sopra).
-# true = lo scontro parte (non deve scappare).
-static func try_engage(party: VisitorParty, person: HumanIndividual, game_data: GameData, now: float) -> bool:
+# true = lo scontro parte (non deve scappare). `ordered` (2026-12-13, attacco ordinato dal capo — RallyService): niente
+# rinuncia per inferiorità prima di entrare (durante lo scontro vale).
+static func try_engage(party: VisitorParty, person: HumanIndividual, game_data: GameData, now: float, ordered: bool = false) -> bool:
 	if not can_fight(person, game_data):
 		return false
 	var individuals := GameSettings.active_human_individuals
@@ -225,7 +226,7 @@ static func try_engage(party: VisitorParty, person: HumanIndividual, game_data: 
 		return false
 	# Inferiorità prima di entrare (2b.3): non attacca, scappa (il motivo lo scrive log_flee_without_fight).
 	var counts := inferiority_counts(party, person, individuals, game_data, ENGAGE_SIGHT_RADIUS)
-	if _would_flee(counts):
+	if not ordered and _would_flee(counts):
 		return false
 	var task := TaskFactory.build_task(TaskDefinitionCache.get_definition(DUEL_TASK_DEFINITION_PATH), {
 		CONTEXT_PARTY_ID: party.id,
@@ -434,6 +435,22 @@ static func _check_inferiority(party: VisitorParty, person: HumanIndividual, ind
 	return true
 
 
+# Ritirata ordinata dal capo (2026-12-13, RallyService.retreat): `person` si volta, un colpo alle spalle da ciascun
+# razziatore a portata che lo aveva come bersaglio; la banda non insegue. Il compito del raduno riprende (bandierina).
+static func retreat_villager(party: VisitorParty, person: HumanIndividual, individuals: Array[HumanIndividual],
+		world: World, game_data: GameData, now: float) -> void:
+	var villager := Combatant.of_villager(person, game_data)
+	for striker in _opponents_of(party, villager, individuals, game_data):
+		var back := CombatService.back_strike(striker, villager, world, now)
+		if bool(back["hit"]) and String(back["outcome"]) == CombatService.OUTCOME_DEAD:
+			_report_killed(party, person, game_data)
+			return
+	for member in _raiders_on(party, person):
+		_free_raider(party, member, game_data)
+	_finish_villager(party, person, game_data)
+	_log("#%d %s si ritira." % [person.id, person.name])
+
+
 static func _log_inferiority(person: HumanIndividual, counts: Vector2i, when: String) -> void:
 	var text := "non più in inferiorità"
 	if _would_flee(counts):
@@ -572,7 +589,7 @@ static func _clamp_to_map(point: Vector2) -> Vector2:
 static func tick(party: VisitorParty, individuals: Array[HumanIndividual], world: World, game_data: GameData, now: float) -> void:
 	if game_data == null or is_routed(party):
 		return
-	if _check_rout(party, individuals, game_data, now):
+	if _check_rout(party, individuals, world, game_data, now):
 		return
 	_update_struggles(party, individuals, game_data, now)
 	_raiders_join(party, individuals, now)
@@ -592,13 +609,19 @@ static func is_routed(party: VisitorParty) -> bool:
 
 
 # Banda rotta (vedi REPORT_ROUTED). true se si è rotta adesso.
-static func _check_rout(party: VisitorParty, individuals: Array[HumanIndividual], game_data: GameData, now: float) -> bool:
+# Rotta (2026-12-13, raduno passo 3, decisione utente: 40% invece di metà): caduti + feriti gravi almeno ROUT_SHARE degli
+# uomini; la banda molla bottino e rapiti (BandRaidService.drop_loot) e scappa (BandRaidService.flee_factor).
+const ROUT_SHARE: float = 0.4
+
+
+static func _check_rout(party: VisitorParty, individuals: Array[HumanIndividual], world: World, game_data: GameData,
+		now: float) -> bool:
 	var wounded := 0
 	for member in party.members:
 		if bool(member.get(MEMBER_WOUNDED, false)):
 			wounded += 1
 	var lost := party.band_losses + wounded
-	if lost == 0 or lost * 2 < party.members.size() + party.band_losses:
+	if lost == 0 or float(lost) < ROUT_SHARE * float(party.members.size() + party.band_losses):
 		return false
 	party.band_combat[REPORT_ROUTED] = true
 	_log("Banda #%d rotta: %d caduti e %d feriti su %d, scappa." % [party.id, party.band_losses, wounded,
@@ -609,6 +632,7 @@ static func _check_rout(party: VisitorParty, individuals: Array[HumanIndividual]
 		member["raid_done"] = true
 		if is_fighting(member):
 			_free_raider(party, member, game_data)
+		BandRaidService.drop_loot(party, member, world, game_data, individuals)
 	BandDogFightService.release_party(party, game_data)
 	# Al varco: niente più pazienza, se ne vanno subito (BandVisitService).
 	if BandBreachService.is_active(party):
@@ -664,8 +688,15 @@ static func _refresh_targets(party: VisitorParty, individuals: Array[HumanIndivi
 		var target := _duel_target(person, party)
 		if context.has(CONTEXT_CHASE_SINCE):
 			var from := Vector2(float(context.get(CONTEXT_CHASE_FROM_X, 0.0)), float(context.get(CONTEXT_CHASE_FROM_Y, 0.0)))
-			if target.is_empty() or _chase_over(_member_position(party, target), person.position, from,
-					float(context[CONTEXT_CHASE_SINCE]), now, float(context.get(CONTEXT_RANGE, 0.0)) if _villager_shooting(person) else -1.0):
+			var shoot_range := float(context.get(CONTEXT_RANGE, 0.0)) if _villager_shooting(person) else -1.0
+			var over := target.is_empty()
+			if not over and RallyService.is_attacker(person):
+				# Attacco ordinato dal capo (2026-12-13, RallyService): niente limite di tempo e distanza, solo la gittata.
+				over = shoot_range >= 0.0 and _member_position(party, target).distance_to(person.position) > shoot_range
+			elif not over:
+				over = _chase_over(_member_position(party, target), person.position, from, float(context[CONTEXT_CHASE_SINCE]),
+					now, shoot_range)
+			if over:
 				_log("#%d %s smette di inseguire." % [person.id, person.name])
 				context.erase(CONTEXT_CHASE_SINCE)
 				context.erase(CONTEXT_CHASE_FROM_X)
@@ -1088,7 +1119,7 @@ static func _after_hit(party: VisitorParty, result: Dictionary, a: Combatant, b:
 			_add_skill(attacker.individual, SKILL_PER_KILL)
 		_report_add(party, REPORT_ENEMIES_FALLEN, 1)
 	elif outcome == CombatService.OUTCOME_MUST_FLEE:
-		_raider_flees(party, target.member, individuals, game_data, now)
+		_raider_flees(party, target.member, individuals, world, game_data, now)
 
 
 # Avversari a portata di `target` che lo avevano come bersaglio (per il colpo alle spalle).
@@ -1175,12 +1206,12 @@ static func _retarget_raider(party: VisitorParty, member: Dictionary, individual
 
 
 # Il razziatore scende sotto il 40% e sopravvive al colpo alle spalle: molla il rapito, smette di razziare, ferito.
-static func _raider_flees(party: VisitorParty, member: Dictionary, individuals: Array[HumanIndividual], game_data: GameData,
-		now: float) -> void:
+static func _raider_flees(party: VisitorParty, member: Dictionary, individuals: Array[HumanIndividual], world: World,
+		game_data: GameData, now: float) -> void:
 	_start_villager_chases(party, member, individuals, game_data, now)
 	BandDogFightService.start_dog_chases(party, member, game_data, now)
-	if member.has("captive"):
-		BandRaidService.release_captive(party, member, individuals)
+	# Ferito grave (2026-12-13, raduno passo 3): molla bottino e rapito, tiene l'arma.
+	BandRaidService.drop_loot(party, member, world, game_data, individuals)
 	member["raid_done"] = true
 	member[MEMBER_WOUNDED] = true
 	member.erase("raid_path")
@@ -1269,6 +1300,10 @@ static func _villagers_fighting(party: VisitorParty, individuals: Array[HumanInd
 		if person != null and _still_fighting(person, party):
 			result.append(person)
 	return result
+
+
+static func is_fighting_party(person: HumanIndividual, party: VisitorParty) -> bool:
+	return person != null and is_dueling(person) and _still_fighting(person, party)
 
 
 static func _still_fighting(person: HumanIndividual, party: VisitorParty) -> bool:
@@ -1469,6 +1504,13 @@ static func load_report(raw: Variant) -> Dictionary:
 			result[key] = int(raw[key])
 	if bool(raw.get(REPORT_ROUTED, false)):
 		result[REPORT_ROUTED] = true
+	# Bottino caduto e parte portata via (2026-12-13, BandRaidService).
+	for key in [BandRaidService.LOOT_DROPPED_VALUE, BandRaidService.LOOT_KEPT_SHARE, MilitaryExperienceService.APPLIED_KEY,
+			ChiefTrustService.TRUST_APPLIED_KEY]:
+		if raw.has(key):
+			result[key] = float(raw[key])
+	if bool(raw.get(BandRaidService.RECALLED, false)):
+		result[BandRaidService.RECALLED] = true
 	for key in [REPORT_DOGS_KILLED, REPORT_DOGS_WOUNDED]:
 		var raw_dogs: Variant = raw.get(key, [])
 		if raw_dogs is Array and not (raw_dogs as Array).is_empty():

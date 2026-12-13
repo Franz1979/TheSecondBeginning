@@ -16,8 +16,8 @@ extends RefCounted
 # conto dopo, che darà +20%). Rizollatura (passo 2, rivista 2026-11-15 con l'utente): decisa all'inizio della stagione
 # di raccolto con la fertilità di quel momento; ogni lotto si rizolla col piccone appena è vuoto (mietuto o mai nato)
 # (KEY_RETILL, lavoro "retill" della lista, RetillAction, RETILL_LABOR_PER_LOT); +30% diviso per i lotti a ogni lotto
-# finito (4 su 8 = +15%). All'inizio della stagione di semina le rizollature non finite si annullano e non contano: la
-# Semina non aspetta mai.
+# finito (4 su 8 = +15%). Le rizollature non finite NON si annullano più all'inizio della semina (2026-12-12, richiesta
+# utente, senza limite): la Semina di un lotto aspetta la sua rizollatura (CultivationJobProvider.job_type_of la mette prima).
 # Stateless.
 
 enum Remedy { NONE, FALLOW, RETILL }
@@ -79,9 +79,14 @@ static func advance_daily(game_data: GameData, building: Building, season: int) 
 	if not applies_to(building) or building.is_demolished or not building.is_complete:
 		return
 	var rules := DomesticPlantCalculator.get_rules(building.crop_species)
-	# Rizollatura: decisa all'inizio della stagione di raccolto (una volta l'anno), annullata all'inizio della semina.
+	# Rizollatura: decisa all'inizio della stagione di raccolto (una volta l'anno); non si annulla mai, la Semina del lotto
+	# la aspetta (2026-12-12, richiesta utente: prima si annullava all'inizio della semina e restavano pochi giorni).
 	if rules != null and season == rules.harvest_season and int(building.fertility_tracking.get(KEY_RETILL_YEAR, -1)) != game_data.year:
 		building.fertility_tracking[KEY_RETILL_YEAR] = game_data.year
+		retill_log("%s #%d anno %d giorno %d: inizio raccolto di %s, cura %s, fertilità %d%%, soglia %d%% -> %s" % [
+			building.building_type_name, building.id, game_data.year, game_data.current_day, building.crop_species,
+			remedy_key(remedy_for(game_data, building)), roundi(building.soil_fertility * 100.0), threshold_for(game_data, building),
+			"SI RIZOLLA" if remedy_for(game_data, building) == Remedy.RETILL and roundi(building.soil_fertility * 100.0) < threshold_for(game_data, building) else "niente rizollatura"])
 		if remedy_for(game_data, building) == Remedy.RETILL and roundi(building.soil_fertility * 100.0) < threshold_for(game_data, building):
 			var keys: Array = []
 			for lot in CultivationService.lots(building):
@@ -90,8 +95,6 @@ static func advance_daily(game_data: GameData, building: Building, season: int) 
 			CultivationService.mark_changed(building)
 			CultivationService.log_line("%s #%d: fertilità %d%% sotto la soglia %d%%, rizollatura di %d lotti dopo la mietitura" % [
 				building.building_type_name, building.id, roundi(building.soil_fertility * 100.0), threshold_for(game_data, building), keys.size()])
-	if building.fertility_tracking.has(KEY_RETILL) and (rules == null or season == rules.sowing_season):
-		_cancel_retill(building)
 	var harvest_season: int = rules.harvest_season if rules != null and rules.harvest_season >= 0 else DEFAULT_CHECK_AFTER_SEASON
 	if season != (harvest_season + 1) % 4 or int(building.fertility_tracking.get(KEY_YEAR, -1)) == game_data.year:
 		return
@@ -125,18 +128,6 @@ static func advance_daily(game_data: GameData, building: Building, season: int) 
 		CultivationService.log_line("%s #%d: fertilità %d%% sotto la soglia %d%%, maggese quest'anno" % [
 			building.building_type_name, building.id, roundi(building.soil_fertility * 100.0), threshold_for(game_data, building)])
 
-
-
-# Inizio della semina: le rizollature non finite si annullano, il lavoro fatto sui lotti si perde (non va alla Semina).
-static func _cancel_retill(building: Building) -> void:
-	var keys: Array = building.fertility_tracking.get(KEY_RETILL, [])
-	for lot in CultivationService.lots(building):
-		if keys.has(CropLot.key_of(lot.microcell)) and lot.phase == CultivationService.Phase.EMPTY and lot.seeds <= 0:
-			lot.labor = 0.0
-	CultivationService.log_line("%s #%d: inizia la semina, %d rizollature non finite annullate" % [building.building_type_name,
-		building.id, keys.size()])
-	building.fertility_tracking.erase(KEY_RETILL)
-	CultivationService.mark_changed(building)
 
 
 # true se il lotto è da rizollare adesso (vuoto, senza semi, campo finito e in piedi): la Semina lo aspetta.
@@ -173,13 +164,54 @@ static func finish_retill(building: Building, lot: CropLot) -> void:
 	building.soil_fertility = clampf(building.soil_fertility + RETILL_GAIN / float(maxi(CultivationService.lots(building).size(), 1)),
 		MIN_FERTILITY, 1.0)
 	CultivationService.mark_changed(building)
-	CultivationService.log_line("%s #%d lotto %s rizollato: fertilità %d%% -> %d%%, ne restano %d" % [building.building_type_name,
+	retill_log("%s #%d lotto %s rizollato: fertilità %d%% -> %d%%, ne restano %d" % [building.building_type_name,
 		building.id, lot.microcell, roundi(before * 100.0), roundi(building.soil_fertility * 100.0), keys.size()])
+
+
+# Log temporaneo della rizollatura (DebugLogging.SHOW_RETILL_LOGS).
+static func retill_log(message: String) -> void:
+	if DebugLogging.ENABLED and DebugLogging.SHOW_RETILL_LOGS:
+		print("[RIZOLLATURA] %s" % message)
 
 
 # true se il campo è a maggese quest'anno (niente Semina fino al prossimo conto).
 static func is_resting(building: Building) -> bool:
 	return applies_to(building) and bool(building.fertility_tracking.get(KEY_RESTING, false))
+
+
+# Ricontrollo del maggese quando cambia la cura o la soglia (del campo o la regola generale; 2026-12-12, richiesta utente):
+# finché dall'ultimo conto non è stato seminato nessun lotto (né portati semi su un lotto), il maggese segue la regola nuova
+# — si toglie se la fertilità è sopra la soglia o la cura non è più Maggese, parte se è sotto. Il +20% del conto dopo
+# dipende solo dal "niente seminato", quindi cambiare idea non regala nulla. A semina iniziata la decisione resta.
+static func reevaluate_resting(game_data: GameData, building: Building) -> void:
+	if not applies_to(building) or building.is_demolished or not building.is_complete:
+		return
+	var tracking := building.fertility_tracking
+	if bool(tracking.get(KEY_SOWN, false)):
+		return
+	for lot in CultivationService.lots(building):
+		if lot.phase != CultivationService.Phase.EMPTY or lot.seeds > 0:
+			return
+	var should_rest := remedy_for(game_data, building) == Remedy.FALLOW \
+		and roundi(building.soil_fertility * 100.0) < threshold_for(game_data, building)
+	if should_rest == is_resting(building):
+		return
+	if should_rest:
+		tracking[KEY_RESTING] = true
+	else:
+		tracking.erase(KEY_RESTING)
+	CultivationService.mark_changed(building)
+	CultivationService.log_line("%s #%d: regola cambiata, fertilità %d%% soglia %d%%: %s" % [building.building_type_name,
+		building.id, roundi(building.soil_fertility * 100.0), threshold_for(game_data, building),
+		"maggese quest'anno" if should_rest else "maggese tolto, si semina"])
+
+
+# Regola generale cambiata: ricontrollo su tutti i campi che la seguono.
+static func reevaluate_all(game_data: GameData, world: World) -> void:
+	if world == null:
+		return
+	for building in world.buildings:
+		reevaluate_resting(game_data, building)
 
 
 # Rimedio che vale per il campo: il suo, altrimenti la regola generale.

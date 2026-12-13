@@ -43,3 +43,5 @@ cultivation_domestic_only = true
 people_path_weight_scale = 4.0
 closed_to_animals = true
 non_flammable = true
+territory_cultural = false
+territory_religious = false

@@ -65,6 +65,10 @@ static func kill(game_data: GameData, animal: DomesticAnimal) -> Dictionary:
 	if kill_sound_emitter.is_valid():
 		kill_sound_emitter.call(animal)
 	var band := animal.get_age_band(game_data.get_absolute_day(), DomesticAnimalCalculator.get_wild_rules(animal.species))
+	DebugLogging.print_birth("[NASCITE] macellato %s #%d (%s, %s, età %d, edificio %d; segno: %s)" % [animal.species, animal.id,
+		"selvatico" if animal.is_wild else "domestico", "maschio" if animal.is_male else "femmina",
+		animal.get_age_years(game_data.get_absolute_day()), animal.building_id,
+		"senza posto" if animal.slaughter_no_room else ("WM oltre soglia" if animal.slaughter_by_wm else "manuale")])
 	# In tettoia (pezzo 3): la carcassa sta alla tettoia; ancora selvatico, è della specie selvatica e ne ha le rese.
 	var where := spot(GameSettings.active_world, animal)
 	var macro: Vector2i = where.get("macro", animal.macro_coords)

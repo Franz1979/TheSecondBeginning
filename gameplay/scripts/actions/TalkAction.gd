@@ -80,6 +80,8 @@ func on_complete(individual: Variant, context: Dictionary) -> void:
 	# così il tiro è uno per Talk e arriva prima del resolve_idle_individual di entrambi.
 	if _partner_action == null or not _partner_action.completed:
 		TalkService.roll_talk_idea(individual as HumanIndividual, partner as HumanIndividual)
+		# Brontolio (2026-12-12, ChiefTrustService): anche lui una volta per Parla.
+		ChiefTrustService.on_talk_finished(individual as HumanIndividual, partner as HumanIndividual)
 	# Gli effetti arrivano subito dopo, a fine Task (task_completion_effects.tres): qui i valori di partenza.
 	TalkService.log_event(individual, "conversazione finita (%.2f giorni, attesa %.2f) — felicità %.0f e socialità %.0f prima degli effetti." % [
 		_talk_elapsed, _wait_elapsed, individual.current_happiness, individual.skill_social

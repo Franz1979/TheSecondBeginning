@@ -20,3 +20,5 @@ has_door = false
 breachable = true
 visibility_radius = 2
 non_flammable = true
+territory_cultural = false
+territory_religious = false

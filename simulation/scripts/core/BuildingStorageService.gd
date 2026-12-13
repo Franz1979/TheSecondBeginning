@@ -266,6 +266,10 @@ static func can_accept(building: Building, resource_name: String) -> bool:
 	# Capanno del campo (2026-11-15, passo 3a): solo fino al livello dei semi.
 	if FieldSeedStoreService.is_seed_store(building) and FieldSeedStoreService.room(building, resource_name) <= 0:
 		return false
+	# Scorta di ingredienti (2026-12-11, IngredientStockService — il forno): fuori dall'ordine, solo fino al livello.
+	if IngredientStockService.has_stock(building) and StorageContainerService.uses_container(building, resource_rules) \
+			and IngredientStockService.room(building, resource_name) <= 0:
+		return false
 	return true
 
 
@@ -523,6 +527,17 @@ static func withdraw_tool_units(building: Building, resource_name: String, quant
 		return units
 	if building.is_out_of_service():
 		return units
+	# Merce promessa a mercanti e banda (2026-12-12, PromisedGoodsService): anche gli attrezzi.
+	quantity_requested = PromisedGoodsService.cap(building, resource_name, quantity_requested)
+	if quantity_requested <= 0:
+		return units
+	units = _withdraw_tool_units_uncapped(building, resource_name, quantity_requested, fullest_first)
+	PromisedGoodsService.note_withdrawn(building, resource_name, units.size())
+	return units
+
+
+static func _withdraw_tool_units_uncapped(building: Building, resource_name: String, quantity_requested: int, fullest_first: bool) -> Array:
+	var units: Array = []
 	var max_uses: int = ToolInstance.get_max_uses(resource_name)
 	if fullest_first:
 		for i in range(ProductionService.withdraw_output(building, resource_name, quantity_requested)):
@@ -700,6 +715,9 @@ static func get_max_depositable(building: Building, resource_name: String) -> in
 		# Capanno del campo (2026-11-15, passo 3a): solo fino al livello dei semi.
 		if FieldSeedStoreService.is_seed_store(building):
 			container_room = mini(container_room, FieldSeedStoreService.room(building, resource_name))
+		# Scorta di ingredienti (2026-12-11, IngredientStockService): fino al livello dell'ingrediente.
+		if IngredientStockService.has_stock(building):
+			container_room = mini(container_room, IngredientStockService.room(building, resource_name))
 		return maxi(container_room, production_quota)
 
 	# Ramo edificio COMPLETO — comportamento ESATTAMENTE INVARIATO rispetto a sempre: storage_slot_
@@ -819,10 +837,15 @@ static func withdraw(building: Building, resource_name: String, quantity_request
 	# Deposito riservato agli eventi (2026-10-17): niente prelievi, lo consuma solo il rito (withdraw_stored).
 	if building == null or quantity_requested <= 0 or building.is_out_of_service() or is_event_only(building):
 		return 0
+	# Merce promessa a mercanti e banda (2026-12-12, PromisedGoodsService): si preleva solo quello che supera il prenotato.
+	quantity_requested = PromisedGoodsService.cap(building, resource_name, quantity_requested)
+	if quantity_requested <= 0:
+		return 0
 	var withdrawn := withdraw_stored(building, resource_name, quantity_requested)
 	withdrawn += ProductionService.withdraw_output(building, resource_name, quantity_requested - withdrawn)
 	if withdrawn > 0:
 		ProductionService.flush_output_to_storage(building)
+		PromisedGoodsService.note_withdrawn(building, resource_name, withdrawn)
 	return withdrawn
 
 
@@ -834,7 +857,9 @@ static func get_available_quantity(building: Building, resource_name: String) ->
 	if building == null or building.is_out_of_service() or is_event_only(building):
 		return 0
 	var stored_entry: Dictionary = building.stored_resources.get(resource_name, {})
-	return int(stored_entry.get("quantity", 0)) + int(building.production_output.get(resource_name, 0))
+	# Merce promessa a mercanti e banda (2026-12-12, PromisedGoodsService): solo quello che supera il prenotato.
+	return PromisedGoodsService.cap(building, resource_name,
+		int(stored_entry.get("quantity", 0)) + int(building.production_output.get(resource_name, 0)))
 
 
 # --- PRELIEVI AUTOMATICI (2026-10-08, richiesta utente — regola unica degli edifici di produzione) ---

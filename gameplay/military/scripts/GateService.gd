@@ -9,6 +9,8 @@ extends RefCounted
 
 const SKILL_EFFECT_KEY := "military"
 const TASK_DEFINITION_PATH := "res://gameplay/scripts/tasks/definitions/gate.tres"
+# task_name di gate.tres, per trovare chi ci sta andando (JobWorkScanService.workers_on_building).
+const TASK_NAMES: Array[String] = ["task_gate_name"]
 
 # Cambio di stato di un cancello (lo imposta GameScene: ridisegno della cella, griglia dei percorsi, pannello). Riceve
 # l'edificio.

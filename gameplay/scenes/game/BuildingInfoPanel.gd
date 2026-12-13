@@ -95,6 +95,8 @@ signal production_order_assign_requested(building: Building, order_key: String)
 # _on_rite_order_cancel_requested.
 signal rite_requested(building: Building, rite_id: String)
 signal rite_order_assign_requested(building: Building)
+# "Convoca adesso" (2026-12-13, CouncilMotiveService): GameScene apre la finestra della proposta.
+signal convoke_now_requested(building: Building)
 signal rite_order_cancel_requested(building: Building)
 
 # Bottone "Demolisci" (2026-09-27, richiesta utente — prima era un bottone della BuildBar): stesso principio "muto" di
@@ -144,6 +146,8 @@ signal kept_animal_slaughter_toggled(animal_id: int)
 # "Sposta" (2026-12-06): ➜ sulla riga di un animale, e "Sposta tutti"/"Annulla" sopra l'elenco.
 signal kept_animal_move_toggled(animal_id: int)
 signal kept_animals_move_all(building: Building, on: bool)
+# "Macella tutti" (2026-12-11, richiesta utente: svuotare la tettoia per cambiare specie), accanto a "Sposta tutti".
+signal kept_animals_slaughter_all(building: Building, on: bool)
 # Pulsante "Addomesticazioni" della tettoia delle gabbie (2026-11-12): GameScene apre il pannello delle Addomesticazioni.
 signal domestication_panel_requested
 # Cancello (2026-10-23): Apri/Chiudi.
@@ -195,8 +199,8 @@ signal haystack_slot_changed(building: Building, index: int, choice: String)
 const DEMOLITION_IN_PROGRESS_STATUS_COLOR := Color(1.0, 0.55, 0.15, 1.0)
 
 const STORAGE_SLOT_SIZE: float = 32.0
-# Slot del magazzino per riga al massimo (2026-10-31): come le icone di produzione, ce ne stanno 5.
-const STORAGE_GRID_MAX_COLUMNS: int = 5
+# Slot del magazzino per riga al massimo (2026-10-31; 6 dal 2026-12-11, richiesta utente: i 6 posti del forno su una riga).
+const STORAGE_GRID_MAX_COLUMNS: int = 6
 const EMPTY_STORAGE_SLOT_COLOR := Color(0.3, 0.3, 0.3, 0.4)
 
 # Griglia residenti (2026-09-12, richiesta utente — "quadrati simili a quelli dello storage per
@@ -447,6 +451,12 @@ var _shelter_target_row: HBoxContainer = null
 # Livello voluto negli edifici con le giare nell'Attrezzeria (2026-12-09, il forno): stessa riga della tettoia, in fondo
 # all'Attrezzeria, sotto le giare. La chiave dell'ultima costruzione sta nel meta "key" di ciascuna riga.
 var _jars_target_row: HBoxContainer = null
+# Scorta di ingredienti nei vasi da semi (2026-12-11, IngredientStockService — il forno): una riga per ingrediente.
+var _ingredient_stock_box: VBoxContainer = null
+var _stock_jar_caption: Label = null
+var _stock_jar_grid: HFlowContainer = null
+var _stock_missing_jars_label: Label = null
+var _ingredient_rows_box: VBoxContainer = null
 # Vasi/giare dell'Attrezzeria (titolo, posti, barra e livello) in una casella sola (2026-12-09, richiesta utente): negli
 # edifici con le giare dell'acqua sale in cima, sopra il Magazzino, come l'acqua della tettoia; negli altri resta in fondo
 # all'Attrezzeria.
@@ -561,7 +571,8 @@ func _ready() -> void:
 # vuoto su un edificio "da demolire" = suggerimento "come assegnarla" (dal 2026-10-09, prima il bottone "Assegna
 # demolitore").
 # repairer_names (2026-10-10): stesso formato per la Repair Task — riga "Riparazione in corso" e "Ripara" spento.
-func show_building(building: Building, residents_display_data: Array[Dictionary] = [], assigned_builder_names: Array[String] = [], production_claimant_names: Array[String] = [], production_orders: Array[Dictionary] = [], production_tool_wait_lines: Array[String] = [], demolisher_names: Array[String] = [], repairer_names: Array[String] = []) -> void:
+# gate_worker_names (2026-12-12): stesso formato, chi va ad aprire/chiudere il cancello — "In apertura/In chiusura (nomi)".
+func show_building(building: Building, residents_display_data: Array[Dictionary] = [], assigned_builder_names: Array[String] = [], production_claimant_names: Array[String] = [], production_orders: Array[Dictionary] = [], production_tool_wait_lines: Array[String] = [], demolisher_names: Array[String] = [], repairer_names: Array[String] = [], gate_worker_names: Array[String] = []) -> void:
 	visible = true
 	_current_building = building
 	_repairer_names = repairer_names
@@ -596,6 +607,16 @@ func show_building(building: Building, residents_display_data: Array[Dictionary]
 			"from": tr(upgrade_from_rules.building_name),
 			"to": tr(building.rules.building_name) if building.rules != null else building.building_type_name,
 		})
+	# Cancello (2026-12-12, richiesta utente): sulla stessa riga "Aperto"/"Chiuso", oppure "In apertura"/"In chiusura" con
+	# chi ci sta andando (o "in attesa" se nessuno ancora). Sfondato: resta "Danneggiato".
+	if GateService.is_usable(building) and not building.is_marked_for_demolition:
+		var gate_text: String
+		if building.gate_toggle_requested:
+			gate_text = tr("building_gate_closing" if building.gate_open else "building_gate_opening").format({
+				"who": ", ".join(gate_worker_names) if not gate_worker_names.is_empty() else tr("building_gate_waiting")})
+		else:
+			gate_text = tr("building_gate_state_open" if building.gate_open else "building_gate_state_closed")
+		status_text += " · " + gate_text
 	status_label.text = tr("building_status_label").format({"status": status_text})
 	village_center_label.text = tr("building_selection_village_center")
 	village_center_label.visible = VillageService.find_village_by_center(GameSettings.active_human_folk, building.id) != null
@@ -742,6 +763,7 @@ func show_building(building: Building, residents_display_data: Array[Dictionary]
 	_refresh_repair_materials(building)
 	_refresh_production_recipes(building, production_claimant_names)
 	_refresh_rite_section(building)
+	_refresh_chief_calendar_section(building)
 	_refresh_settings_section(building)
 
 
@@ -753,7 +775,9 @@ func _refresh_command_icon_row(building: Building, demolition_started: bool) -> 
 	# Demolisci / Annulla cantiere (2026-09-27: su un cantiere la conferma annulla il cantiere): stesso bottone, icona
 	# e tooltip diversi. Nascosto per un edificio "da demolire", dove al suo posto c'è Annulla demolizione.
 	# Macerie (2026-10-10): niente Demolisci, al suo posto "Sgombera" a sinistra.
-	demolish_button.visible = not building.is_marked_for_demolition and not building.is_rubble()
+	# Mai demolibile (2026-12-13, Roccia dipinta): finito, niente Demolisci (il cantiere si annulla).
+	demolish_button.visible = not building.is_marked_for_demolition and not building.is_rubble() \
+		and BuildingLifecycleService.is_demolishable(building)
 	clear_rubble_button.visible = building.is_rubble() and not building.is_marked_for_demolition
 	# Fossa dei rifiuti (2026-10-18): sgomberare = portare i detriti alla Fossa a viaggi; serve una Fossa con posto.
 	var rubble_tooltip := "%s\n%s" % [tr("building_clear_rubble_button"), tr("building_command_clear_rubble_waste").format({
@@ -1219,17 +1243,21 @@ func _influence_tooltip(building: Building, entry: Dictionary, radius: int) -> S
 	# Disagio (2026-10-18): solo il raggio (nessun punto).
 	if influence_type == InfluenceService.InfluenceType.DISCOMFORT:
 		return tr(String(entry["tooltip_key"])).format({"radius": radius})
+	# Nessun rito può farla crescere (2026-12-12): solo il raggio, come la riga del pannello.
+	if not RiteService.can_grow_coverage(building.building_type_name, influence_type):
+		return tr(String(INFLUENCE_POINT_KEYS[influence_type]) + "_fixed").format({"radius": radius})
 	# Cultura e politica (2026-10-17): raggio, poi i punti (Tradizione/Autorità) e l'eventuale calo annuo.
 	if influence_type != InfluenceService.InfluenceType.RELIGIOUS:
-		var type_text := tr(String(entry["tooltip_key"])).format({"radius": radius})
+		# Copertura (2026-12-12): la riga del pannello dice già raggio e prossimo allargamento, il tooltip la ripete.
 		var type_points := InfluenceService.get_effective_points(building, influence_type)
 		var type_next := InfluenceService.get_next_threshold(building, influence_type, type_points)
 		var points_key := String(INFLUENCE_POINT_KEYS[influence_type])
 		var type_values := {
 			"points": floori(type_points), "next": floori(type_next), "radius": radius,
-			"bonus": radius - InfluenceService.get_base_radius(building, influence_type),
+			"bonus": radius - InfluenceService.get_base_radius(building, influence_type), "next_radius": radius + 1,
 		}
-		type_text += "\n" + tr(points_key + ("_max" if type_next < 0.0 else "")).format(type_values)
+		var type_at_max := type_next < 0.0 or radius >= floori(InfluenceService.get_max_radius(building, influence_type))
+		var type_text := tr(points_key + ("_max" if type_at_max else "")).format(type_values)
 		var type_game_data: GameData = GameSettings.active_game_data
 		if type_game_data != null and InfluenceService.has_neglected_rites(building, influence_type, type_game_data.get_absolute_day()):
 			type_text += "\n" + tr(String(INFLUENCE_NEGLECT_KEYS[influence_type])).format({"loss": roundi(InfluenceService.get_neglected_rites_loss(building, influence_type))})
@@ -1239,10 +1267,11 @@ func _influence_tooltip(building: Building, entry: Dictionary, radius: int) -> S
 	var points := floori(effective_points)
 	var next_threshold := InfluenceService.get_next_threshold(building, influence_type, effective_points)
 	var text: String
-	if next_threshold < 0.0:
+	if next_threshold < 0.0 or radius >= floori(InfluenceService.get_max_radius(building, influence_type)):
 		text = tr("building_influence_religious_max_tooltip").format({"radius": radius, "points": points})
 	else:
-		text = tr(String(entry["tooltip_key"])).format({"radius": radius, "points": points, "next": floori(next_threshold)})
+		text = tr(String(entry["tooltip_key"])).format({"radius": radius, "points": points, "next": floori(next_threshold),
+			"next_radius": radius + 1})
 	var game_data: GameData = GameSettings.active_game_data
 	if game_data != null and InfluenceService.has_neglected_rites(building, influence_type, game_data.get_absolute_day()):
 		text += "\n" + tr("building_influence_no_rite_tooltip").format({"loss": roundi(InfluenceService.get_neglected_rites_loss(building, influence_type))})
@@ -1567,7 +1596,9 @@ func _refresh_shelter_target(building: Building, capacity: int) -> void:
 # Livello voluto del forno e degli altri edifici con le giare nell'Attrezzeria (2026-12-09): la stessa riga, fino all'acqua
 # di tutte le giare del tipo piene (le giare che mancano arrivano con «Rifornisci le Attrezzerie»).
 func _refresh_jars_target(building: Building) -> void:
-	var show := building != null and building.is_complete and WaterJarService.has_water_jars(building)
+	# Con la scorta di ingredienti (2026-12-11, il forno) l'acqua sta nella sezione "Quantità nell'edificio".
+	var show := building != null and building.is_complete and WaterJarService.has_water_jars(building) \
+		and not IngredientStockService.has_stock(building)
 	var available := show and WaterShelterStockService.is_rule_available()
 	# Barra dell'acqua (come la tettoia): acqua delle giare presenti su quella che conterrebbero piene; tacchetta al livello.
 	_jars_water_bar_margin.visible = show
@@ -1584,6 +1615,149 @@ func _refresh_jars_target(building: Building) -> void:
 			_jars_target_tick.anchor_right = fraction
 	_fill_water_target_row(_jars_target_row, building, WaterShelterStockService.max_level_for_type(building.building_type_name) if show else 0,
 		available)
+
+
+# Scorta di ingredienti (2026-12-11, richiesta utente — IngredientStockService): i vasi da semi su una riga loro (titolo e
+# riquadri, separati dalle giare), poi una riga per ingrediente delle ricette sbloccate: "Semola d'orzo 80/200", il livello
+# in once a passi di un vaso e D (parte uguale) / ↺ (torna alla parte uguale), come "Livello voluto". Senza vasi montati,
+# una riga che dice da dove arrivano. Le righe si rifanno solo quando cambiano i livelli (meta "key", per non perdere il
+# fuoco del campo); i numeri delle once si aggiornano a ogni giro.
+func _refresh_ingredient_stock(building: Building) -> void:
+	for child in _stock_jar_grid.get_children():
+		_stock_jar_grid.remove_child(child)
+		child.queue_free()
+	var show := building != null and building.is_complete and IngredientStockService.has_stock(building)
+	var names: Array[String] = IngredientStockService.ingredients(building) if show else ([] as Array[String])
+	_ingredient_stock_box.visible = show
+	if not show:
+		_ingredient_rows_box.set_meta("key", "")
+		return
+	# Vasi da semi: titolo coi conti e un riquadro per pezzo, come la riga dei contenitori.
+	var container := IngredientStockService.CONTAINER
+	var mounted := BuildingToolkitService.get_quantity(building, container)
+	_stock_jar_caption.text = tr("toolkit_containers_caption" + StorageContainerService.text_suffix(container)).format({
+		"count": mounted, "max": BuildingToolkitService.get_units_per_type(building, container),
+		"stored": StorageContainerService.stored_in(building, container), "capacity": StorageContainerService.capacity_of(building, container)})
+	_stock_jar_caption.tooltip_text = TooltipText.wrap(tr("toolkit_storage_tooltip" + StorageContainerService.text_suffix(container)))
+	var contents := StorageContainerService.unit_contents(building, container)
+	var uses_list := BuildingToolkitService.get_remaining_uses_list(building, container)
+	var max_uses := ToolInstance.get_max_uses(container)
+	for index in range(mounted):
+		var content: Dictionary = contents[index] if index < contents.size() else {}
+		var uses := int(uses_list[index]) if index < uses_list.size() else -1
+		_stock_jar_grid.add_child(_build_container_unit_chip(building, container, content, uses, max_uses))
+	for index in range(maxi(BuildingToolkitService.get_units_per_type(building, container) - mounted, 0)):
+		_stock_jar_grid.add_child(_build_missing_container_slot(container))
+	_stock_missing_jars_label.visible = mounted < BuildingToolkitService.get_units_per_type(building, container)
+	_stock_missing_jars_label.text = tr("building_ingredient_stock_no_jars" if mounted == 0 else "building_ingredient_stock_few_jars")
+	# Quantità nell'edificio (2026-12-11, richiesta utente): una barra per l'acqua delle giare e una per ingrediente, con
+	# accanto la quantità voluta (+ / − piccoli come nel WM) e D / ↺. Tetti sui contenitori presenti.
+	var water := WaterJarService.has_water_jars(building)
+	var water_rule := water and WaterShelterStockService.is_rule_available()
+	var general_water := WaterShelterStockService.level_for_type(building.building_type_name, GameSettings.active_game_data) if water else 0
+	var parts: Array = [building.id, building.ingredient_stock_levels.hash(), mounted, names, water, water_rule,
+		building.water_target_override, general_water, WaterJarService.water_room(building) if water else 0]
+	var key := str(parts)
+	if key != String(_ingredient_rows_box.get_meta("key", "")):
+		_ingredient_rows_box.set_meta("key", key)
+		_build_ingredient_rows(building, names, water, water_rule, general_water)
+	for bar in _ingredient_rows_box.get_meta("bars", []):
+		var resource := String((bar as ProgressBar).get_meta("resource", ""))
+		var stored := 0
+		var level := 0
+		if resource == WaterJarService.WATER:
+			stored = WaterJarService.shelter_water(building)
+			level = WaterShelterStockService.target_for(building, GameSettings.active_game_data)
+		else:
+			stored = IngredientStockService.stored(building, resource)
+			level = IngredientStockService.target_level(building, resource)
+		(bar as ProgressBar).max_value = float(maxi(level, 1))
+		(bar as ProgressBar).value = float(mini(stored, level)) if level > 0 else 0.0
+		(bar as ProgressBar).tooltip_text = "%s: %d/%d" % [IconRegistry.get_resource_display_name(resource), stored, level]
+
+
+func _build_ingredient_rows(building: Building, names: Array[String], water: bool, water_rule: bool, general_water: int) -> void:
+	for child in _ingredient_rows_box.get_children():
+		_ingredient_rows_box.remove_child(child)
+		child.queue_free()
+	var bars: Array = []
+	var title := Label.new()
+	title.text = tr("building_ingredient_stock_title")
+	title.add_theme_font_size_override("font_size", 10)
+	title.tooltip_text = TooltipText.wrap(tr("building_ingredient_stock_tooltip"))
+	title.mouse_filter = Control.MOUSE_FILTER_STOP
+	_ingredient_rows_box.add_child(title)
+	if water:
+		var override := building.water_target_override
+		var on_water := func(level: int) -> void: water_target_changed.emit(building, level)
+		var on_water_reset := func() -> void: water_target_changed.emit(building, -1)
+		_ingredient_rows_box.add_child(_build_stock_bar_row(WaterJarService.WATER, bars,
+			(override if override >= 0 else general_water) if water_rule else -1, override >= 0, 100,
+			WaterJarService.water_room(building), on_water, on_water_reset,
+			"building_info_shelter_target_tooltip", "building_info_shelter_target_reset", "building_info_shelter_target_default_tooltip"))
+	var unit := maxi(IngredientStockService.step(), 1)
+	for ingredient in names:
+		var on_level := func(level: int) -> void:
+			IngredientStockService.set_level(building, ingredient, level)
+			_ingredient_rows_box.set_meta("key", "")
+			_refresh_ingredient_stock(building)
+		var on_reset := func() -> void:
+			IngredientStockService.reset_level(building, ingredient)
+			_ingredient_rows_box.set_meta("key", "")
+			_refresh_ingredient_stock(building)
+		_ingredient_rows_box.add_child(_build_stock_bar_row(ingredient, bars, IngredientStockService.planned_level(building, ingredient),
+			IngredientStockService.is_manual(building, ingredient), unit, IngredientStockService.max_level_for(building, ingredient),
+			on_level, on_reset, "building_ingredient_stock_row_tooltip", "building_ingredient_stock_reset_tooltip",
+			"building_ingredient_stock_default_tooltip"))
+	_ingredient_rows_box.set_meta("bars", bars)
+
+
+# Riga della quantità nell'edificio: nome, barra (riempita da _refresh_ingredient_stock), quantità voluta col + / −
+# piccoli e D / ↺. `level` < 0 = niente campo (regola non ancora sbloccata).
+func _build_stock_bar_row(resource: String, bars: Array, level: int, manual: bool, step: int, max_level: int,
+		on_level: Callable, on_reset: Callable, tooltip_key: String, reset_key: String, default_key: String) -> Control:
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 4)
+	var label := Label.new()
+	label.text = IconRegistry.get_resource_display_name(resource)
+	label.add_theme_font_size_override("font_size", 10)
+	label.custom_minimum_size = Vector2(86.0, 0.0)
+	label.clip_text = true
+	label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	row.add_child(label)
+	var bar := ProgressBar.new()
+	bar.show_percentage = false
+	bar.min_value = 0.0
+	bar.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	bar.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	bar.custom_minimum_size = Vector2(40.0, 10.0)
+	bar.mouse_filter = Control.MOUSE_FILTER_STOP
+	bar.add_theme_stylebox_override("background", construction_progress_bar.get_theme_stylebox("background"))
+	var fill := construction_progress_bar.get_theme_stylebox("fill").duplicate() as StyleBoxFlat
+	if fill != null:
+		fill.bg_color = SHELTER_WATER_COLOR if resource == WaterJarService.WATER else Color(0.85, 0.72, 0.42)
+		bar.add_theme_stylebox_override("fill", fill)
+	bar.set_meta("resource", resource)
+	bars.append(bar)
+	row.add_child(bar)
+	if level >= 0:
+		row.add_child(WarehousePanel.build_level_field(mini(level, max_level), on_level, tooltip_key, step, 0, true,
+			WarehousePanel.LEVEL_NONE_TEXT, maxi(max_level, 0)))
+		var marker := Button.new()
+		marker.text = "↺" if manual else "D"
+		marker.focus_mode = Control.FOCUS_NONE
+		marker.add_theme_font_size_override("font_size", 12)
+		marker.custom_minimum_size = Vector2(22.0, 22.0)
+		marker.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		if manual:
+			marker.tooltip_text = TooltipText.wrap(tr(reset_key))
+			marker.pressed.connect(on_reset)
+		else:
+			marker.mouse_default_cursor_shape = Control.CURSOR_ARROW
+			marker.tooltip_text = TooltipText.wrap(tr(default_key))
+		row.add_child(marker)
+	return row
 
 
 # Riga "Livello voluto" in `row` (tettoia o edificio con le giare), visibile solo con `available`. Si ricostruisce solo
@@ -1731,7 +1905,8 @@ func _refresh_sacredness(building: Building) -> void:
 		(block["box"] as Control).visible = base > 0
 		if base <= 0:
 			continue
-		(block["separator"] as Control).visible = any_shown
+		# Gruppo delle coperture (2026-12-12): una riga sopra il primo blocco e una sotto l'ultimo, nessuna in mezzo.
+		(block["separator"] as Control).visible = not any_shown
 		any_shown = true
 		_refresh_influence_block(building, influence_type, block, base)
 	_sacredness_box.visible = any_shown
@@ -1746,8 +1921,14 @@ func _refresh_influence_block(building: Building, influence_type: int, block: Di
 	var points := InfluenceService.get_effective_points(building, influence_type)
 	var next_threshold := InfluenceService.get_next_threshold(building, influence_type, points)
 	var radius := InfluenceService.get_effective_radius(building, influence_type)
-	var values := {"points": floori(points), "next": floori(next_threshold), "radius": radius, "bonus": radius - base}
-	if next_threshold < 0.0:
+	var values := {"points": floori(points), "next": floori(next_threshold), "radius": radius, "bonus": radius - base,
+		"next_radius": radius + 1}
+	# "raggio 5 → 6 (0/100)" (2026-12-12); "(max)" anche quando restano soglie ma il raggio è già al tetto; solo
+	# "raggio 5" se nessun rito di quell'edificio può far crescere la copertura (RiteService.can_grow_coverage).
+	if not RiteService.can_grow_coverage(building.building_type_name, influence_type):
+		label.text = tr(key + "_fixed").format(values)
+		bar.visible = false
+	elif next_threshold < 0.0 or radius >= floori(InfluenceService.get_max_radius(building, influence_type)):
 		label.text = tr(key + "_max").format(values)
 		bar.visible = false
 	else:
@@ -1927,6 +2108,8 @@ func _refresh_crop(building: Building) -> void:
 					var required := CultivationService.sowing_labor(building)
 					state = tr("building_crop_sowing").format({"seeds": lot.seeds,
 						"percent": int(100.0 * lot.labor / required) if required > 0.0 else 0})
+				elif FieldFertilityService.is_resting(building):
+					pass  # A maggese niente semina: lo dice la riga "A riposo quest'anno" sotto la fertilità.
 				elif CultivationService.is_sowing_season(game_data, building.crop_species):
 					detail_lines.append(tr("building_crop_next_sow_now").format({"season": _crop_season_name(crop_rules.sowing_season)}))
 				else:
@@ -2301,9 +2484,29 @@ func _refresh_kept_animals(building: Building) -> void:
 	picker.item_selected.connect(func(index: int) -> void:
 		kept_species_changed.emit(target, choices[index])
 	)
-	species_row.add_child(picker)
+	if fixed != "":
+		# Specie fissa (2026-12-10, richiesta utente): niente menu a una voce, solo il nome; il tooltip dice cosa mangiano.
+		var fixed_label := Label.new()
+		fixed_label.text = KeptAnimalService.species_display_name(fixed, not KeptAnimalService.is_breeding(building))
+		fixed_label.add_theme_font_size_override("font_size", BURIED_FONT_SIZE)
+		fixed_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		fixed_label.mouse_filter = Control.MOUSE_FILTER_PASS
+		var eats_tooltip := picker_tooltip.trim_prefix(tr("building_kept_species_locked_tooltip")).strip_edges()
+		fixed_label.tooltip_text = TooltipText.wrap(eats_tooltip) if eats_tooltip != "" else ""
+		picker.queue_free()
+		species_row.add_child(fixed_label)
+	else:
+		species_row.add_child(picker)
 	species_row.add_child(count_label)
 	_kept_box.add_child(species_row)
+	# Edificio d'allevamento vuoto (2026-12-10, richiesta utente): dice da dove arriveranno gli animali.
+	if animals.is_empty() and KeptAnimalService.is_breeding(building):
+		var source_label := Label.new()
+		source_label.text = tr("building_kept_breeding_empty_big" if building.rules.keeps_big_animals else "building_kept_breeding_empty_small")
+		source_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		source_label.add_theme_font_size_override("font_size", BURIED_FONT_SIZE)
+		source_label.add_theme_color_override("font_color", Color(0.65, 0.65, 0.65))
+		_kept_box.add_child(source_label)
 	if over_row != null:
 		_kept_box.add_child(over_row)
 	if FeederStockService.is_rule_available():
@@ -2315,11 +2518,12 @@ func _refresh_kept_animals(building: Building) -> void:
 	var move_reserved := KeptAnimalService.reservations(GameSettings.active_human_individuals)
 	var move_candidates := DomesticTransferService.move_candidates(game_data, building)
 	var building_kind := tr("building_" + building.building_type_name)
-	if not move_candidates.is_empty():
-		_add_move_all_row(game_data, building, move_candidates, move_reserved, building_kind)
+	if not animals.is_empty():
+		_add_move_all_row(game_data, building, animals, move_candidates, move_reserved, building_kind)
 	# Pulsante "Addomesticazioni" (2026-11-13, richiesta utente): sulla riga di "Costruito", a fianco del menu non ci stava.
 	_ensure_domestication_button()
-	_domestication_button.visible = true
+	# Solo dove si addomestica (2026-12-10, richiesta utente): tettoia delle gabbie e recinto, non conigliera/pollaio/stalla.
+	_domestication_button.visible = not KeptAnimalService.is_breeding(building)
 	var today := game_data.get_absolute_day()
 	for animal in animals:
 		var animal_text := tr("building_kept_animal_row").format({
@@ -2398,16 +2602,46 @@ func _build_move_button(game_data: GameData, building: Building, animal: Domesti
 
 # "Sposta tutti" (o "Annulla spostamento" se l'ordine ce l'hanno già tutti), a destra sopra l'elenco degli animali, col
 # tooltip che dice quanti trovano posto adesso.
-func _add_move_all_row(game_data: GameData, building: Building, candidates: Array[DomesticAnimal], reserved: Array,
-		building_kind: String) -> void:
+# Accanto, "Macella tutti" (o "Annulla macellazione" se l'ordine ce l'hanno già tutti quelli non in braccio).
+func _add_move_all_row(game_data: GameData, building: Building, animals: Array, candidates: Array[DomesticAnimal],
+		reserved: Array, building_kind: String) -> void:
+	var row := HBoxContainer.new()
+	row.alignment = BoxContainer.ALIGNMENT_END
+	var target := building
+	if not candidates.is_empty():
+		row.add_child(_build_move_all_button(game_data, building, candidates, reserved, building_kind))
+	var slaughter_all_on := true
+	var any_free := false
+	for animal in animals:
+		if animal.carried_by >= 0:
+			continue
+		any_free = true
+		if not animal.slaughter_requested and not DomesticAnimalSlaughterService.has_worker(
+				GameSettings.active_human_individuals, animal.id):
+			slaughter_all_on = false
+	if any_free:
+		var slaughter_button := Button.new()
+		slaughter_button.text = tr("building_kept_slaughter_all_cancel") if slaughter_all_on else tr("building_kept_slaughter_all")
+		slaughter_button.focus_mode = Control.FOCUS_NONE
+		slaughter_button.add_theme_font_size_override("font_size", BURIED_FONT_SIZE)
+		slaughter_button.tooltip_text = TooltipText.wrap(tr("building_kept_slaughter_all_cancel_tooltip") if slaughter_all_on
+			else tr("building_kept_slaughter_all_tooltip"))
+		slaughter_button.pressed.connect(func() -> void: kept_animals_slaughter_all.emit(target, not slaughter_all_on))
+		row.add_child(slaughter_button)
+	if row.get_child_count() > 0:
+		_kept_box.add_child(row)
+	else:
+		row.queue_free()
+
+
+func _build_move_all_button(game_data: GameData, building: Building, candidates: Array[DomesticAnimal], reserved: Array,
+		building_kind: String) -> Button:
 	var all_on := true
 	for animal in candidates:
 		if not animal.move_requested:
 			all_on = false
 			break
 	var fits := DomesticTransferService.movable_count(game_data, GameSettings.active_world, candidates, building, reserved)
-	var row := HBoxContainer.new()
-	row.alignment = BoxContainer.ALIGNMENT_END
 	var button := Button.new()
 	button.text = tr("building_kept_move_all_cancel") if all_on else tr("building_kept_move_all")
 	button.focus_mode = Control.FOCUS_NONE
@@ -2423,8 +2657,7 @@ func _add_move_all_row(game_data: GameData, building: Building, candidates: Arra
 	button.tooltip_text = TooltipText.wrap(tooltip)
 	var target := building
 	button.pressed.connect(func() -> void: kept_animals_move_all.emit(target, not all_on))
-	row.add_child(button)
-	_kept_box.add_child(row)
+	return button
 
 
 # Sezione Mangiatoia (2026-11-16, semplificata su richiesta dell'utente): "Mangiatoia: 34 / 200 spazio · 340 calorie" e
@@ -4143,6 +4376,29 @@ func _build_toolkit_box() -> void:
 	_jars_target_row.add_theme_constant_override("separation", 4)
 	_jars_target_row.visible = false
 	_container_box.add_child(_jars_target_row)
+	_ingredient_stock_box = VBoxContainer.new()
+	_ingredient_stock_box.add_theme_constant_override("separation", 2)
+	_ingredient_stock_box.visible = false
+	_container_box.add_child(_ingredient_stock_box)
+	_stock_jar_caption = Label.new()
+	_stock_jar_caption.add_theme_font_size_override("font_size", 10)
+	_stock_jar_caption.clip_text = true
+	_stock_jar_caption.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	_stock_jar_caption.mouse_filter = Control.MOUSE_FILTER_STOP
+	_ingredient_stock_box.add_child(_stock_jar_caption)
+	_stock_jar_grid = HFlowContainer.new()
+	_stock_jar_grid.add_theme_constant_override("h_separation", 2)
+	_stock_jar_grid.add_theme_constant_override("v_separation", 4)
+	_ingredient_stock_box.add_child(_stock_jar_grid)
+	_stock_missing_jars_label = Label.new()
+	_stock_missing_jars_label.add_theme_font_size_override("font_size", 10)
+	_stock_missing_jars_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_stock_missing_jars_label.add_theme_color_override("font_color", Color(0.9, 0.75, 0.4))
+	_stock_missing_jars_label.visible = false
+	_ingredient_stock_box.add_child(_stock_missing_jars_label)
+	_ingredient_rows_box = VBoxContainer.new()
+	_ingredient_rows_box.add_theme_constant_override("separation", 2)
+	_ingredient_stock_box.add_child(_ingredient_rows_box)
 
 
 func _refresh_toolkit(building: Building) -> void:
@@ -4154,6 +4410,7 @@ func _refresh_toolkit(building: Building) -> void:
 	_container_box.visible = _toolkit_box.visible
 	_place_container_box(_toolkit_box.visible and WaterJarService.has_water_jars(building))
 	_refresh_jars_target(building if _toolkit_box.visible else null)
+	_refresh_ingredient_stock(building if _toolkit_box.visible else null)
 	if not _toolkit_box.visible:
 		return
 	# Edifici con animali (2026-12-04, richiesta utente): senza magazzino, l'Attrezzeria sta sotto l'Integrità (e i materiali
@@ -4176,7 +4433,8 @@ func _refresh_toolkit(building: Building) -> void:
 	_toolkit_caption.visible = show_tools
 	_toolkit_grid.visible = show_tools
 	if show_tools:
-		_toolkit_caption.text = tr("toolkit_caption").format({"used": tools.size(), "types": tool_types})
+		# Un tipo solo: niente numero (2026-12-10, richiesta utente); più tipi: quanti ne accetta.
+		_toolkit_caption.text = tr("toolkit_caption_single") if tool_types <= 1 else tr("toolkit_caption").format({"types": tool_types})
 		if tools.is_empty():
 			_toolkit_grid.add_child(_toolkit_empty_label("toolkit_empty"))
 		for tool_name in tools:
@@ -4185,24 +4443,39 @@ func _refresh_toolkit(building: Building) -> void:
 	for container in containers:
 		if not names.has(container):
 			names.append(container)
+	# Vasi della scorta di ingredienti (2026-12-11, richiesta utente: giare e vasi su due righe): li disegna la loro sezione
+	# (_refresh_ingredient_stock), qui restano le giare.
+	if IngredientStockService.has_stock(building):
+		names.erase(IngredientStockService.CONTAINER)
 	var show_containers := not names.is_empty()
 	_container_caption.visible = show_containers
 	_container_grid.visible = show_containers
 	if not show_containers:
 		return
-	var count := 0
-	var max_count := 0
-	var stored := 0
-	var capacity := 0
+	# Giare dell'acqua (2026-11-16, passo 3a): testi propri (StorageContainerService.text_suffix). Giare e vasi da semi
+	# insieme (2026-12-11, il forno con la scorta di farine): una riga per tipo di contenitore, ognuna coi suoi conti.
+	var captions: Array[String] = []
+	var suffixes: Array[String] = []
 	for container in names:
-		count += BuildingToolkitService.get_quantity(building, container)
-		max_count += BuildingToolkitService.get_units_per_type(building, container)
-		stored += StorageContainerService.stored_in(building, container)
-		capacity += StorageContainerService.capacity_of(building, container)
-	# Giare dell'acqua (2026-11-16, passo 3a): testi propri (StorageContainerService.text_suffix).
-	var suffix := StorageContainerService.text_suffix(names[0])
-	_container_caption.text = tr("toolkit_containers_caption" + suffix).format({"count": count, "max": max_count,
-		"stored": stored, "capacity": capacity})
+		var container_suffix := StorageContainerService.text_suffix(container)
+		if suffixes.has(container_suffix):
+			continue
+		suffixes.append(container_suffix)
+		var count := 0
+		var max_count := 0
+		var stored := 0
+		var capacity := 0
+		for other in names:
+			if StorageContainerService.text_suffix(other) != container_suffix:
+				continue
+			count += BuildingToolkitService.get_quantity(building, other)
+			max_count += BuildingToolkitService.get_units_per_type(building, other)
+			stored += StorageContainerService.stored_in(building, other)
+			capacity += StorageContainerService.capacity_of(building, other)
+		captions.append(tr("toolkit_containers_caption" + container_suffix).format({"count": count, "max": max_count,
+			"stored": stored, "capacity": capacity}))
+	var suffix := suffixes[0]
+	_container_caption.text = "\n".join(captions)
 	# Spiegazione dei vasi da semi nel tooltip del titolo (2026-11-13, richiesta utente).
 	_container_caption.tooltip_text = TooltipText.wrap(tr("toolkit_storage_tooltip" + suffix))
 	_container_caption.mouse_filter = Control.MOUSE_FILTER_STOP
@@ -4876,3 +5149,163 @@ func _on_category_toggled(pressed: bool, category: int, building: Building, cate
 
 	if _current_building == building:
 		_refresh_settings_section(building)
+
+
+# Calendario del capo (2026-12-12, passo 2 — ChiefCalendarService): nella Capanna del capo, con un capo eletto, ogni
+# quanto il capo indice il Consiglio degli anziani e chi guida il Consiglio e il Gran consiglio annuale (il capo, il più
+# adatto, o uno degli eleggibili, con la Leadership accanto al nome).
+var _chief_calendar_section: VBoxContainer = null
+
+
+func _refresh_chief_calendar_section(building: Building) -> void:
+	if _chief_calendar_section == null:
+		_chief_calendar_section = VBoxContainer.new()
+		_chief_calendar_section.add_theme_constant_override("separation", 4)
+		add_child(_chief_calendar_section)
+		move_child(_chief_calendar_section, settings_separator.get_index())
+	for child in _chief_calendar_section.get_children():
+		_chief_calendar_section.remove_child(child)
+		child.queue_free()
+	var folk := GameSettings.active_human_folk
+	var game_data := GameSettings.active_game_data
+	var village: Village = folk.find_village(building.village_id) if folk != null and building.village_id >= 0 else null
+	_chief_calendar_section.visible = building.is_complete and game_data != null and village != null and village.has_chief() \
+		and building.building_type_name == ChiefElectionService.CHIEF_HUT_TYPE
+	if not _chief_calendar_section.visible:
+		return
+	_chief_calendar_section.add_child(HSeparator.new())
+	var caption := Label.new()
+	caption.text = tr("chief_calendar_caption")
+	caption.tooltip_text = TooltipText.wrap(tr("chief_calendar_tooltip"))
+	caption.mouse_filter = Control.MOUSE_FILTER_PASS
+	_chief_calendar_section.add_child(caption)
+	var council_rules := RiteService.get_rules(ChiefCalendarService.COUNCIL_ID) as PoliticalRiteRules
+	var assembly_rules := RiteService.get_rules(ChiefCalendarService.ASSEMBLY_ID) as PoliticalRiteRules
+	if council_rules != null:
+		var frequency := OptionButton.new()
+		for index in ChiefCalendarService.COUNCIL_FREQUENCIES.size():
+			frequency.add_item(tr(ChiefCalendarService.COUNCIL_FREQUENCY_KEYS[index]), index)
+		var current := ChiefCalendarService.COUNCIL_FREQUENCIES.find(village.council_frequency_days)
+		frequency.select(current if current >= 0 else 1)
+		frequency.item_selected.connect(func(index: int) -> void:
+			village.council_frequency_days = ChiefCalendarService.COUNCIL_FREQUENCIES[index]
+			village.council_waiting_since = -1.0
+			_refresh_chief_calendar_section(building)
+		)
+		_chief_calendar_add_row(tr("chief_calendar_council"), frequency, tr("chief_calendar_council_tooltip"))
+		_chief_calendar_add_row(tr("chief_calendar_led_by"), _chief_calendar_leader_option(village, council_rules, true, building),
+			tr("chief_calendar_council_leader_tooltip"))
+		var circle := VillageService.find_center_building(GameSettings.active_world, village)
+		var days := ChiefCalendarService.get_days_until_council(village, circle, game_data)
+		var state := Label.new()
+		state.add_theme_font_size_override("font_size", 10)
+		if days < 0:
+			state.text = tr("chief_calendar_council_off")
+		elif village.council_waiting_since >= 0.0:
+			state.text = tr("chief_calendar_council_waiting")
+		elif days == 0:
+			state.text = tr("chief_calendar_council_today")
+		else:
+			state.text = tr("chief_calendar_council_next").format({"days": days})
+		_chief_calendar_section.add_child(state)
+	if assembly_rules != null:
+		_chief_calendar_add_row(tr("chief_calendar_assembly_led_by"), _chief_calendar_leader_option(village, assembly_rules, false, building),
+			tr("chief_calendar_assembly_leader_tooltip"))
+		var assembly_state := Label.new()
+		assembly_state.add_theme_font_size_override("font_size", 10)
+		var assembly_days := ChiefCalendarService.get_days_until_assembly(village, game_data)
+		if village.assembly_waiting_since >= 0.0:
+			assembly_state.text = tr("chief_calendar_assembly_waiting")
+		elif assembly_days == 0:
+			assembly_state.text = tr("chief_calendar_assembly_today")
+		else:
+			assembly_state.text = tr("chief_calendar_assembly_next").format({"days": assembly_days})
+		assembly_state.tooltip_text = TooltipText.wrap(tr("chief_calendar_assembly_tooltip"))
+		assembly_state.mouse_filter = Control.MOUSE_FILTER_PASS
+		_chief_calendar_section.add_child(assembly_state)
+	_refresh_convoke_now(building, village, game_data)
+
+
+# "Convoca adesso" (2026-12-13, passo 1): pulsante spento col perché; con una proposta in attesa la riga e "Ritira".
+func _refresh_convoke_now(building: Building, village: Village, game_data: GameData) -> void:
+	if not village.convoked_proposal.is_empty():
+		var pending := Label.new()
+		var started := CouncilMotiveService.is_started(village)
+		pending.text = tr("convoke_now_running_line" if started else "convoke_now_pending_line").format(
+			{"proposal": CouncilMotiveService.proposal_text(village)})
+		pending.add_theme_font_size_override("font_size", 10)
+		pending.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		_chief_calendar_section.add_child(pending)
+		# Ritirabile solo finché il consiglio non è cominciato (dopo: la X del rito sul Cerchio).
+		if started:
+			return
+		var withdraw := Button.new()
+		withdraw.text = tr("convoke_now_withdraw")
+		withdraw.tooltip_text = TooltipText.wrap(tr("convoke_now_withdraw_tooltip"))
+		withdraw.focus_mode = Control.FOCUS_NONE
+		withdraw.pressed.connect(func() -> void:
+			village.convoked_proposal = {}
+			_refresh_chief_calendar_section(building)
+		)
+		_chief_calendar_section.add_child(withdraw)
+		return
+	var button := Button.new()
+	button.text = tr("convoke_now_button")
+	button.focus_mode = Control.FOCUS_NONE
+	var reason := CouncilMotiveService.rejection_text(village, GameSettings.active_world, game_data)
+	button.disabled = reason != ""
+	button.tooltip_text = TooltipText.wrap(tr("convoke_now_tooltip") + ("" if reason == "" else "\n\n" + reason))
+	button.pressed.connect(func() -> void: convoke_now_requested.emit(building))
+	_chief_calendar_section.add_child(button)
+
+
+func _chief_calendar_add_row(text: String, control: Control, tooltip: String) -> void:
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 4)
+	var label := Label.new()
+	label.text = text
+	label.add_theme_font_size_override("font_size", 10)
+	label.tooltip_text = TooltipText.wrap(tooltip)
+	label.mouse_filter = Control.MOUSE_FILTER_PASS
+	row.add_child(label)
+	control.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	control.tooltip_text = TooltipText.wrap(tooltip)
+	control.focus_mode = Control.FOCUS_NONE
+	row.add_child(control)
+	_chief_calendar_section.add_child(row)
+
+
+# Menu di chi guida: "Il capo", "Il più adatto", poi gli eleggibili (età del rito e Leadership minima) con la Leadership.
+func _chief_calendar_leader_option(village: Village, rules: PoliticalRiteRules, is_council: bool, building: Building) -> OptionButton:
+	var game_data := GameSettings.active_game_data
+	var individuals := GameSettings.active_human_individuals
+	var option := OptionButton.new()
+	var chief: HumanIndividual = ChiefCalendarService._find(individuals, village.chief_individual_id)
+	var chief_text := tr("chief_calendar_leader_chief")
+	if chief != null:
+		chief_text += " (%s, %d)" % [chief.name, int(chief.skill_leadership)]
+	option.add_item(chief_text)
+	option.set_item_metadata(0, ChiefCalendarService.LEADER_CHIEF)
+	# Consiglio degli anziani: il capo lo guida solo da maturo o anziano (voce spenta, il tooltip lo spiega).
+	if chief != null and not ChiefCalendarService.can_chief_lead(chief, rules, game_data):
+		option.set_item_disabled(0, true)
+	option.add_item(tr("chief_calendar_leader_best"))
+	option.set_item_metadata(1, ChiefCalendarService.LEADER_BEST)
+	for individual in ChiefCalendarService.list_eligible(village, rules, individuals, game_data):
+		option.add_item("%s (%d)" % [individual.name, int(individual.skill_leadership)])
+		option.set_item_metadata(option.item_count - 1, individual.id)
+	var choice := village.council_leader if is_council else village.assembly_leader
+	var selected := 0
+	for index in option.item_count:
+		if int(option.get_item_metadata(index)) == choice:
+			selected = index
+	option.select(selected)
+	option.item_selected.connect(func(index: int) -> void:
+		var value := int(option.get_item_metadata(index))
+		if is_council:
+			village.council_leader = value
+		else:
+			village.assembly_leader = value
+		_refresh_chief_calendar_section(building)
+	)
+	return option

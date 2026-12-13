@@ -35,6 +35,11 @@ const FOOTER_SEPARATOR_COLOR := Color(0.5, 0.5, 0.5, 0.5)
 const FOOTER_FONT_SIZE: int = 9
 const FOOTER_GAP: float = 6.0
 
+# Legenda sotto la torta invece che a destra (2026-12-12, torte del Prestigio affiancate in una riga): torta centrata
+# in alto, larga al massimo LEGEND_BELOW_PIE_DIAMETER, righe di legenda sotto. Da impostare prima di set_data.
+const LEGEND_BELOW_PIE_DIAMETER: float = 110.0
+@export var legend_below: bool = false
+
 var _data: Dictionary = {}
 var _footer_text: String = ""
 
@@ -64,6 +69,8 @@ func set_footer(text: String) -> void:
 # Altezza minima abbastanza per legenda + nota, mai sotto i 140 di base.
 func _update_minimum_height() -> void:
 	var needed := PADDING * 2.0 + _data.size() * LEGEND_ROW_HEIGHT
+	if legend_below:
+		needed += LEGEND_BELOW_PIE_DIAMETER + PADDING
 	if _footer_text != "":
 		needed += FOOTER_GAP * 2.0 + FOOTER_FONT_SIZE
 	custom_minimum_size.y = maxf(140.0, needed)
@@ -93,10 +100,16 @@ func _draw() -> void:
 	var pie_radius := pie_diameter * 0.5
 	var pie_center := Vector2(PADDING + pie_radius, size.y * 0.5)
 	var legend_x := PADDING + pie_diameter + PADDING * 2.0
+	var legend_y := PADDING
+	if legend_below:
+		pie_diameter = minf(LEGEND_BELOW_PIE_DIAMETER, size.x - PADDING * 2.0)
+		pie_radius = pie_diameter * 0.5
+		pie_center = Vector2(size.x * 0.5, PADDING + pie_radius)
+		legend_x = PADDING
+		legend_y = PADDING * 2.0 + pie_diameter
 
 	var start_angle := -PI / 2.0 # ore 12, prima fetta verso l'alto, poi in senso orario
 	var color_index := 0
-	var legend_y := PADDING
 	for key in keys:
 		var value := maxf(float(_data[key]), 0.0)
 		var fraction := value / total

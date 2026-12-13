@@ -222,33 +222,61 @@ layout_mode = 2
 [node name="PiesCaption" type="Label" parent="MarginContainer/VBoxContainer/TabContainer/InfluenceTab/InfluenceContent/PiesContainer"]
 layout_mode = 2
 
-[node name="PoliticalPieCaption" type="Label" parent="MarginContainer/VBoxContainer/TabContainer/InfluenceTab/InfluenceContent/PiesContainer"]
+[node name="PiesRow" type="HBoxContainer" parent="MarginContainer/VBoxContainer/TabContainer/InfluenceTab/InfluenceContent/PiesContainer"]
 layout_mode = 2
+theme_override_constants/separation = 8
 
-[node name="PoliticalPieChart" type="Control" parent="MarginContainer/VBoxContainer/TabContainer/InfluenceTab/InfluenceContent/PiesContainer"]
+[node name="PoliticalColumn" type="VBoxContainer" parent="MarginContainer/VBoxContainer/TabContainer/InfluenceTab/InfluenceContent/PiesContainer/PiesRow"]
+layout_mode = 2
+size_flags_horizontal = 3
+
+[node name="PoliticalPieCaption" type="Label" parent="MarginContainer/VBoxContainer/TabContainer/InfluenceTab/InfluenceContent/PiesContainer/PiesRow/PoliticalColumn"]
+layout_mode = 2
+horizontal_alignment = 1
+
+[node name="PoliticalPieChart" type="Control" parent="MarginContainer/VBoxContainer/TabContainer/InfluenceTab/InfluenceContent/PiesContainer/PiesRow/PoliticalColumn"]
 layout_mode = 2
 script = ExtResource("3_pie")
+legend_below = true
 
-[node name="CulturalPieCaption" type="Label" parent="MarginContainer/VBoxContainer/TabContainer/InfluenceTab/InfluenceContent/PiesContainer"]
+[node name="CulturalColumn" type="VBoxContainer" parent="MarginContainer/VBoxContainer/TabContainer/InfluenceTab/InfluenceContent/PiesContainer/PiesRow"]
 layout_mode = 2
+size_flags_horizontal = 3
 
-[node name="CulturalPieChart" type="Control" parent="MarginContainer/VBoxContainer/TabContainer/InfluenceTab/InfluenceContent/PiesContainer"]
+[node name="CulturalPieCaption" type="Label" parent="MarginContainer/VBoxContainer/TabContainer/InfluenceTab/InfluenceContent/PiesContainer/PiesRow/CulturalColumn"]
 layout_mode = 2
-script = ExtResource("3_pie")
+horizontal_alignment = 1
 
-[node name="ReligiousPieCaption" type="Label" parent="MarginContainer/VBoxContainer/TabContainer/InfluenceTab/InfluenceContent/PiesContainer"]
-layout_mode = 2
-
-[node name="ReligiousPieChart" type="Control" parent="MarginContainer/VBoxContainer/TabContainer/InfluenceTab/InfluenceContent/PiesContainer"]
-layout_mode = 2
-script = ExtResource("3_pie")
-
-[node name="MilitaryPieCaption" type="Label" parent="MarginContainer/VBoxContainer/TabContainer/InfluenceTab/InfluenceContent/PiesContainer"]
-layout_mode = 2
-
-[node name="MilitaryPieChart" type="Control" parent="MarginContainer/VBoxContainer/TabContainer/InfluenceTab/InfluenceContent/PiesContainer"]
+[node name="CulturalPieChart" type="Control" parent="MarginContainer/VBoxContainer/TabContainer/InfluenceTab/InfluenceContent/PiesContainer/PiesRow/CulturalColumn"]
 layout_mode = 2
 script = ExtResource("3_pie")
+legend_below = true
+
+[node name="ReligiousColumn" type="VBoxContainer" parent="MarginContainer/VBoxContainer/TabContainer/InfluenceTab/InfluenceContent/PiesContainer/PiesRow"]
+layout_mode = 2
+size_flags_horizontal = 3
+
+[node name="ReligiousPieCaption" type="Label" parent="MarginContainer/VBoxContainer/TabContainer/InfluenceTab/InfluenceContent/PiesContainer/PiesRow/ReligiousColumn"]
+layout_mode = 2
+horizontal_alignment = 1
+
+[node name="ReligiousPieChart" type="Control" parent="MarginContainer/VBoxContainer/TabContainer/InfluenceTab/InfluenceContent/PiesContainer/PiesRow/ReligiousColumn"]
+layout_mode = 2
+script = ExtResource("3_pie")
+legend_below = true
+
+[node name="MilitaryColumn" type="VBoxContainer" parent="MarginContainer/VBoxContainer/TabContainer/InfluenceTab/InfluenceContent/PiesContainer/PiesRow"]
+layout_mode = 2
+size_flags_horizontal = 3
+
+[node name="MilitaryPieCaption" type="Label" parent="MarginContainer/VBoxContainer/TabContainer/InfluenceTab/InfluenceContent/PiesContainer/PiesRow/MilitaryColumn"]
+layout_mode = 2
+horizontal_alignment = 1
+
+[node name="MilitaryPieChart" type="Control" parent="MarginContainer/VBoxContainer/TabContainer/InfluenceTab/InfluenceContent/PiesContainer/PiesRow/MilitaryColumn"]
+layout_mode = 2
+script = ExtResource("3_pie")
+legend_below = true
 
 [node name="BirthsTab" type="ScrollContainer" parent="MarginContainer/VBoxContainer/TabContainer"]
 visible = false

@@ -31,6 +31,7 @@ var _work_area_icons: WorkAreaIcons3D
 var _people: People3D
 var _people_snapshot := PeopleSnapshot3D.new()
 var _weapon_drops: WeaponDrops3D
+var _rally_flag: RallyFlag3D
 var _weapon_drops_snapshot := WeaponDropsSnapshot3D.new()
 # Icone e animazioni del 2D (lampadina, comandi, riti, salute) copiate sullo schermo sopra il loro punto.
 var _overhead_icons: OverheadIcons3D
@@ -110,6 +111,8 @@ func activate() -> void:
 	_world_root.add_child(_people)
 	_weapon_drops = WeaponDrops3D.new(_materials.vertex_color)
 	_world_root.add_child(_weapon_drops)
+	_rally_flag = RallyFlag3D.new(_materials.vertex_color)
+	_world_root.add_child(_rally_flag)
 	_animals = Animals3D.new(_materials.vertex_color)
 	_world_root.add_child(_animals)
 	_overhead_icons = OverheadIcons3D.new()
@@ -144,6 +147,7 @@ func deactivate() -> void:
 	_work_area_icons = null
 	_people = null
 	_weapon_drops = null
+	_rally_flag = null
 	_animals = null
 	_overhead_icons = null
 	_reader.set_2d_visible(true)
@@ -215,6 +219,7 @@ func _process(_delta: float) -> void:
 	Perf3D.mark(&"3d_persone")
 	_reader.weapon_drops(_weapon_drops_snapshot)
 	_weapon_drops.update(_weapon_drops_snapshot)
+	_rally_flag.update(_reader.rally_flag())
 	Perf3D.mark(&"armi")
 	_reader.animals(_animals_snapshot)
 	Perf3D.mark(&"lettura_animali")

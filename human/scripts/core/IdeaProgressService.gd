@@ -52,6 +52,7 @@ static func add_thoughts(folk: Folk, amount: int) -> bool:
 		return false
 
 	folk.completed_ideas.append(folk.active_idea_id)
+	ChronicleService.on_idea_completed(null, folk.active_idea_id)  # Storia della partita (G2).
 	folk.thoughts_invested.erase(folk.active_idea_id)
 	folk.active_idea_id = ""
 	return true
@@ -71,6 +72,7 @@ static func add_merchant_thoughts(folk: Folk, idea_id: String, amount: int) -> i
 		folk.thoughts_invested[idea_id] = invested
 		return 0
 	folk.completed_ideas.append(idea_id)
+	ChronicleService.on_idea_completed(null, idea_id)  # Storia della partita (G2).
 	folk.thoughts_invested.erase(idea_id)
 	folk.idea_decay_due_day.erase(idea_id)
 	if folk.active_idea_id == idea_id:
@@ -86,6 +88,7 @@ static func grant_idea(folk: Folk, idea_id: String) -> bool:
 	if folk == null or folk.completed_ideas.has(idea_id) or IdeaCalculator.get_idea(idea_id) == null:
 		return false
 	folk.completed_ideas.append(idea_id)
+	ChronicleService.on_idea_completed(null, idea_id)  # Storia della partita (G2).
 	folk.thoughts_invested.erase(idea_id)
 	folk.idea_decay_due_day.erase(idea_id)
 	if folk.active_idea_id == idea_id:

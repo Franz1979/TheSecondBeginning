@@ -230,6 +230,11 @@ func get_stamina_delta(individual: Variant, context: Dictionary, delta: float) -
 	# Annerito (2026-11-28, incendio passo 5): si rimette prima la parte bruciata, l'annerito cala con lei.
 	target_building.fire_scorch = maxf(target_building.fire_scorch - restored, 0.0)
 	plan[PLAN_REPAIRED] = repaired + restored
+	# Ripassare le pitture (2026-12-13, Roccia dipinta): punti di influenza culturale per il lavoro fatto.
+	var points_per_labor := target_building.rules.repair_cultural_points_per_labor
+	var per_labor := get_durability_per_labor(target_building)
+	if points_per_labor > 0.0 and restored > 0.0 and per_labor > 0.0:
+		InfluenceService.add_points(target_building, InfluenceService.InfluenceType.CULTURAL, restored / per_labor * points_per_labor)
 	return -stamina_spent
 
 

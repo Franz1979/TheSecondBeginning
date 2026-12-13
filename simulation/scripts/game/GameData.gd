@@ -140,6 +140,10 @@ var hunt_trap_stats: Dictionary = {}
 var domestication_harvest_units: Dictionary = {}# Once raccolte da terra non ancora diventate una microcella alla Fossa (2026-11-13, PitSowingService): dal 2026-11-15
 # una per risorsa (nome -> once), soglia in SecondaryResourceRules.pit_sowing_units. Salvato.
 var pit_sowing_units: Dictionary = {}
+# Semi tenuti per l'orto (2026-12-10, richiesta utente): risorse selvatiche (nome -> true) che la zuppa non usa. Spunta
+# "Tieni i semi per l'orto" sulla carta della specie nel pannello delle Addomesticazioni (HomeSoupService.soup_seed_names).
+# Salvato.
+var soup_kept_seeds: Dictionary = {}
 # Specie domestiche scoperte (2026-11-12, addomesticazione per cattura viva, passo C): il primo animale vivo arrivato in
 # una tettoia rivela la specie nel pannello delle Addomesticazioni (prima è una scheda "?"). Il cane non ne ha bisogno.
 # Scritto solo da DomesticationPointsService.discover_species.
@@ -586,6 +590,16 @@ func allocate_ground_pile_id() -> int:
 var visitor_parties: Array[VisitorParty] = []
 # Storico delle bande (2026-12-04, pannello militare — BandHistoryService): voci JSON-native, salvate così come sono.
 var band_history: Array = []
+# Storia della partita (2026-12-12, ChronicleService — docs/progetto_storia_della_partita.md): voci JSON-native in ordine
+# di tempo, salvate così come sono ("chronicle"); prime volte già scritte, chiave -> true ("chronicle_firsts").
+var chronicle: Array = []
+var chronicle_firsts: Dictionary = {}
+# Mandati dei capi villaggio (2026-12-12, scheda Capi villaggio della Storia — ChronicleService.start/end_chief_term):
+# {"village_id", "chief_id", "name", "start_year", "start_day", "end_year", "end_day", "end_cause"}, fine = -1 se in carica.
+var chief_terms: Array = []
+# Giudizi dei capi (2026-12-12, ChiefJudgmentService.judge): una voce per Gran consiglio annuale, per la storia e il
+# resoconto. Salvati.
+var chief_judgments: Array = []
 # Registro degli scontri in corso degli abitanti (2026-12-07 — Combatant/CombatService): "h<id>" -> {"damage",
 # "back_strike_taken"}. JSON-nativo, salvato ("combat_records"); quello dei nemici sta nei loro membri.
 var combat_records: Dictionary = {}
@@ -620,6 +634,8 @@ var last_slaughter_destination: String = ""
 # Ordinamento dell'elenco dei pipottini nella scheda popolazione (2026-10-04, salvato con la partita): id di
 # HumanPopulationInfoPanel.SORT_OPTIONS ("age", "name", "house"). Un id sconosciuto ricade sul predefinito.
 var population_list_sort: String = "age"
+# Righe dei compiti visibili nella scheda popolazione ("Nascondi/Mostra compiti", 2026-12-12, salvato con la partita).
+var population_show_tasks: bool = true
 
 func allocate_work_area_id() -> int:
 	var id := next_work_area_id

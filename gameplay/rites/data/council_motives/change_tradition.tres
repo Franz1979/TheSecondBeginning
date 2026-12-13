@@ -1,0 +1,11 @@
+[gd_resource type="Resource" script_class="CouncilMotiveRules" format=3]
+
+[ext_resource type="Script" path="res://gameplay/rites/scripts/CouncilMotiveRules.gd" id="1_motive"]
+
+[resource]
+script = ExtResource("1_motive")
+id = "change_tradition"
+display_name = "council_motive_change_tradition_name"
+description = "council_motive_change_tradition_description"
+kind = 0
+order = 0

@@ -24,7 +24,7 @@ static func side_signature(type_name: String, neighbor_mask: int, outward: Vecto
 
 # true se `type_name` ha un disegno lineare.
 static func has_shape(type_name: String) -> bool:
-	return type_name in ["earthwork", "palisade", "gate", "pebble_path"]
+	return type_name in ["earthwork", "palisade", "gate", "pebble_path", "stream_barrier"]
 
 
 # `with_details` false sulla mappa: i dettagli che il renderer disegna in MultiMesh (i ciottoli del sentiero) si saltano.
@@ -43,6 +43,9 @@ static func draw(
 			GateShape.draw(canvas, center, neighbor_mask, invalid, alpha, scale, outward, gate_open)
 		"pebble_path":
 			PebblePathShape.draw(canvas, center, neighbor_mask, invalid, alpha, scale, clip_mask, with_details)
+		# Sbarramento sul ruscello (2026-12-13): niente fondo, solo pali e corda sopra l'acqua.
+		"stream_barrier":
+			StreamBarrierShape.draw(canvas, center, neighbor_mask, invalid, alpha, scale)
 
 
 # Fondo sotto il tracciato (oggi il vallo; il sentiero usa il tile della terra battuta, MicroCellRenderer).

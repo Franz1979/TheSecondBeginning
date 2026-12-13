@@ -60,33 +60,31 @@ const HOMELESS_HAPPINESS_PENALTY: float = 5.0
 # Fede -> lealtà (2026-10-02, regole 4 e 4b sopra).
 # Lealtà dalla felicità (2026-10-26, richiesta utente — prima ±100 scritto nel codice, troppo forte): + se la felicità è
 # almeno a metà del massimo, − sotto (dimezzata dalla fede, FAITH_LOYALTY_LOSS_MULTIPLIER).
-const HAPPINESS_LOYALTY_DAILY_DELTA: float = 10.0
+# Fiducia nel capo (2026-12-12, richiesta utente — passo 1 del giudizio): ±1 al giorno invece di ±10; la fiducia si muove
+# soprattutto col Gran consiglio annuale e col giudizio, i giorni fanno da sottofondo (al massimo ~±1100 l'anno su 5000).
+const HAPPINESS_LOYALTY_DAILY_DELTA: float = 1.0
 # Fascia neutra (2026-10-26, richiesta utente): la lealtà sale solo con la felicità da questa frazione del massimo in su;
 # tra metà e questa soglia non cambia.
 const HAPPINESS_LOYALTY_GAIN_THRESHOLD: float = 0.75
-# Calo di base (2026-10-26): ogni giorno, a ogni età; la lealtà va mantenuta (raggio politico, fede, consigli).
-const LOYALTY_DAILY_DECAY: float = 2.0
-const FAITH_LOYALTY_CUSHION_THRESHOLD: float = 0.5
-const FAITH_LOYALTY_LOSS_MULTIPLIER: float = 0.5
+# Calo di base (2026-10-26) e cuscinetto della fede (perdita dimezzata con fede almeno a metà) TOLTI il 2026-12-12
+# (richiesta utente): la fiducia non cala più da sola.
 const FAITH_LOYALTY_BONUS_THRESHOLD: float = 0.75
-const FAITH_LOYALTY_DAILY_BONUS: float = 5.0  # 2026-10-26: da 20, metà della felicità (±10)
+const FAITH_LOYALTY_DAILY_BONUS: float = 1.0  # 2026-12-12: da 5 (richiesta utente)
 
 # Quando esisteranno le specializzazioni: chi ha la specializzazione sacerdote non perde fede con questa regola.
-# Fede (2026-10-02, richiesta utente) — regola 5, dopo le altre e indipendente da esse. Ogni giorno:
-#   - nessuna casa, o casa non coperta dall'influenza RELIGIOUS: − HumanRules.faith_daily_loss_uncovered;
-#   - casa coperta, ma nessun rito nel giorno appena concluso in nessuno degli edifici che la coprono:
-#     − HumanRules.faith_daily_loss_covered;
-#   - casa coperta e almeno un rito nel giorno appena concluso in uno di quegli edifici: + HumanRules.faith_daily_gain_rite
-#     (2026-10-11, prima nessuna perdita).
+# Fede (2026-10-02, richiesta utente) — regola 5, dopo le altre e indipendente da esse. Ogni giorno (2026-12-13, richiesta
+# utente — la fede sale solo coi riti, questa regola la fa solo calare):
+#   - nessuna casa: − HumanRules.faith_daily_loss_homeless;
+#   - casa non coperta dall'influenza RELIGIOUS, o coperta solo da edifici dove nessun rito è finito negli ultimi
+#     HumanRules.faith_active_rite_days giorni (luogo sacro trascurato): − HumanRules.faith_daily_loss_uncovered;
+#   - casa coperta da almeno un edificio in uso: nessuna perdita.
 # Poi limite a [0, max_faith]. Edifici che coprono la casa: cache di InfluenceService (get_covering_buildings), nessun
-# calcolo di distanza qui. "Giorno appena concluso": questa regola gira in GameTimeService._on_day_advanced, DOPO che
-# GameData.advance_day ha già portato il calendario al giorno nuovo, quindi è get_absolute_day() − 1; un rito
-# completato in quel giorno ha scritto proprio quel valore in Building.last_rite_absolute_day (ReligiousRiteEffectService).
-# La fede non entra in nessun'altra regola.
-# Ripiego quando HumanRules non è risolvibile (2026-10-02): stessi valori dei default di HumanRules.
-const FALLBACK_FAITH_DAILY_LOSS_COVERED: float = 1.0
-const FALLBACK_FAITH_DAILY_LOSS_UNCOVERED: float = 3.0
-const FALLBACK_FAITH_DAILY_GAIN_RITE: float = 10.0
+# calcolo di distanza qui. Il giorno dell'ultimo rito è Building.last_rite_absolute_day (ReligiousRiteEffectService e
+# veglia delle stelle, StarVigilService.on_finished). La fede non entra in nessun'altra regola.
+# Ripiego quando HumanRules non è risolvibile: stessi valori dei default di HumanRules.
+const FALLBACK_FAITH_DAILY_LOSS_HOMELESS: float = 2.0
+const FALLBACK_FAITH_DAILY_LOSS_UNCOVERED: float = 1.0
+const FALLBACK_FAITH_ACTIVE_RITE_DAYS: int = 90
 
 # Copertura della casa (2026-10-02): casa coperta dall'influenza CULTURAL -> + HumanRules.
 # cultural_coverage_daily_happiness alla felicità, subito dopo le altre regole sulla felicità (prima di felicità ->
@@ -104,7 +102,7 @@ const FALLBACK_STAMINA_DAILY_HAPPINESS_GAIN: float = 30.0
 const FALLBACK_STAMINA_DAILY_HAPPINESS_LOSS: float = 30.0
 const FALLBACK_HEALTH_DAILY_HAPPINESS_GAIN: float = 10.0
 const FALLBACK_HEALTH_DAILY_HAPPINESS_LOSS: float = 20.0
-const FALLBACK_POLITICAL_COVERAGE_DAILY_LOYALTY: float = 2.0
+const FALLBACK_POLITICAL_COVERAGE_DAILY_LOYALTY: float = 1.0
 # Senza vestiario, senza HumanRules risolvibile: gli stessi default dei campi di HumanRules.
 const FALLBACK_MISSING_BODY_APPAREL_DELTA: Array[float] = [-4.0, 0.0, 0.0, -2.0]
 const FALLBACK_MISSING_HEAD_APPAREL_DELTA: Array[float] = [-1.0, 0.0, 0.0, 0.0]
@@ -197,13 +195,10 @@ static func _apply_daily_loyalty(individual: HumanIndividual, has_home: bool, hu
 		loyalty_delta = HAPPINESS_LOYALTY_DAILY_DELTA
 	elif individual.current_happiness < individual.max_happiness / 2.0:
 		loyalty_delta = -HAPPINESS_LOYALTY_DAILY_DELTA
-		if individual.max_faith > 0.0 and individual.current_faith >= individual.max_faith * FAITH_LOYALTY_CUSHION_THRESHOLD:
-			loyalty_delta *= FAITH_LOYALTY_LOSS_MULTIPLIER
 	if individual.max_faith > 0.0 and individual.current_faith >= individual.max_faith * FAITH_LOYALTY_BONUS_THRESHOLD:
 		loyalty_delta += FAITH_LOYALTY_DAILY_BONUS
 	if has_home and InfluenceService.is_house_covered(individual.house_id, InfluenceService.InfluenceType.POLITICAL):
 		loyalty_delta += human_rules.political_coverage_daily_loyalty if human_rules != null else FALLBACK_POLITICAL_COVERAGE_DAILY_LOYALTY
-	loyalty_delta -= LOYALTY_DAILY_DECAY
 	individual.current_loyalty = _add_clamped(individual.current_loyalty, loyalty_delta, individual.max_loyalty)
 
 
@@ -309,31 +304,28 @@ static func is_apparel_convenient(individual: HumanIndividual, apparel_name: Str
 	return score > empty_score or (is_equal_approx(score, empty_score) and has_extra_apparel_effect(apparel_name))
 
 
-# Perdita di fede del giorno appena concluso (regola 5): valori da HumanRules (faith_daily_loss_uncovered/covered,
-# faith_daily_gain_rite), FALLBACK_FAITH_DAILY_* se le regole non sono risolvibili. Negativa (guadagno) con il rito.
+# Perdita di fede del giorno appena concluso (regola 5): valori da HumanRules (faith_daily_loss_homeless/uncovered,
+# faith_active_rite_days), FALLBACK_FAITH_* se le regole non sono risolvibili. Mai negativa: la fede sale solo coi riti.
 static func _daily_faith_loss(individual: HumanIndividual, has_home: bool) -> float:
+	var loss_homeless: float = FALLBACK_FAITH_DAILY_LOSS_HOMELESS
 	var loss_uncovered: float = FALLBACK_FAITH_DAILY_LOSS_UNCOVERED
-	var loss_covered: float = FALLBACK_FAITH_DAILY_LOSS_COVERED
-	var gain_rite: float = FALLBACK_FAITH_DAILY_GAIN_RITE
+	var active_days: int = FALLBACK_FAITH_ACTIVE_RITE_DAYS
 	var human_rules := _resolve_human_rules(individual)
 	if human_rules != null:
+		loss_homeless = human_rules.faith_daily_loss_homeless
 		loss_uncovered = human_rules.faith_daily_loss_uncovered
-		loss_covered = human_rules.faith_daily_loss_covered
-		gain_rite = human_rules.faith_daily_gain_rite
+		active_days = human_rules.faith_active_rite_days
 	if not has_home:
-		return loss_uncovered
+		return loss_homeless
 	var sources := InfluenceService.get_covering_buildings(individual.house_id, InfluenceService.InfluenceType.RELIGIOUS)
-	if sources.is_empty():
-		return loss_uncovered
 	var game_data: GameData = GameSettings.active_game_data
 	if game_data != null:
-		var concluded_day: int = game_data.get_absolute_day() - 1
+		var today: int = game_data.get_absolute_day()
 		for source in sources:
-			# >= e non ==: un rito completato nel frame stesso del cambio di giorno, dopo questo calcolo, scrive già il
-			# giorno nuovo e protegge comunque il calcolo successivo.
-			if source.last_rite_absolute_day >= concluded_day:
-				return -gain_rite
-	return loss_covered
+			# Edificio in uso: un rito finito negli ultimi active_days giorni (-1 = mai).
+			if source.last_rite_absolute_day >= 0 and today - source.last_rite_absolute_day <= active_days:
+				return 0.0
+	return loss_uncovered
 
 
 # Evento di felicità una tantum (2026-10-10, richiesta utente — sul modello di GameTimeService._apply_unburied_penalty):

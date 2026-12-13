@@ -17,8 +17,9 @@ extends TabContainer
 #
 # PopulationTab ospita HumanPopulationInfoPanel (aggiunto da GameScene, richiesta utente,
 # 2026-09-01 — stesso schema "componente muto, GameScene lo istanzia/popola" di vegetation_info_
-# panel/human_individual_info_panel). La scheda 🔔 "In sospeso" non c'è più (2026-12-08, richiesta utente): la campanella
-# è nella riga del governo sopra le schede e apre il suo cassetto (GameInfoPanel.pending_button, GameScene._toggle_pending_drawer).
+# panel/human_individual_info_panel). La scheda "In sospeso" (TAB_PENDING) ospita PendingPanel: dal 2026-12-08 la sua
+# linguetta è nascosta e la apre la campanella della riga del governo (GameInfoPanel.pending_button → toggle_pending_tab);
+# per qualche ora del 2026-12-08 era un cassetto laterale, tolto il 2026-12-13 (richiesta utente: i dati restano qui).
 #
 # SelectionTab (richiesta utente, 2026-09-01) mostra il dettaglio di QUALUNQUE cosa sia
 # selezionata sulla mappa — oggi solo vegetazione/individuo controllabile (VegetationInfoPanel/
@@ -51,6 +52,9 @@ const TAB_AGRICULTURE := 3
 const AGRICULTURE_IDEA_ID := "agriculture"
 const TAB_MILITARY := 4
 const TAB_SELECTION := 5
+# Scheda "In sospeso" (2026-10-04; dal 2026-12-13 di nuovo qui dopo il cassetto, richiesta utente): linguetta nascosta,
+# aperta e chiusa dalla campanella (toggle_pending_tab). Cliccando un'altra linguetta si chiude da sola.
+const TAB_PENDING := 6
 # Scheda degli animali domestici (2026-11-03, cane passo 1): ospita DomesticAnimalsPanel (aggiunto da GameScene);
 # indice TAB_ANIMALS più sopra.
 # DebugTab (2026-09-12, richiesta utente — "una tab di debug (colore etichetta del debug) nell'info
@@ -84,6 +88,9 @@ signal center_requested
 @onready var population_tab: Control = $PopulationTab/PopulationScroll/PopulationClamp
 @onready var buildings_tab: Control = $BuildingsTab/BuildingsScroll/BuildingsClamp
 @onready var animals_tab: Control = $AnimalsTab/AnimalsScroll/AnimalsClamp
+@onready var pending_tab: Control = $PendingTab/PendingScroll/PendingClamp
+# Scheda su cui si era prima di aprire "In sospeso": la campanella, richiudendo, torna lì.
+var _tab_before_pending: int = TAB_POPULATION
 @onready var selection_tab: Control = $SelectionTab
 @onready var military_tab: Control = $MilitaryTab/MilitaryScroll/MilitaryClamp
 @onready var agriculture_tab: Control = $AgricultureTab/AgricultureScroll/AgricultureClamp
@@ -159,6 +166,8 @@ func _ready() -> void:
 	set_tab_hidden(TAB_MILITARY, true)
 	tab_bar.set_tab_tooltip(TAB_AGRICULTURE, tr("game_info_tab_agriculture"))
 	set_tab_hidden(TAB_AGRICULTURE, true)
+	set_tab_title(TAB_PENDING, "🔔")
+	set_tab_hidden(TAB_PENDING, true)
 
 	empty_selection_label.text = tr("game_info_selection_empty")
 	_lock_content_width()
@@ -183,7 +192,7 @@ func _ready() -> void:
 #     da ghiande"; prima troncava con i puntini): sta in un HBoxContainer con EXPAND, quindi riceve la larghezza
 #     restante della riga e non allarga mai il pannello.
 func _lock_content_width() -> void:
-	for clamp_container in [population_tab, buildings_tab, selection_content.get_parent(), animals_tab, military_tab, agriculture_tab]:
+	for clamp_container in [population_tab, buildings_tab, selection_content.get_parent(), pending_tab, animals_tab, military_tab, agriculture_tab]:
 		(clamp_container.get_parent() as ScrollContainer).horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	title_label.clip_text = false
 	title_label.text_overrun_behavior = TextServer.OVERRUN_NO_TRIMMING
@@ -215,6 +224,15 @@ func set_agriculture_visible(available: bool) -> void:
 	if not available and current_tab == TAB_AGRICULTURE:
 		current_tab = TAB_POPULATION
 	set_tab_hidden(TAB_AGRICULTURE, not available)
+
+
+# Campanella: apre la scheda "In sospeso" o, se è già aperta, torna alla scheda di prima.
+func toggle_pending_tab() -> void:
+	if current_tab == TAB_PENDING:
+		current_tab = _tab_before_pending if not is_tab_hidden(_tab_before_pending) else TAB_POPULATION
+		return
+	_tab_before_pending = current_tab
+	current_tab = TAB_PENDING
 
 
 func show_selection_tab() -> void:

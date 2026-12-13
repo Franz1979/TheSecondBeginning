@@ -176,6 +176,12 @@ const BUILDING_SLOT_INDEX_BY_TYPE := {
 	# Capanna del capo villaggio (2026-12-08, richiesta utente) — slot 44, submenu_row.slot_count portato a 45. Tra le case
 	# (categoria RESIDENTIAL), richiede village_chief e il Cerchio sacro del consiglio come centro.
 	"chief_hut": 44,
+	# Roccia dipinta (2026-12-13, richiesta utente — Pitture rupestri) — slot 45, submenu_row.slot_count portato a 46.
+	# Categoria CULTURAL, richiede cave_painting; si piazza su un gruppo di rocce intere (RockOutcropService).
+	"painted_rock": 45,
+	# Sbarramento sul ruscello (2026-12-13, richiesta utente) — slot 46, submenu_row.slot_count portato a 47. Categoria
+	# MILITARY, richiede fortifications; si piazza solo sul ruscello.
+	"stream_barrier": 46,
 }
 
 # Ordine delle categorie in category_row, uno slot ciascuna (BuildBar.tscn: CategoryRow.slot_count = 12). RUINS esclusa:
@@ -312,7 +318,7 @@ func _ready() -> void:
 	# Hut, ora slot 6 e sempre ULTIMA a destra (richiesta utente 2026-09-19; slot 6 dal 2026-09-24).
 	# Legnaia (2026-10-08): richiede advanced_paleolithic_constructions, disabilitata da _refresh_building_slots_buildable.
 	# Capanna del vestiario (2026-10-11): richiede advanced_paleolithic_constructions, come la legnaia.
-	for placeholder_type in ["drying_rack", "smokehouse", "burial", "earthwork", "palisade", "gate", "stacked_stones", "woodshed", "clothing_hut", "teaching_stump", "pebble_path", "waste_pit", "travois_rack", "healer_hut", "star_circle", "stone_ford", "potter_hut", "water_shelter", "trapper_hut", "cage_shelter", "rabbit_hutch", "chicken_coop", "small_granary", "farmer_hut", "trial_garden", "field", "haystack", "clay_oven", "field_plot", "spinning_hut", "domestication_pen", "stable", "hay_meadow"]:
+	for placeholder_type in ["drying_rack", "smokehouse", "burial", "earthwork", "palisade", "gate", "stream_barrier", "stacked_stones", "woodshed", "clothing_hut", "teaching_stump", "pebble_path", "waste_pit", "travois_rack", "healer_hut", "star_circle", "stone_ford", "potter_hut", "water_shelter", "trapper_hut", "cage_shelter", "rabbit_hutch", "chicken_coop", "small_granary", "farmer_hut", "trial_garden", "field", "haystack", "clay_oven", "field_plot", "spinning_hut", "domestication_pen", "stable", "hay_meadow", "painted_rock"]:
 		submenu_row.configure_slot(
 			BUILDING_SLOT_INDEX_BY_TYPE[placeholder_type], "", tr("build_bar_%s_tooltip" % placeholder_type),
 			StringName("build_%s" % placeholder_type), "", true, IconRegistry.get_building_icon_node(placeholder_type)

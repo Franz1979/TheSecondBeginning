@@ -244,6 +244,9 @@ static func thoughts_label(party: VisitorParty) -> String:
 # Fine dello scambio coi suggerimenti comprati: lo imposta GameScene (stesso schema di arrival_emitter). Riceve la
 # VisitorParty, l'id dell'idea, quanti suggerimenti e il punto d'incontro (microcelle locali); applica e mostra le lampadine.
 static var thoughts_emitter: Callable = Callable()
+# Scambio concluso (2026-12-12, richiesta utente): lo imposta GameScene per l'avviso. Riceve la VisitorParty e il
+# mucchio delle merci comprate (null se lo scambio era solo animali o suggerimenti).
+static var trade_done_emitter: Callable = Callable()
 
 
 # Animale del mercante (2026-11-29, richiesta utente — passo 1: in vendita e acquisto). Metà delle carovane
@@ -734,6 +737,7 @@ static func tick(game_data: GameData, world: World, now: float, effects: GameEff
 			party.depart_day = now + STAY_DAYS
 			DebugLogging.print_merchant("[MERCHANT] Carovana #%d allo Spiazzo: resta %d giorni (partenza al giorno %.2f)." % [
 				party.id, int(STAY_DAYS), party.depart_day])
+			ChronicleService.on_merchant_arrived(game_data, party)  # Storia della partita (M10).
 			if arrival_emitter.is_valid():
 				arrival_emitter.call(party)
 			if effects != null:
@@ -1031,6 +1035,8 @@ static func _complete_trade(game_data: GameData, world: World, party: VisitorPar
 		for i in int(bought_animals[bought_animal]):
 			_hand_over_animal(game_data, world, party, String(bought_animal), context)
 	party.deal = {}
+	if trade_done_emitter.is_valid():
+		trade_done_emitter.call(party, bought_pile)
 	DebugLogging.print_merchant("[MERCHANT] Carovana #%d: scambio concluso, il mucchio #%d è del villaggio; i mercanti ripartono." % [
 		party.id, bought_pile.id if bought_pile != null else -1])
 	if VisitorService.dismiss(party, world):

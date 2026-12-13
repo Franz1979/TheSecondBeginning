@@ -303,6 +303,8 @@ static func request_stock(ctx: GameContext, now: float, effects: GameEffects) ->
 		changed = true
 	if _request_field_seeds(ctx, now, stock):
 		changed = true
+	if _request_ingredient_stock(ctx, now, stock):
+		changed = true
 	# Macellazione oltre le soglie "Macella oltre" (2026-11-14, pezzo 2c).
 	if SlaughterStockService.plan(ctx.world, ctx.game_data, ctx.individuals):
 		changed = true
@@ -731,11 +733,20 @@ static func _request_produce(ctx: GameContext, now: float, stock: Dictionary) ->
 	var in_use := in_use_stock(ctx.individuals)
 	# Livello spento (2026-10-31: nessuna postazione completa) = 0, così gli ordini del magazzino già in coda si tolgono.
 	var active_levels := active_min_levels(ctx.world, game_data)
-	for resource_name in game_data.stock_min_levels.keys():
+	# Scorta di ingredienti nelle postazioni (2026-12-12, richiesta utente — il forno fa macinare): la somma dei livelli
+	# delle postazioni fa da minimo, il più alto tra questo e quello del WM; spenta come il minimo senza la postazione.
+	var station_levels := IngredientStockService.production_levels(ctx.world)
+	var level_names: Array = game_data.stock_min_levels.keys()
+	for station_ingredient in station_levels.keys():
+		if level_lock_reason(ctx.world, null, String(station_ingredient)) != "":
+			station_levels.erase(station_ingredient)
+		elif not level_names.has(station_ingredient):
+			level_names.append(station_ingredient)
+	for resource_name in level_names:
 		var recipe := String(resource_name)
 		if StockRequestService.source_kind_for(recipe) != StockRequestService.SOURCE_PRODUCE:
 			continue
-		var level := int(active_levels.get(resource_name, 0))
+		var level := maxi(int(active_levels.get(resource_name, 0)), int(station_levels.get(resource_name, 0)))
 		# Attrezzi del villaggio in uso (2026-10-24): fanno scorta, torneranno al deposito da soli.
 		var quantity := int(stock.get(recipe, 0)) + int(in_use.get(recipe, 0))
 		var wm_orders: Array = []
@@ -1326,6 +1337,32 @@ static func _request_field_seeds(ctx: GameContext, now: float, stock: Dictionary
 	return not (plan["remove"] as Array).is_empty() or not (plan["create"] as Array).is_empty()
 
 
+# Scorta di ingredienti nelle postazioni (2026-12-11, IngredientStockService — semola e farine nel forno): ordini
+# "transport" magazzino → postazione (TARGET_KEY) per gli ingredienti sotto la metà del livello. true se ha creato o tolto
+# ordini.
+static func _request_ingredient_stock(ctx: GameContext, now: float, stock: Dictionary) -> bool:
+	var game_data := ctx.game_data
+	var open_orders: Array = game_data.drawer_orders.filter(func(order: Dictionary) -> bool:
+		return order.has(IngredientStockService.TARGET_KEY))
+	var plan := IngredientStockService.plan_orders(ctx.world, open_orders, IngredientStockService.traveling(ctx.individuals), stock)
+	for order_id in plan["remove"]:
+		DrawerOrderService.remove(game_data, int(order_id))
+	for need in plan["create"]:
+		var order_id := game_data.next_drawer_order_id
+		game_data.next_drawer_order_id += 1
+		var stock_order := {
+			"id": order_id, "type": DrawerOrderService.TYPE_TRANSPORT, "resource": String(need["resource"]),
+			"quantity": int(need["quantity"]), StockRequestService.CREATED_AT_KEY: now,
+			IngredientStockService.TARGET_KEY: int(need[IngredientStockService.TARGET_KEY]),
+		}
+		mark_inventory_pending(game_data, stock_order)
+		game_data.drawer_orders.append(stock_order)
+		DebugLogging.print_event("[SCORTA INGREDIENTI] Ordine del cassetto #%d: porta %d %s alla postazione #%d." % [
+			order_id, int(need["quantity"]), String(need["resource"]), int(need[IngredientStockService.TARGET_KEY]),
+		])
+	return not (plan["remove"] as Array).is_empty() or not (plan["create"] as Array).is_empty()
+
+
 # Avviso in campanella della regola "Rifornisci le mangiatoie": mangiatoie sotto l'obiettivo senza cibo da ricevere.
 static func collect_feeder_entries(ctx: GameContext) -> Array[Dictionary]:
 	var entries: Array[Dictionary] = []
@@ -1710,6 +1747,17 @@ static func transport_order_pick(world: World, worker: HumanIndividual, order: D
 		if shed_room <= 0 or seed_source == null:
 			return {}
 		return {"target": shed, "source": seed_source, "resource": seed_name, "quantity": mini(int(order.get("quantity", 1)), shed_room)}
+	# Scorta di ingredienti (2026-12-11, IngredientStockService): magazzino più vicino con l'ingrediente → postazione.
+	if order.has(IngredientStockService.TARGET_KEY):
+		var station := find_building(world, int(order[IngredientStockService.TARGET_KEY]))
+		var ingredient := String(order.get("resource", ""))
+		if station == null or not IngredientStockService.is_served(station):
+			return {}
+		var station_room := BuildingStorageService.get_max_depositable(station, ingredient)
+		var ingredient_source := IngredientStockService.pick_source(world, ingredient, worker)
+		if station_room <= 0 or ingredient_source == null:
+			return {}
+		return {"target": station, "source": ingredient_source, "resource": ingredient, "quantity": mini(int(order.get("quantity", 1)), station_room)}
 	# Semi che il capanno non tiene più (2026-11-15): capanno → magazzino più vicino che li accetta.
 	if order.has(FieldSeedStockService.SEED_REMOVE_KEY):
 		var old_shed := find_building(world, int(order[FieldSeedStockService.SEED_REMOVE_KEY]))
@@ -1788,6 +1836,8 @@ static func transport_order_task(worker: HumanIndividual, order: Dictionary, pic
 		task.context[FieldSeedStockService.SEED_TARGET_KEY] = int(order[FieldSeedStockService.SEED_TARGET_KEY])
 	elif task != null and order.has(FieldSeedStockService.SEED_REMOVE_KEY):
 		task.context[FieldSeedStockService.SEED_REMOVE_KEY] = int(order[FieldSeedStockService.SEED_REMOVE_KEY])
+	elif task != null and order.has(IngredientStockService.TARGET_KEY):
+		task.context[IngredientStockService.TARGET_KEY] = int(order[IngredientStockService.TARGET_KEY])
 	elif task != null and order.has(ToolkitStockService.TOOLKIT_TARGET_KEY):
 		task.context[ToolkitStockService.TOOLKIT_TARGET_KEY] = int(order[ToolkitStockService.TOOLKIT_TARGET_KEY])
 		task.context[ToolkitStockService.TOOLKIT_TOOL_KEY] = String(order.get(ToolkitStockService.TOOLKIT_TOOL_KEY, ""))

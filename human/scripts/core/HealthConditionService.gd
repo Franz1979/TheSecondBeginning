@@ -249,6 +249,9 @@ static func requires_bed_rest(individual: HumanIndividual) -> bool:
 # Causa della morte a salute 0: ferite se ha solo ferite, altrimenti malattia (anche con salute a 0 senza condizioni).
 static func death_cause(individual: HumanIndividual) -> DeathTypes.DeathCause:
 	if has_category(individual, HealthConditionRules.Category.WOUND) and not has_category(individual, HealthConditionRules.Category.ILLNESS):
+		# Con un morso tra le ferite: sbranato dai lupi (2026-12-12).
+		if has_condition(individual, WildAnimalVisitService.BITE_CONDITION_ID):
+			return DeathTypes.DeathCause.KILLED_BY_WOLF
 		return DeathTypes.DeathCause.WOUNDS
 	return DeathTypes.DeathCause.ILLNESS
 

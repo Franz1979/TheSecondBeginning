@@ -16,6 +16,8 @@ const WALLS_HELD_GAIN: float = 8.0
 # +15, razzia respinta combattendo (a mani vuote e senza rapiti) +20.
 const RAID_FOUGHT_GAIN: float = 15.0
 const REPELLED_BY_FIGHT_GAIN: float = 20.0
+# Banda fuggita davanti allo schieramento (2026-12-12, Mostrati in forze): come le mura che tengono.
+const SHOW_FORCE_GAIN: float = 8.0
 # Chiave della serie nella storia delle statistiche (GameData.village_influence_snapshots, accanto ai tipi di influenza):
 # un int fuori dai valori di InfluenceService.InfluenceType.
 const SNAPSHOT_KEY: int = 100
@@ -39,6 +41,23 @@ static func add_raid_fought(world: World) -> void:
 
 static func add_repelled_by_fight(world: World) -> void:
 	_add(world, REPELLED_BY_FIGHT_GAIN, "la razzia respinta combattendo")
+
+
+static func add_show_force(world: World) -> void:
+	_add(world, SHOW_FORCE_GAIN, "la banda fuggita davanti allo schieramento")
+
+
+# Esito di una banda (2026-12-13, raduno passo 3): la banda attaccata mentre se ne va può cambiare esito dopo la prima
+# partenza; si aggiunge solo la differenza rispetto a quanto quella banda ha già dato (band_combat[APPLIED_KEY]).
+const APPLIED_KEY := "xp_applied"
+
+
+static func add_for_band(world: World, party: VisitorParty, amount: float, reason: String) -> void:
+	var applied := float(party.band_combat.get(APPLIED_KEY, 0.0))
+	if amount <= applied:
+		return
+	party.band_combat[APPLIED_KEY] = amount
+	_add(world, amount - applied, reason)
 
 
 static func _add(world: World, amount: float, reason: String) -> void:

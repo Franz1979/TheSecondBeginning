@@ -39,6 +39,8 @@ extends RefCounted
 # officinale, stesso principio di wild_vegetables sopra. Consultato dal pannello dell'individuo
 # (HumanIndividualInfoPanel), da BuildingInfoPanel e da OptionChoiceDialog.
 const RESOURCE_ICONS := {
+	# Acqua nelle ricette (2026-12-10, richiesta utente: prima usciva l'iniziale "W").
+	"water": "💧",
 	"eggs": "🥚",
 	"wild_vegetables": "🥬",
 	"medicinal_herbs": "🌿",
@@ -308,6 +310,8 @@ const BUILDING_ICON_NODES := {
 	"palisade": preload("res://simulation/scripts/ui/PalisadeIcon.gd"),
 	# Cancello (2026-10-23).
 	"gate": preload("res://simulation/scripts/ui/GateIcon.gd"),
+	# Sbarramento sul ruscello (2026-12-13): tratto dritto del disegno della mappa su una striscia d'acqua.
+	"stream_barrier": preload("res://simulation/scripts/ui/StreamBarrierIcon.gd"),
 	# Sentiero di ciottoli (2026-10-16, richiesta utente): tratto dritto del disegno della mappa (LinearShapes).
 	"pebble_path": preload("res://simulation/scripts/ui/PebblePathIcon.gd"),
 	# Guado di pietre (2026-10-31): pietre piatte in fila su una striscia d'acqua.
@@ -369,6 +373,8 @@ const BUILDING_ICON_NODES := {
 	"rubble": preload("res://simulation/scripts/ui/RubbleIcon.gd"),
 	# Ceppo dell'insegnamento (2026-10-16, richiesta utente): stesso disegno della mappa (PlaceholderBuildingShapes).
 	"teaching_stump": preload("res://simulation/scripts/ui/TeachingStumpIcon.gd"),
+	# Roccia dipinta (2026-12-13, richiesta utente): masso con i segni d'ocra (PaintedRockShape.draw_icon).
+	"painted_rock": preload("res://simulation/scripts/ui/PaintedRockIcon.gd"),
 	# Fossa dei rifiuti (2026-10-18, richiesta utente): stesso disegno della mappa (PlaceholderBuildingShapes).
 	"waste_pit": preload("res://simulation/scripts/ui/WastePitIcon.gd"),
 }
@@ -437,6 +443,11 @@ const COMMAND_ICONS := {
 	# Esiti delle riunioni politiche (2026-10-26, lite del gran consiglio): disegnate (CommandCouncilSuccessIcon/QuarrelIcon).
 	"council_success": "✅",
 	"council_quarrel": "⚡",
+	# Mostrati in forze (2026-12-12): sopra la fila degli schierati.
+	"show_force": "⚔️",
+	"rally": "🚩",
+	# Acclamazione del nuovo capo alla sua Capanna (2026-12-13, ChiefProcessionService).
+	"chief_acclaim": "🙌",
 	# "bury" (2026-10-07, sepoltura — prima usava la luna del rito): sulla mappa vale l'icona disegnata (CommandSkullIcon).
 	"bury": "💀",
 	# "cut" (2026-10-04, task Cut): sulla mappa vale l'icona disegnata (CommandAxeIcon); questa per le righe del popup.

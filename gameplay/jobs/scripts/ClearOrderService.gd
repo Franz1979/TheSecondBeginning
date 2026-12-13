@@ -201,10 +201,11 @@ static func count_plants(live_cells: Dictionary, macro_coords: Vector2i, lot: Ve
 	return CutZoneService.list_available_plants_in_lot(live_cells, macro_coords, lot, null, {}).size()
 
 
-# true se sulla microcella c'è una roccia in piedi (cella viva).
+# true se sulla microcella c'è una roccia in piedi (cella viva). Una roccia dipinta (2026-12-13) non si sgombera.
 static func is_rock_lot(live_cells: Dictionary, macro_coords: Vector2i, lot: Vector2i) -> bool:
 	var cell: LiveMacroCell = live_cells.get(macro_coords)
-	return cell != null and RockStoneService.is_standing_rock(cell.macro_state, lot)
+	return cell != null and RockStoneService.is_standing_rock(cell.macro_state, lot) \
+		and not RockOutcropService.is_outcrop_rock(cell.macro_state, lot)
 
 
 # true se sulla microcella c'è argilla da scavare (cella viva, nessun edificio sopra).

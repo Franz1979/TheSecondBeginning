@@ -464,6 +464,7 @@ func _build_list_section() -> void:
 	area.add_child(_modal_shade)
 	_list_box = _build_section(sections, tr("task_assignment_list_section"), QUEUED_STRETCH)
 	_list_title = _list_box.get_parent().get_parent().get_child(0) as Label
+	_build_assignable_only_check()
 	_setup_virtual_section(false, _list_box)
 	sections.add_child(HSeparator.new())
 	_in_progress_box = _build_section(
@@ -489,6 +490,50 @@ func _build_list_section() -> void:
 	_build_cut_overlay(area)
 	_apply_list_entries(_pending_list_entries)
 	_apply_in_progress_entries(_pending_in_progress_entries)
+
+
+# Spunta "solo assegnabili" (2026-12-12, richiesta utente) a destra del titolo "In coda": nasconde i lavori fermi (con un
+# motivo nella seconda riga) e quelli bloccati da te. Il titolo conta sempre tutti i lavori. Solo vista, per la sessione.
+var _assignable_only: bool = false
+
+
+func _build_assignable_only_check() -> void:
+	var section := _list_title.get_parent()
+	var title_row := HBoxContainer.new()
+	title_row.add_theme_constant_override("separation", 4)
+	section.add_child(title_row)
+	section.move_child(title_row, _list_title.get_index())
+	section.remove_child(_list_title)
+	_list_title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	title_row.add_child(_list_title)
+	var check := CheckBox.new()
+	check.focus_mode = Control.FOCUS_NONE
+	check.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	check.button_pressed = _assignable_only
+	check.tooltip_text = TooltipText.wrap(tr("task_assignment_assignable_only_tooltip"))
+	check.toggled.connect(func(pressed: bool) -> void:
+		_assignable_only = pressed
+		_list_title_count = -1
+		_apply_list_entries(_pending_list_entries)
+	)
+	# Scritta piccola su due righe a sinistra della spunta (2026-12-12, richiesta utente): cliccabile come la spunta.
+	var check_label := Label.new()
+	check_label.text = tr("task_assignment_assignable_only")
+	check_label.add_theme_font_size_override("font_size", LIST_FONT_SIZE - 4)
+	check_label.add_theme_constant_override("line_spacing", -2)
+	check_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	check_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	check_label.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	check_label.modulate = WAITING_MODULATE
+	check_label.tooltip_text = check.tooltip_text
+	check_label.mouse_filter = Control.MOUSE_FILTER_STOP
+	check_label.gui_input.connect(func(event: InputEvent) -> void:
+		if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
+			check_label.accept_event()
+			check.button_pressed = not check.button_pressed
+	)
+	title_row.add_child(check_label)
+	title_row.add_child(check)
 
 
 # Una sezione dentro `parent`: titolo fuori dallo scorrimento, poi lo scorrimento che riempie l'altezza della sezione.
@@ -575,20 +620,91 @@ func set_in_progress_entries(entries: Array[Dictionary]) -> void:
 
 
 # Titolo "In coda · N lavori" (2026-12-07, richiesta utente: come "In corso · 20 al lavoro su 24"), rifatto solo quando
-# il numero cambia.
+# il numero cambia. Con lavori fermi (2026-12-10, richiesta utente) anche i pronti: "In coda · 46 lavori (12 pronti)";
+# pronto = non bloccato da te e senza un motivo nella seconda riga (l'attesa per l'assegnazione conta come pronto).
 var _list_title: Label = null
 var _list_title_count: int = -1
+var _list_title_ready: int = -1
 
 
 func _apply_list_entries(entries: Array[Dictionary]) -> void:
-	if _list_title != null and entries.size() != _list_title_count:
-		_list_title_count = entries.size()
-		_list_title.text = tr("task_assignment_list_section_count").format({"count": _list_title_count})
+	# Assegnabili in cima (2026-12-12, richiesta utente), poi i fermi e i bloccati: ognuno dei due gruppi nell'ordine di
+	# priorità che aveva.
+	var ready_entries: Array[Dictionary] = []
+	var stalled_entries: Array[Dictionary] = []
+	for entry in entries:
+		if not bool(entry.get("locked", false)) and String(entry.get("status_text", "")) == "":
+			ready_entries.append(entry)
+		else:
+			stalled_entries.append(entry)
+	var ready_count := ready_entries.size()
+	var total_count := entries.size()
+	# Spunta "solo assegnabili": i fermi e i bloccati non si mostrano (il titolo li conta lo stesso).
+	if not _assignable_only:
+		ready_entries.append_array(stalled_entries)
+	entries = ready_entries
+	if _list_title != null and (total_count != _list_title_count or ready_count != _list_title_ready):
+		_list_title_count = total_count
+		_list_title_ready = ready_count
+		if ready_count == _list_title_count:
+			_list_title.text = tr("task_assignment_list_section_count").format({"count": _list_title_count})
+		else:
+			_list_title.text = tr("task_assignment_list_section_count_ready").format({"count": _list_title_count, "ready": ready_count})
+	entries = _group_stalled_entries(entries)
 	var signature := _entries_signature(entries)
 	if signature == _list_signature:
 		return
 	_list_signature = signature
-	_fill_virtual(false, entries, tr("task_assignment_list_empty"))
+	var empty_text := tr("task_assignment_list_empty_assignable") if _assignable_only and total_count > 0 else tr("task_assignment_list_empty")
+	_fill_virtual(false, entries, empty_text)
+
+
+# Voci ferme raggruppate (2026-12-10, richiesta utente: undici "Mucchio · Ossa / Scorte al massimo" una sotto l'altra):
+# in coda, le voci non bloccate da te con un motivo nella seconda riga, stesso nome e stessa seconda riga, diventano una
+# sola riga "Nome ×N" al posto della prima. Le assegnabili, le bloccate e quelle ferme da sole restano righe normali; il
+# titolo conta sempre i lavori veri. Il gruppo tiene le sue voci in "group_members": il clic centra a giro una per volta,
+# "Blocca" le blocca tutte, la X non c'è (troppi lavori cancellati con un clic). Solo vista: bacheca e fornitori invariati.
+const GROUP_KEY_PREFIX := "group:"
+var _group_click_index: Dictionary = {}  # chiave del gruppo -> prossima voce da centrare
+
+
+static func _is_group_entry(entry: Dictionary) -> bool:
+	return entry.has("group_members")
+
+
+func _group_stalled_entries(entries: Array[Dictionary]) -> Array[Dictionary]:
+	var members_by_key: Dictionary = {}
+	var order: Array = []  # chiave del gruppo o voce singola, nell'ordine della prima comparsa
+	for entry in entries:
+		var status_text := String(entry.get("status_text", ""))
+		if bool(entry.get("locked", false)) or status_text == "":
+			order.append(entry)
+			continue
+		var entry_name := String(entry.get("building_name", entry.get("text", "")))
+		var group_key := "%s%s|%s|%s" % [GROUP_KEY_PREFIX, entry_name, _row_status_text(entry, false), str(entry.get("enabled", true))]
+		if not members_by_key.has(group_key):
+			members_by_key[group_key] = []
+			order.append(group_key)
+		members_by_key[group_key].append(entry)
+	var result: Array[Dictionary] = []
+	for item in order:
+		if item is Dictionary:
+			result.append(item)
+			continue
+		var members: Array = members_by_key[item]
+		if members.size() == 1:
+			result.append(members[0])
+			continue
+		var group: Dictionary = (members[0] as Dictionary).duplicate()
+		group["key"] = item
+		group["group_members"] = members
+		group["group_count"] = members.size()
+		result.append(group)
+	# Indici dei gruppi spariti tolti.
+	for key in _group_click_index.keys():
+		if not members_by_key.has(key):
+			_group_click_index.erase(key)
+	return result
 
 
 func _apply_in_progress_entries(entries: Array[Dictionary]) -> void:
@@ -611,7 +727,7 @@ func _entries_signature(entries: Array[Dictionary]) -> String:
 # resta fuori (2026-11-14): cambia ogni secondo e si aggiorna sull'etichetta della riga riusata (_refresh_row_status).
 func _entry_signature(entry: Dictionary) -> String:
 	return "%s|%s|%s|%s|%s|%s|%s|%s|%s|%s|%s" % [
-		entry["key"], entry.get("building_name", ""), entry.get("name_detail", ""), str(entry.get("icon", {})), str(entry.get("enabled", true)), str(entry.get("locked", false)),
+		"%s×%d" % [entry["key"], int(entry.get("group_count", 0))], entry.get("building_name", ""), entry.get("name_detail", ""), str(entry.get("icon", {})), str(entry.get("enabled", true)), str(entry.get("locked", false)),
 		str(entry.get("waiting", false)), str(int(entry.get("wait_seconds", 0)) > 0), entry.get("workers", ""),
 		str(entry.get("cancel_disabled", false)), entry.get("cancel_tooltip", "") + "|" + String(entry.get("status_text", "")) + "|" + str(entry.get("direct", false)) + str(entry.get("automatic", false)) + str(entry.get("cargo_return", false)) + str(entry.get("warehouse", false)) + "|" + String(entry.get("progress", "")) + "|" + String(entry.get("text", "")) + "|" + String(entry.get("disabled_reason", "")),
 	]
@@ -914,6 +1030,9 @@ func _build_list_row(entry: Dictionary, in_progress: bool) -> Control:
 	row.add_child(icon)
 	var label := Label.new()
 	label.text = String(entry.get("building_name", entry.get("text", "")))
+	var grouped := _is_group_entry(entry) and not in_progress
+	if grouped:
+		label.text += " ×%d" % int(entry["group_count"])
 	label.add_theme_font_size_override("font_size", LIST_FONT_SIZE)
 	label.clip_text = true
 	label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
@@ -1026,9 +1145,17 @@ func _build_list_row(entry: Dictionary, in_progress: bool) -> Control:
 		state_button.pressed.connect(func() -> void:
 			if locked:
 				unlock_requested.emit(_latest_entry(in_progress, entry))
+				return
+			var latest := _latest_entry(in_progress, entry)
+			# Gruppo: tutte le sue voci bloccate (tornano righe singole, i bloccati non si raggruppano).
+			if _is_group_entry(latest):
+				for member in (latest["group_members"] as Array).duplicate():
+					lock_requested.emit(member)
 			else:
-				lock_requested.emit(_latest_entry(in_progress, entry))
+				lock_requested.emit(latest)
 		)
+		if grouped:
+			state_button.tooltip_text = TooltipText.wrap(tr("task_assignment_lock_group_tooltip").format({"count": int(entry["group_count"])}))
 	if state_button.get_parent() == null:
 		row.add_child(state_button)
 	# Stacco tra "Blocca" e la X, per non premerla per sbaglio.
@@ -1045,7 +1172,8 @@ func _build_list_row(entry: Dictionary, in_progress: bool) -> Control:
 	cancel_button.tooltip_text = TooltipText.wrap(String(entry.get("cancel_tooltip", "")))
 	cancel_button.pressed.connect(func() -> void: cancel_requested.emit(_latest_entry(in_progress, entry)))
 	# Riga "Automatico" (2026-10-09): niente X — resta solo il suo posto, invisibile, per l'allineamento delle colonne.
-	if bool(entry.get("automatic", false)) or bool(entry.get("cargo_return", false)):
+	# Riga di un gruppo (2026-12-10): niente X, stesso posto invisibile.
+	if bool(entry.get("automatic", false)) or bool(entry.get("cargo_return", false)) or grouped:
 		cancel_button.modulate = Color(1, 1, 1, 0)
 		cancel_button.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		cancel_button.disabled = true
@@ -1062,6 +1190,13 @@ func _build_list_row(entry: Dictionary, in_progress: bool) -> Control:
 		if in_progress and SPLIT_IN_PROGRESS_CLICK:
 			latest = latest.duplicate()
 			latest["target_click"] = true
+		# Gruppo (2026-12-10): una voce per clic, a giro.
+		if _is_group_entry(latest):
+			var members: Array = latest["group_members"]
+			var group_key := String(latest["key"])
+			var index := int(_group_click_index.get(group_key, 0)) % members.size()
+			_group_click_index[group_key] = index + 1
+			latest = members[index]
 		entry_activated.emit(latest)
 	)
 	if status_label_ref != null:

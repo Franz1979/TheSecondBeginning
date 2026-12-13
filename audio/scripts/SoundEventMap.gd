@@ -32,6 +32,12 @@ const EVENTS: Dictionary = {
 	# Veglia delle stelle (2026-10-29): coro all'inizio, richiamo della guida alla chiamata (StarVigilService).
 	&"social_rite_started:star_vigil": &"chorus_for_stars_fest",
 	&"star_vigil_call": &"call_for_stars_fest",
+	# Rivolta contro il capo (2026-12-12): la rissa sotto la Capanna del capo (ChiefRevoltService).
+	&"social_rite_started:riot": &"riots",
+	# Mostrati in forze (2026-12-12): grido di guerra all'inizio dello schieramento.
+	&"social_rite_started:show_force": &"war_cry",
+	# Corteo e acclamazione del nuovo capo (2026-12-13, ChiefProcessionService): grida di festa alla partenza e all'arrivo.
+	&"social_rite_started:chief_acclaim": &"crowd_cheering",
 	# Richiamo di caccia su una preda grossa ferita (2026-11-11, HuntCallService): fischio con le dita.
 	&"hunt_call": &"finger_whistle",
 	# Spinta verso le fosse (2026-11-14, PitDriveAction): grido di chi spaventa la mandria.

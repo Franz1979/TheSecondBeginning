@@ -36,11 +36,22 @@ static func food_calories(resource_name: String) -> float:
 	return rules.animal_calories_per_unit if rules.animal_calories_per_unit > 0.0 else rules.calories_per_unit
 
 
-# Cibi della specie tenuta adesso ([] se non è decisa).
+# Cibi della specie tenuta adesso ([] se non è decisa). Senza i semi spuntati "Tieni i semi per l'orto" (2026-12-12,
+# richiesta utente: l'avena selvatica tenuta per l'orto finiva nella mangiatoia dei conigli; GameData.soup_kept_seeds,
+# come la zuppa in HomeSoupService.soup_seed_names): né ordini del gestore scorte, né scarico, né ripiego su quel seme.
 static func accepted_foods(game_data: GameData, building: Building) -> Array[String]:
 	var species := KeptAnimalService.current_species(game_data, building)
 	var rules := DomesticAnimalCalculator.get_rules(species) if species != "" else null
-	return rules.accepted_foods if rules != null else ([] as Array[String])
+	if rules == null:
+		return [] as Array[String]
+	var data := game_data if game_data != null else GameSettings.active_game_data
+	if data == null or data.soup_kept_seeds.is_empty():
+		return rules.accepted_foods
+	var foods: Array[String] = []
+	for food in rules.accepted_foods:
+		if not data.soup_kept_seeds.has(food):
+			foods.append(food)
+	return foods
 
 
 # true se il contenuto è di un'altra specie rispetto a quella tenuta adesso (vale come vuoto, si svuoterà: sync_species).

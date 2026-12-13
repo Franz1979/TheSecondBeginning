@@ -162,6 +162,7 @@ static func name_village(village: Village, village_name: String) -> bool:
 		return false
 	village.name = trimmed
 	VillageCohesionService.add(village, NAMING_COHESION_GAIN, "battesimo del villaggio")
+	ChronicleService.on_village_named(null, village)  # Storia della partita (G13).
 	return true
 
 

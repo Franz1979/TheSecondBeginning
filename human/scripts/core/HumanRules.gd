@@ -232,13 +232,14 @@ extends Resource
 @export var base_max_faith: float = 5000.0
 @export var faith_multiplier_by_age: Array[float] = [1.0, 1.0, 1.0, 1.0, 1.0, 1.0]
 @export var faith_multiplier_by_sex: Array[float] = [1.0, 1.0]
-# Perdita giornaliera di fede (2026-10-02, regola 5 di HumanVitalsInteractionService — spostata qui dalle costanti di
-# quel service): senza casa o con la casa fuori dal raggio religioso, e con la casa dentro il raggio ma nessun rito
-# quel giorno (2026-10-11, richiesta utente: 3 e 1, prima 5 e 2). Conta la casa dell'abitante, non dove si trova.
-@export var faith_daily_loss_uncovered: float = 3.0
-@export var faith_daily_loss_covered: float = 1.0
-# Guadagno nel giorno di un rito in un edificio che copre la casa (2026-10-11, richiesta utente; prima 0).
-@export var faith_daily_gain_rite: float = 10.0
+# Perdita giornaliera di fede (regola 5 di HumanVitalsInteractionService; 2026-12-13, richiesta utente — la fede sale
+# solo coi riti): senza casa faith_daily_loss_homeless; casa fuori da ogni raggio religioso, o dentro il raggio di
+# edifici dove non si è finito un rito negli ultimi faith_active_rite_days giorni (luogo sacro trascurato),
+# faith_daily_loss_uncovered; casa nel raggio di un edificio in uso: nessuna perdita. Conta la casa, non dove si trova.
+# Tolto il +10 del giorno dopo un rito (prima: 3 senza casa o fuori raggio, 1 nel raggio senza rito ieri).
+@export var faith_daily_loss_homeless: float = 2.0
+@export var faith_daily_loss_uncovered: float = 1.0
+@export var faith_active_rite_days: int = 90
 # Bonus giornalieri della copertura della casa (2026-10-02, HumanVitalsInteractionService): influenza CULTURAL ->
 # felicità, influenza POLITICAL -> lealtà. Solo bonus: senza casa o con la casa non coperta nessun effetto.
 @export var cultural_coverage_daily_happiness: float = 5.0
@@ -273,7 +274,7 @@ extends Resource
 @export var home_lost_happiness_loss: float = 200.0
 # Crollo di un edificio che lascia macerie (BuildingLifecycleService.collapse): a tutto il villaggio.
 @export var collapse_village_happiness_loss: float = 100.0
-@export var political_coverage_daily_loyalty: float = 2.0
+@export var political_coverage_daily_loyalty: float = 1.0
 # Rito spontaneo tra le idle (2026-10-04, richiesta utente — RiteService.find_spontaneous_rite_target): distanza massima in
 # microcelle, in linea d'aria dal pipottino, entro cui l'edificio del rito si sceglie A CASO tra quelli ammessi; se
 # entro questa distanza non ce n'è nessuno, il più vicino tra i raggiungibili.

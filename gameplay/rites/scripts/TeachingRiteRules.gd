@@ -12,8 +12,8 @@ extends SocialRiteRules
 # tra le subject_choices skill insegnabili migliori dell'insegnante che arrivano almeno a min_teach_skill
 # (TeachingRiteService.pick_subject).
 @export var subject_choices: int = 3
-# Skill che non si insegnano (si imparano vivendo: talk, feste, riti).
-@export var excluded_subjects: Array[String] = ["skill_social", "skill_ritual"]
+# Skill che non si insegnano (si imparano vivendo: talk, feste). Rito insegnabile dal 2026-12-12 (richiesta utente).
+@export var excluded_subjects: Array[String] = ["skill_social"]
 # Guadagno nella materia per ogni allievo, uguale per tutti (2026-10-17): insegnante × gain_fraction × fattore della
 # cognizione dell'insegnante (chiave "teach" di skill_action_effects.tres), intero, tra min_gain e max_gain; nessuno se
 # l'allievo ne sa già quanto l'insegnante.

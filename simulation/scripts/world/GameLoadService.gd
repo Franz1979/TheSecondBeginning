@@ -95,6 +95,8 @@ func load_game_from_json(file_path: String) -> LoadedGame:
 	game_data.last_slaughter_destination = String(data["game"].get("last_slaughter_destination", ""))
 	# Ordinamento dell'elenco dei pipottini (2026-10-04): "age" (predefinito) nei salvataggi precedenti.
 	game_data.population_list_sort = String(data["game"].get("population_list_sort", "age"))
+	# Compiti mostrati/nascosti (2026-12-12): visibili nei salvataggi precedenti.
+	game_data.population_show_tasks = bool(data["game"].get("population_show_tasks", true))
 	game_data.era_effective_age_band_durations_male = _float_array_from_json(
 		data["game"].get("era_effective_age_band_durations_male", [])
 	)
@@ -155,6 +157,13 @@ func load_game_from_json(file_path: String) -> LoadedGame:
 			game_data.pit_sowing_units[String(resource_name)] = int(saved_pit_units[resource_name])
 	elif int(saved_pit_units) > 0:
 		game_data.pit_sowing_units["wild_seeds"] = int(saved_pit_units)
+	# Semi tenuti per l'orto (2026-12-10): vuoto per i salvataggi precedenti.
+	game_data.soup_kept_seeds.clear()
+	var saved_kept_seeds: Variant = data["game"].get("soup_kept_seeds", {})
+	if saved_kept_seeds is Dictionary:
+		for resource_name in saved_kept_seeds:
+			if bool(saved_kept_seeds[resource_name]):
+				game_data.soup_kept_seeds[String(resource_name)] = true
 	var saved_harvest_units: Dictionary = data["game"].get("domestication_harvest_units", {})
 	for species in saved_harvest_units:
 		game_data.domestication_harvest_units[String(species)] = int(saved_harvest_units[species])	# Contatori di debug di caccia e trappole (2026-11-15) — .get() per i save precedenti: vuoti.
@@ -591,6 +600,20 @@ func load_game_from_json(file_path: String) -> LoadedGame:
 	for raw_entry in data["game"].get("band_history", []):
 		if raw_entry is Dictionary:
 			game_data.band_history.append((raw_entry as Dictionary).duplicate(true))
+	# Storia della partita (2026-12-12) — .get(key, ...) per i salvataggi precedenti (storia vuota); voci non valide scartate.
+	game_data.chronicle.clear()
+	for raw_entry in data["game"].get("chronicle", []):
+		if raw_entry is Dictionary:
+			game_data.chronicle.append(ChronicleService.normalize_loaded_entry(raw_entry as Dictionary))
+	var raw_firsts: Variant = data["game"].get("chronicle_firsts", {})
+	game_data.chronicle_firsts = (raw_firsts as Dictionary).duplicate(true) if raw_firsts is Dictionary else {}
+	game_data.chief_terms.clear()
+	# Giudizi dei capi (2026-12-12).
+	var raw_judgments: Variant = data["game"].get("chief_judgments", [])
+	game_data.chief_judgments = (raw_judgments as Array).duplicate(true) if raw_judgments is Array else []
+	for raw_term in data["game"].get("chief_terms", []):
+		if raw_term is Dictionary:
+			game_data.chief_terms.append(ChronicleService.normalize_loaded_term(raw_term as Dictionary))
 	# Scontri in corso (2026-12-07) — .get(key, {}) per i salvataggi precedenti.
 	var raw_combat: Variant = data["game"].get("combat_records", {})
 	game_data.combat_records = (raw_combat as Dictionary).duplicate(true) if raw_combat is Dictionary else {}
@@ -946,6 +969,10 @@ func load_game_from_json(file_path: String) -> LoadedGame:
 					building.live_product_pending[String(product)] = float(saved_live_pending[product])
 			building.live_product_collect_override = int(building_data.get("live_product_collect_override", -1))
 			building.field_seed_level = int(building_data.get("field_seed_level", -1))
+			var saved_ingredient_levels = building_data.get("ingredient_stock_levels", {})
+			if saved_ingredient_levels is Dictionary:
+				for ingredient in saved_ingredient_levels:
+					building.ingredient_stock_levels[String(ingredient)] = maxi(int(saved_ingredient_levels[ingredient]), 0)
 			building.crop_worker_limit = int(building_data.get("crop_worker_limit", -1))
 			var building_haystack_slots = building_data.get("haystack_slots", [])
 			if building_haystack_slots is Array:
@@ -983,6 +1010,13 @@ func load_game_from_json(file_path: String) -> LoadedGame:
 			# Guado sul gradino diagonale (2026-11-28): assente nei salvataggi precedenti (nessuna compagna).
 			var saved_partner: Array = building_data.get("ford_partner", [-1, -1])
 			building.ford_partner = Vector2i(int(saved_partner[0]), int(saved_partner[1])) if saved_partner.size() == 2 else Building.NO_FORD_PARTNER
+			# Rocce dell'affioramento (2026-12-13, Roccia dipinta): assenti nei salvataggi precedenti. Le rocce tornano
+			# protette dalla cava (RockOutcropService.register, registro solo in memoria).
+			building.rock_cells.clear()
+			for cell_data in building_data.get("rock_cells", []):
+				building.rock_cells.append(Vector2i(int(cell_data[0]), int(cell_data[1])))
+			if not building.rock_cells.is_empty():
+				RockOutcropService.register(world, building)
 			# Materiali davvero usati (2026-11-15): assenti nei salvataggi precedenti (vale required_materials).
 			building.built_materials.clear()
 			var saved_built: Dictionary = building_data.get("built_materials", {})
@@ -990,6 +1024,12 @@ func load_game_from_json(file_path: String) -> LoadedGame:
 				building.built_materials[String(material_name)] = int(saved_built[material_name])
 			var saved_tracking = building_data.get("fertility_tracking", {})
 			building.fertility_tracking = saved_tracking if saved_tracking is Dictionary else {}
+			# Lotti da rizollare (2026-12-12): il JSON li ricarica come float, needs_retill li cerca come int (CropLot.key_of).
+			if building.fertility_tracking.get(FieldFertilityService.KEY_RETILL) is Array:
+				var retill_keys: Array = []
+				for key in building.fertility_tracking[FieldFertilityService.KEY_RETILL]:
+					retill_keys.append(int(key))
+				building.fertility_tracking[FieldFertilityService.KEY_RETILL] = retill_keys
 			building.slaughter_above = maxi(int(building_data.get("slaughter_above", 0)), 0)
 			building.over_capacity_since_day = int(building_data.get("over_capacity_since_day", -1))
 			# Rifiuti (2026-10-18, Fossa dei rifiuti): 0 nei salvataggi precedenti.
@@ -1198,6 +1238,43 @@ func load_game_from_json(file_path: String) -> LoadedGame:
 				village.chief_candidate_ids.append(int(raw_id))
 			# Capo precedente (2026-12-09): nessuno per i salvataggi precedenti.
 			village.previous_chief_individual_id = int(village_data.get("previous_chief_individual_id", -1))
+			# Tradizioni fissate (2026-12-10): nessuna per i salvataggi precedenti; il giorno torna intero.
+			# Calendario del capo (2026-12-12): default per i salvataggi precedenti.
+			village.council_frequency_days = int(village_data.get("council_frequency_days", 91))
+			village.council_leader = int(village_data.get("council_leader", -2))
+			village.assembly_leader = int(village_data.get("assembly_leader", -1))
+			village.council_last_call_day = int(village_data.get("council_last_call_day", -1))
+			village.council_waiting_since = float(village_data.get("council_waiting_since", -1.0))
+			village.assembly_last_year = int(village_data.get("assembly_last_year", -1))
+			village.assembly_waiting_since = float(village_data.get("assembly_waiting_since", -1.0))
+			# Convoca adesso (2026-12-13): nessuna proposta per i salvataggi precedenti.
+			village.convoked_proposal = _dictionary_or_empty(village_data.get("convoked_proposal", {}))
+			village.convoked_last_day = int(village_data.get("convoked_last_day", -1))
+			# Raduno degli abitanti armati (2026-12-13): id tornati interi (JSON li rilegge come float).
+			village.rally = _dictionary_or_empty(village_data.get("rally", {}))
+			if village.rally.has(RallyService.IDS):
+				var rally_ids: Array = []
+				for raw_id in village.rally[RallyService.IDS]:
+					rally_ids.append(int(raw_id))
+				village.rally[RallyService.IDS] = rally_ids
+			village.judgment_counters = _dictionary_or_empty(village_data.get("judgment_counters", {}))
+			village.judgment_closed = _dictionary_or_empty(village_data.get("judgment_closed", {}))
+			village.revolt_warned = bool(village_data.get("revolt_warned", false))
+			village.revolt_pending = bool(village_data.get("revolt_pending", false))
+			village.chief_hut_lost_day = int(village_data.get("chief_hut_lost_day", -1))
+			village.chief_hut_reminded = bool(village_data.get("chief_hut_reminded", false))
+			village.chief_election_present_ids.clear()
+			for raw_id in village_data.get("chief_election_present_ids", []):
+				village.chief_election_present_ids.append(int(raw_id))
+			village.chief_procession = _dictionary_or_empty(village_data.get("chief_procession", {}))
+			village.cohesion_warning_level = int(village_data.get("cohesion_warning_level", 0))
+			var raw_traditions: Dictionary = village_data.get("traditions", {})
+			for tradition_id in raw_traditions.keys():
+				var entry: Dictionary = raw_traditions[tradition_id]
+				village.traditions[String(tradition_id)] = {
+					"option": String(entry.get("option", "")), "day": int(entry.get("day", -1)),
+					"changed_day": int(entry.get("changed_day", entry.get("day", -1))),
+				}
 			human_folk.villages.append(village)
 
 		for individual_data in human_data["individuals"]:
@@ -1281,6 +1358,9 @@ func load_game_from_json(file_path: String) -> LoadedGame:
 				individual.body_calories_resolved = true
 			individual.body_reserve_in_use = bool(individual_data.get("body_reserve_in_use", false))
 			individual.starvation_days = int(individual_data.get("starvation_days", 0))
+			individual.judgment_counters = _dictionary_or_empty(individual_data.get("judgment_counters", {}))
+			individual.judgment_closed = _dictionary_or_empty(individual_data.get("judgment_closed", {}))
+			individual.last_judgment = _dictionary_or_empty(individual_data.get("last_judgment", {}))
 			individual.dehydration_elapsed = float(individual_data.get("dehydration_elapsed", individual_data.get("dehydration_days", 0.0)))
 			individual.waterskin_water = float(individual_data.get("waterskin_water", 0.0))
 			individual.thirst_zero_alerted = bool(individual_data.get("thirst_zero_alerted", false))
@@ -1323,6 +1403,7 @@ func load_game_from_json(file_path: String) -> LoadedGame:
 			individual.current_happiness = float(individual_data.get("current_happiness", HumanIndividual.FALLBACK_MAX_VITAL))
 			individual.max_happiness = float(individual_data.get("max_happiness", HumanIndividual.FALLBACK_MAX_VITAL))
 			individual.current_loyalty = float(individual_data.get("current_loyalty", HumanIndividual.FALLBACK_MAX_VITAL))
+			individual.arrived_day = int(individual_data.get("arrived_day", -1))
 			individual.max_loyalty = float(individual_data.get("max_loyalty", HumanIndividual.FALLBACK_MAX_VITAL))
 			# Faith (2026-10-02): salvataggi più vecchi senza il campo -> 0, come alla nascita.
 			individual.current_faith = float(individual_data.get("current_faith", 0.0))
@@ -1681,3 +1762,8 @@ func _parse_used_instances(resource_name: String, raw_entry: Dictionary, quantit
 		if raw_instance is Dictionary and ToolInstance.is_usable(raw_instance):
 			used_instances.append(ToolInstance.normalized(raw_instance))
 	return used_instances
+
+
+# Giudizio del capo (2026-12-12): un Dictionary salvato, o {} se manca o è d'altro tipo.
+static func _dictionary_or_empty(raw: Variant) -> Dictionary:
+	return (raw as Dictionary).duplicate(true) if raw is Dictionary else {}

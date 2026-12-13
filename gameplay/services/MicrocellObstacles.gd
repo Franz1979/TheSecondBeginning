@@ -27,7 +27,8 @@ var movement_buildings: Dictionary = {}
 # Barriere (2026-10-23, richiesta utente): palizzata, vallo e cancello chiuso, tra quelli che bloccano. Un percorso che
 # finisce su una loro microcella si ferma sulla microcella libera prima, dal proprio lato (PathfindingService.find_path):
 # sopra una barriera non si arriva, quindi non la si attraversa ripartendo da lì. Microcella -> id edificio.
-const BARRIER_TYPES: Array[String] = ["palisade", "gate", "earthwork"]
+# Sbarramento sul ruscello (2026-12-13): la cinta sopra il ruscello.
+const BARRIER_TYPES: Array[String] = ["palisade", "gate", "earthwork", "stream_barrier"]
 var barrier_buildings: Dictionary = {}
 # Strada sotto il cancello (2026-10-24, richiesta utente): due strati sulla stessa microcella solo tra un edificio di suolo
 # (BuildingRules.walkable) e uno che lo ammette sotto di sé (BuildingRules.allows_ground_beneath, il cancello). Solo il

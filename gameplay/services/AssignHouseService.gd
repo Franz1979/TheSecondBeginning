@@ -120,7 +120,8 @@ static func _assign_chief_houses(world: World, human_individuals: Array[HumanInd
 			continue
 		var village: Village = folk.find_village(house.village_id) if folk != null else null
 		var chief: HumanIndividual = null
-		if village != null and village.has_chief():
+		# Corteo del capo in corso (2026-12-13): la famiglia entra all'arrivo, fino ad allora chi c'è resta.
+		if village != null and village.has_chief() and village.chief_procession.is_empty():
 			for individual in human_individuals:
 				if individual.id == village.chief_individual_id:
 					chief = individual

@@ -55,8 +55,9 @@ const TALK_LOG_HOURS: float = 1.0
 # TRIBUTE_DAYS; la consegna è quella dei mercanti (VisitorParty.deal, lavori "Porta alla banda" di MerchantTradeJobProvider,
 # mucchio bloccato al punto dove si è parlato). Consegnato tutto: la banda prende il mucchio e se ne va in pace (PAID).
 # Scaduto il tempo: si tiene quanto consegnato (TRIBUTE) e fa la razzia intera; avviso giallo a metà tempo.
-# 10 giorni (2026-12-06, prova dell'utente: con 5 non si arrivava a consegnare 499 bacche), come i mercanti dopo l'accordo.
-const TRIBUTE_DAYS: float = 10.0
+# 10 giorni (2026-12-06, prova dell'utente: con 5 non si arrivava a consegnare 499 bacche); 15 dal 2026-12-12 (richiesta
+# utente), come i mercanti dopo l'accordo (MerchantVisitService.DEAL_MIN_STAY_DAYS).
+const TRIBUTE_DAYS: float = 15.0
 const ACCEPTED := "accepted"
 const TRIBUTE_DEADLINE := "tribute_deadline"
 const TRIBUTE_HALF_NOTIFIED := "tribute_half_notified"
@@ -72,6 +73,8 @@ const TALKER_ID := "talker_id"
 const TALKED := "talked"
 const DEMAND := "demand"
 const REFUSED := "refused"
+# A parlare è stato il capo del villaggio (2026-12-12, potere Contrattiamo passo C1): solo allora si può contrattare.
+const CHIEF_TALKED := "chief_talked"
 
 # Finita la chiacchierata: GameScene riapre la finestra della banda con la richiesta. Riceve la VisitorParty.
 static var demand_emitter: Callable = Callable()
@@ -81,6 +84,15 @@ static var _last_status_log: Dictionary = {}
 
 static func has_chief() -> bool:
 	return GameSettings.active_human_folk != null and GameSettings.active_human_folk.completed_ideas.has(CHIEF_IDEA_ID)
+
+
+# Banda che non tratta (2026-12-13, richiesta utente — razzia non sempre comprabile, passo 1): bellicosa e non sazia
+# (affamata o disperata). Decide solo da com'è fatta la banda (indole e fame, tirate all'arrivo e fisse): le nostre forze
+# non le conosce. Parlaci spento, avviso d'arrivo rosso, sosta breve (BandVisitService.NO_TALK_STAY_DAYS); Mostrati in
+# forze resta.
+static func refuses_talk(party: VisitorParty) -> bool:
+	return party != null and party.band_nature == VisitorTypes.BandNature.WARLIKE \
+		and (party.band_hunger == VisitorTypes.BandHunger.HUNGRY or party.band_hunger == VisitorTypes.BandHunger.DESPERATE)
 
 
 # Qualcuno sta andando a parlare (o sta parlando): chi era stato mandato ha ancora il lavoro, in corso o in coda. Se gli è
@@ -117,15 +129,45 @@ static func demand(party: VisitorParty) -> Dictionary:
 	return party.band_talk.get(DEMAND, {})
 
 
+# Capo del villaggio della banda, se può andare a parlare (2026-12-12, potere Contrattiamo passo C1: davanti a una
+# minaccia ci va il capo): della macrocella della banda, non malato né rapito, non a un rito (rissa compresa). null se
+# il villaggio non ha un capo o il capo non può: allora va il più vicino come prima.
+static func available_chief(individuals: Array, party: VisitorParty) -> HumanIndividual:
+	var village := ChiefTrustService.village_of_band(party, individuals)
+	if village == null or not village.has_chief():
+		return null
+	for raw in individuals:
+		var chief := raw as HumanIndividual
+		if chief == null or chief.id != village.chief_individual_id:
+			continue
+		if chief.home_macro_coords != party.macro_coords or chief.is_sick() or chief.is_captive():
+			return null
+		if chief.current_task != null and chief.current_task.task_name == SocialRiteService.TASK_NAME:
+			return null
+		return chief
+	return null
+
+
+static func chief_talked(party: VisitorParty) -> bool:
+	return party != null and bool(party.band_talk.get(CHIEF_TALKED, false))
+
+
 # Chi va a parlare (2026-12-06, richiesta utente dopo due prove — la skill sociale non conta più finché non ci sarà il
 # capo villaggio come persona): l'adulto (fertile o maturo) della macrocella della banda più vicino alla banda, a mani
 # vuote (così il comando parte subito: un carico in mano lo farebbe aspettare in coda dietro il trasporto) e in forze
 # (_is_fit). null se nessuno.
 static func pick_talker(ctx: GameContext, party: VisitorParty) -> HumanIndividual:
+	var chief := available_chief(ctx.individuals, party)
+	if chief != null:
+		return chief
 	var center := BandBreachService.band_center(party)
 	var best: HumanIndividual = null
 	for member in ctx.individuals:
 		if member == null or member.home_macro_coords != party.macro_coords or not member.carried_resources.is_empty():
+			continue
+		# Malati e rapiti (2026-12-12, prova dell'utente: scelta Nira malata, il lavoro rifiutato e nessun altro mandato):
+		# l'assegnazione li rifiuterebbe, si passa al più vicino che può andare.
+		if member.is_sick() or member.is_captive():
 			continue
 		var band := ctx.age_band_of(member)
 		if band != HumanTypes.AgeBand.FERTILE_ADULT and band != HumanTypes.AgeBand.MATURE_ADULT:
@@ -154,7 +196,8 @@ static func _is_fit(member: HumanIndividual, band: HumanTypes.AgeBand) -> bool:
 
 # Parlaci: manda il più socievole dalla banda. false se nessuno può andare (avviso del rifiuto dagli effetti).
 static func send_talker(ctx: GameContext, party: VisitorParty, effects: GameEffects) -> bool:
-	if party == null or is_talking(ctx.individuals, party) or has_talked(party):
+	if party == null or is_talking(ctx.individuals, party) or has_talked(party) or BandShowForceService.was_called(party) \
+			or refuses_talk(party):
 		return false
 	var worker := pick_talker(ctx, party)
 	if worker == null:
@@ -322,6 +365,9 @@ static func on_talked(game_data: GameData, world: World, party_id: int, individu
 		return
 	party.band_talk[TALKED] = true
 	party.band_talk[DEMAND] = compute_demand(party, world)
+	if individual is HumanIndividual and (individual as HumanIndividual).village_ref != null:
+		var village := (individual as HumanIndividual).village_ref
+		party.band_talk[CHIEF_TALKED] = village.has_chief() and village.chief_individual_id == (individual as HumanIndividual).id
 	if individual is HumanIndividual and (individual as HumanIndividual).home_macro_coords == party.macro_coords:
 		party.band_talk[MEET_X] = (individual as HumanIndividual).position.x
 		party.band_talk[MEET_Y] = (individual as HumanIndividual).position.y
@@ -354,6 +400,8 @@ static func compute_demand(party: VisitorParty, world: World) -> Dictionary:
 	var space_left := float(party.members.size()) * BandRaidService.RAID_LOAD_SPACE \
 		* float(BandRaidService.LOAD_FRACTION_BY_HUNGER[hunger]) * ratio
 	var stock := village_stock(party, world)
+	if DebugLogging.ENABLED:
+		_log_demand_food(party, world, stock, hunger, space_left)
 	var result: Dictionary = {}
 	var food_first := hunger != VisitorTypes.BandHunger.FED
 	for group in ([true, false] if food_first else [false, true]):
@@ -374,27 +422,41 @@ static func compute_demand(party: VisitorParty, world: World) -> Dictionary:
 	return result
 
 
-# Quantità disponibili negli edifici della macrocella della banda (gli stessi che razzierebbe): nome -> unità. Anche per
-# la finestra (BandVisitService.describe, "stock": quanto ne abbiamo di ciò che chiedono).
-static func village_stock(party: VisitorParty, world: World) -> Dictionary:
-	var stock: Dictionary = {}
-	if world == null:
-		return stock
-	for building in world.buildings:
-		if building.macro_x != party.macro_coords.x or building.macro_y != party.macro_coords.y:
-			continue
-		if not BandRaidService.has_loot(building):
-			continue
-		var seen: Dictionary = {}
-		for key in building.stored_resources.keys() + building.production_output.keys():
-			var resource_name := String(key)
-			if seen.has(resource_name):
+# [BAND] (2026-12-12, richiesta utente: una banda disperata chiedeva una sola carne): il cibo che la banda vede nelle
+# scorte del villaggio quando compone la richiesta, e per confronto il cibo in tutti gli edifici (anche ingredienti
+# delle postazioni, semi del capanno, case), con l'edificio dove sta.
+static func _log_demand_food(party: VisitorParty, world: World, stock: Dictionary, hunger: int, space_left: float) -> void:
+	var seen: Dictionary = {}
+	for resource_name in stock:
+		if BandRaidService.is_wanted(String(resource_name), true):
+			seen[resource_name] = int(stock[resource_name])
+	var everywhere: Dictionary = {}
+	if world != null:
+		for building in world.buildings:
+			if building.is_demolished:
 				continue
-			seen[resource_name] = true
-			var available := BuildingStorageService.get_available_quantity(building, resource_name)
-			if available > 0:
-				stock[resource_name] = int(stock.get(resource_name, 0)) + available
-	return stock
+			for key in building.stored_resources.keys() + building.production_output.keys():
+				var resource_name := String(key)
+				if not BandRaidService.is_wanted(resource_name, true):
+					continue
+				var quantity := int((building.stored_resources[key] as Dictionary).get("quantity", 0)) if building.stored_resources.has(key) \
+					else int(building.production_output[key])
+				if quantity <= 0:
+					continue
+				var label := "%s #%d" % [building.building_type_name, building.id]
+				var per_building: Dictionary = everywhere.get(resource_name, {})
+				per_building[label] = int(per_building.get(label, 0)) + quantity
+				everywhere[resource_name] = per_building
+	print("[BAND] Banda #%d richiesta: fame %d, spazio da riempire %.1f. Cibo nelle scorte del villaggio: %s. Cibo in tutti gli edifici: %s." % [
+		party.id, hunger, space_left, str(seen), str(everywhere)])
+
+
+# Scorte del villaggio, le stesse dei mercanti (VillageStockService.get_village_stock, 2026-12-12, richiesta utente: prima
+# si contavano a parte gli edifici razziabili della cella, semi del capanno compresi, e la banda chiedeva merce che la
+# consegna non può prelevare). Fuori quindi semi del capanno, combustibile e vestiario delle case, depositi degli eventi.
+# Anche per la finestra (BandVisitService.describe, "stock": quanto ne abbiamo di ciò che chiedono).
+static func village_stock(_party: VisitorParty, world: World) -> Dictionary:
+	return VillageStockService.get_village_stock(world) if world != null else {}
 
 
 static func is_accepted(party: VisitorParty) -> bool:

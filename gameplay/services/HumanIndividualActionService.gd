@@ -347,6 +347,8 @@ func _finish_current_step(individual: HumanIndividual, task: Task, world: World,
 	# (es. ThinkAction -> individual.pending_thought = true) deve essere scritto mentre quello
 	# step è ancora "il current" per costruzione, non dopo che la Task è già passata oltre.
 	action.on_complete(individual, task.context)
+	# Pitture rupestri (2026-12-13): fine di un tratto di passeggiata o esplorazione vicino a una roccia dipinta viva.
+	InspirationService.on_step_finished(individual, task, action, world)
 	# Riparazione finita (2026-10-10, materiali della Ripara — passo 5): il contenitore deve restare vuoto; un avanzo va a
 	# terra (GroundPileService.drop_repair_materials). Non a un abbandono: lì materiali e piano restano sull'edificio.
 	if action is RepairAction and (action as RepairAction).target_building != null and action.is_target_valid() \
@@ -2721,6 +2723,9 @@ static func resolve_idle_individual(individual: HumanIndividual, age_band: Human
 
 	# Idea nata da un evento (2026-11-14, InspirationService): dopo i bisogni, prima di coda, attrezzi, lavori e svago.
 	if inspired and InspirationService.start_daydream(individual, age_band, world):
+		return
+	# Pensiero pronto (2026-12-13): depositato alla prima occasione libera, non più al prossimo sorteggio dello svago.
+	if InspirationService.try_deposit_pending_thought(individual, age_band, world):
 		return
 
 	# Attrezzi in prestito con la coda piena (2026-11-01, richiesta utente): prima di riprendere la coda ripone quelli che

@@ -83,6 +83,8 @@ const CENTER_BUTTON_TEXT := "🎯"
 # con sort_changed, GameScene la salva e ripopola. A parità di criterio ordine per id, così la lista non salta.
 # Nuova opzione (es. famiglia, skill): una voce in SORT_OPTIONS, un caso in _sort_less, la chiave di traduzione.
 signal sort_changed(sort_id: String)
+# Compiti mostrati/nascosti (2026-12-12): stesso schema dell'ordinamento, vive in GameData.population_show_tasks.
+signal show_tasks_changed(show_tasks: bool)
 const SORT_BUTTON_TEXT := "⇅"
 const DEFAULT_SORT_ID := "age"
 const SORT_OPTIONS: Array[Dictionary] = [
@@ -261,8 +263,12 @@ func _sort_less(sort_id: String, a: HumanIndividual, b: HumanIndividual) -> bool
 func show_population(
 	total_count: int, individuals: Array[HumanIndividual], today: int,
 	era_effective_age_band_durations_male: Array[float], era_effective_age_band_durations_female: Array[float],
-	folk_name: String, village_name: String, village_count: int, housing_capacity: int, sort_id: String = DEFAULT_SORT_ID
+	folk_name: String, village_name: String, village_count: int, housing_capacity: int, sort_id: String = DEFAULT_SORT_ID,
+	show_tasks: bool = true
 ) -> void:
+	# Compiti mostrati/nascosti (GameData.population_show_tasks).
+	if show_tasks != _show_tasks:
+		_apply_show_tasks(show_tasks)
 	# Ordinamento scelto (GameData.population_list_sort, vedi SORT_OPTIONS).
 	if sort_id != _sort_id:
 		_sort_id = sort_id
@@ -646,7 +652,12 @@ func _on_expand_pressed() -> void:
 # toggle per TUTTE le righe insieme (niente per-riga: sarebbe rumore in più, la richiesta era "un
 # button" al singolare), su _task_rows così non serve ricostruire l'intera lista solo per questo.
 func _on_hide_tasks_pressed() -> void:
-	_show_tasks = not _show_tasks
+	_apply_show_tasks(not _show_tasks)
+	show_tasks_changed.emit(_show_tasks)
+
+
+func _apply_show_tasks(show_tasks: bool) -> void:
+	_show_tasks = show_tasks
 	hide_tasks_button.text = tr("population_hide_tasks") if _show_tasks else tr("population_show_tasks")
 	for task_row in _task_rows:
 		task_row.visible = _show_tasks

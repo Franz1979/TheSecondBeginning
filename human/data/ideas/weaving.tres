@@ -1,0 +1,15 @@
+[gd_resource type="Resource" script_class="Idea" format=3]
+
+[ext_resource type="Script" uid="uid://cqx38hirrk3s1" path="res://human/scripts/core/Idea.gd" id="1_weaving"]
+
+; Tessitura (2026-12-12, richiesta utente — segnaposto): per ora non sblocca nulla. Dopo la Filatura, era neolitica:
+; la tessitura col telaio (stoffe di lino). Costo provvisorio.
+[resource]
+script = ExtResource("1_weaving")
+id = "weaving"
+display_name = "idea_weaving"
+summary = "idea_weaving_summary"
+description = "idea_weaving_description"
+thoughts_cost = 80
+prerequisites = Array[String](["spinning"])
+era = "neolithic"

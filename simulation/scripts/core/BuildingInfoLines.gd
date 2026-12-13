@@ -46,6 +46,10 @@ static func build(rules: BuildingRules) -> Array[Dictionary]:
 	# Posti per animali (2026-11-12, tettoia delle gabbie): "Posti per animali: 20, una sola specie".
 	if rules.animal_capacity > 0:
 		add_row.call(_tr("building_info_animal_capacity").format({"capacity": rules.animal_capacity}), false)
+		# Da dove arrivano (2026-12-10, richiesta utente): edifici d'allevamento (conigliera, pollaio, stalla) riempiti col
+		# trasferimento dei domestici nati in tettoia delle gabbie (piccoli) o nel recinto (grossi).
+		if rules.required_domesticated_species != "" or rules.breeding_with_choice:
+			add_row.call(_tr("building_info_breeding_source_big" if rules.keeps_big_animals else "building_info_breeding_source_small"), true)
 	# Capienza della Fossa dei rifiuti (2026-10-18): "Capienza rifiuti: 1000". Il riempimento sta nel corpo del pannello
 	# (BuildingInfoPanel._refresh_waste).
 	if rules.waste_capacity > 0:
@@ -60,7 +64,8 @@ static func build(rules: BuildingRules) -> Array[Dictionary]:
 				container_types.append(tool_name)
 		var tool_types := rules.toolkit_tool_types - container_types.size()
 		if tool_types > 0:
-			add_row.call(_tr("building_info_toolkit").format({"types": tool_types, "units": rules.toolkit_units_per_type}), false)
+			add_row.call(_tr("building_info_toolkit_single" if tool_types == 1 else "building_info_toolkit").format({"types": tool_types,
+				"units": rules.toolkit_units_per_type}), false)
 		for container in container_types:
 			var max_units := BuildingToolkitService.units_for_rules(rules, container)
 			add_row.call(_tr("building_info_toolkit_seed_jar_count" + StorageContainerService.text_suffix(container)).format({"max": max_units,
@@ -68,8 +73,9 @@ static func build(rules: BuildingRules) -> Array[Dictionary]:
 		# Magazzino (2026-11-13, attrezzeria dei vasi da semi): non ci lavora nessuno, la riga dice a cosa serve.
 		# Giare dell'acqua (2026-11-16, passo 3a): riga propria.
 		var usage_key := "building_info_toolkit_usage"
-		if not rules.toolkit_extra_tools.is_empty():
-			usage_key = "building_info_toolkit_water_jars" if StorageContainerService.holds_liquid(rules.toolkit_extra_tools[0]) \
+		# Solo se l'attrezzo in più è un contenitore (2026-12-10: il coltello della conigliera non è un vaso da semi).
+		if not container_types.is_empty():
+			usage_key = "building_info_toolkit_water_jars" if StorageContainerService.holds_liquid(container_types[0]) \
 				else "building_info_toolkit_seed_jars"
 		add_row.call(_tr(usage_key), true)
 	if rules.is_workstation:
@@ -98,12 +104,20 @@ static func build(rules: BuildingRules) -> Array[Dictionary]:
 	# Difesa (2026-10-04): ancora senza effetti in gioco, vedi BuildingRules.defense. A 0 non si mostra (2026-10-07).
 	if rules.defense != 0:
 		add_row.call(_tr("building_info_defense").format({"value": rules.defense}), false)
-	for entry in [
-		["building_info_political_radius", rules.political_radius],
-		["building_info_cultural_radius", rules.cultural_radius],
-	]:
-		if int(entry[1]) > 0:
-			add_row.call(_tr(String(entry[0])).format({"radius": int(entry[1])}), false)
+	if rules.political_radius > 0:
+		add_row.call(_tr("building_info_political_radius").format({"radius": rules.political_radius}), false)
+	# Raggi che crescono con le rocce (2026-12-13, Roccia dipinta): base + 1 ogni N rocce.
+	if rules.cultural_radius > 0 and rules.cultural_radius_per_rock > 0.0:
+		add_row.call(_tr("building_info_cultural_radius_per_rock").format({
+			"radius": rules.cultural_radius, "rocks": roundi(1.0 / rules.cultural_radius_per_rock),
+		}), false)
+	elif rules.cultural_radius > 0:
+		add_row.call(_tr("building_info_cultural_radius").format({"radius": rules.cultural_radius}), false)
+	if rules.religious_radius > 0 and rules.religious_radius_per_rock > 0.0:
+		add_row.call(_tr("building_info_religious_radius_per_rock").format({
+			"radius": rules.religious_radius, "rocks": roundi(1.0 / rules.religious_radius_per_rock),
+		}), false)
+		return rows
 	# Raggio religioso (2026-10-04): dato del tipo, base e massimo raggiungibile con tutte le soglie di sacralità
 	# (max_religious_radius, dalla tabella delle soglie). Il raggio attuale della singola istanza sta nel corpo del pannello.
 	if rules.religious_radius > 0:

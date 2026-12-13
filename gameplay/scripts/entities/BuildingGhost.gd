@@ -277,6 +277,35 @@ func set_ford_span(span: PackedVector2Array, offset: Vector2) -> void:
 	queue_redraw()
 
 
+# Roccia dipinta (2026-12-13, GameScene._sync_footprint_ghost): le rocce che il clic prenderebbe, in microcelle rispetto a
+# quella sotto il mouse (dove sta il fantasma). Vuoto = nessun gruppo (non è una roccia intera): resta la sola microcella.
+var _rock_cells: Array[Vector2i] = []
+const ROCK_OUTCROP_FILL := Color(0.80, 0.42, 0.18, 0.45)
+const ROCK_OUTCROP_BORDER := Color(0.55, 0.24, 0.08, 0.9)
+const ROCK_OUTCROP_BORDER_WIDTH: float = 0.6
+
+
+func set_rock_cells(offsets: Array[Vector2i]) -> void:
+	if offsets == _rock_cells:
+		return
+	_rock_cells = offsets.duplicate()
+	queue_redraw()
+
+
+# Un quadrato per roccia del gruppo: ocra se il piazzamento va bene, rosso se no (anche quando le rocce sono troppo poche).
+func _draw_rock_outcrop() -> void:
+	var px := float(MicroCellRenderer.CELL_SIZE)
+	var cells: Array[Vector2i] = _rock_cells
+	if cells.is_empty():
+		cells = [Vector2i.ZERO]
+	var fill := ROCK_OUTCROP_FILL if is_buildable else INVALID_COLOR
+	var border := ROCK_OUTCROP_BORDER if is_buildable else INVALID_OUTLINE_COLOR
+	for offset in cells:
+		var rect := Rect2((Vector2(offset) - Vector2(0.5, 0.5)) * px, Vector2(px, px))
+		draw_rect(rect, fill)
+		draw_rect(rect, border, false, ROCK_OUTCROP_BORDER_WIDTH)
+
+
 # Palizzata e cancello (2026-10-25, richiesta utente — servivano due R per ribaltarli): salta le direzioni che sul pezzo
 # corrente si disegnano uguali a quella attuale (sui pezzi dritti ne restano due, sugli angoli tutte e quattro).
 func rotate_clockwise() -> void:
@@ -355,6 +384,9 @@ func _draw_rotate_hint(center: Vector2) -> void:
 
 
 func _draw_shape() -> void:
+	if building_type_name == "painted_rock":
+		_draw_rock_outcrop()
+		return
 	# Smistamento per tipo (2026-09-07, richiesta utente, Pebble Circle) — nessuna porta/rotazione
 	# da mostrare per questo tipo (has_door=false), quindi un ramo completamente separato invece di
 	# infilare un altro if dentro la geometria della capanna sotto.

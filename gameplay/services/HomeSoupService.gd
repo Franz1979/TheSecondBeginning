@@ -290,7 +290,19 @@ const TASK_NAME := "task_cook_soup_name"
 
 # Granaglie buone per la zuppa (2026-11-15): tutte le risorse della categoria GRAIN, tranne quelle lavorate che stanno
 # sempre nel vaso (semola e farina, always_in_container: decisione utente, servono solo per pita e pane).
+# Tolte quelle spuntate "Tieni i semi per l'orto" (2026-12-10, GameData.soup_kept_seeds).
 static func soup_seed_names() -> Array[String]:
+	var names: Array[String] = []
+	var game_data := GameSettings.active_game_data
+	for resource_name in grain_names():
+		if game_data != null and game_data.soup_kept_seeds.has(resource_name):
+			continue
+		names.append(resource_name)
+	return names
+
+
+# Tutte le granaglie buone per la zuppa, senza guardare la spunta (la carta della specie usa questa per sapere se mostrarla).
+static func grain_names() -> Array[String]:
 	var names: Array[String] = []
 	for resource_name in CaloricCalculator.list_secondary_resource_names():
 		var rules := CaloricCalculator.get_caloric_source_rules(resource_name)

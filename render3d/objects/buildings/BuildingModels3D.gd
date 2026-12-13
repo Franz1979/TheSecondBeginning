@@ -71,6 +71,9 @@ const MODELS := {
 	"palisade": ["", "palisade_cantiere", "palisade_finito"],
 	# gate.tres non ha soglie: tutto il lavoro è fase 1. Finito: aperto, o chiuso (GATE_CLOSED) se il 2D lo ha chiuso.
 	"gate": ["", "gate_cantiere", "gate_aperto"],
+	# stream_barrier.tres non ha soglie: tutto il lavoro è fase 1. La forma la compone _stream_barrier_mesh dai pezzi per
+	# lato (STREAM_BARRIER_*); i nomi qui servono solo a contare le fasi.
+	"stream_barrier": ["", "stream_barrier_cantiere", "stream_barrier_finito"],
 	# Capanna dell'attrezzaio (2026-11-23): soglie [0.0, 0.4] in toolmaker_hut.tres come le tende. Il finito ha la
 	# rastrelliera vuota: gli attrezzi pronti li mette _add_fuel_piles (TOOLMAKER_TOOL_BY_RESOURCE).
 	"toolmaker_hut": ["", "toolmaker_hut_1_struttura", "toolmaker_hut_2_copertura", "toolmaker_hut_3_finita"],
@@ -141,11 +144,18 @@ const MODELS := {
 # sbuffi dal foro del tetto, niente fiamma né luce (il fuoco è dentro). Tipo -> altezza del foro sopra il terreno, in
 # microcelle (cima del modello in metri x MODEL_SCALE).
 # Capanna del capo: foro del fumo dove finisce la copertura (COVER_TOP 0,86 × 10 m).
-const HEATED_SMOKE_TOP := {"hut": 0.52, "chief_hut": 0.86}
+# Forno d'argilla (2026-12-10, richiesta utente): fuma dal buco in cima alla cupola (clay_oven.py, ~2,56 m) mentre cuoce
+# (BAKING_SMOKE_TYPES: "smoking" della voce del 2D invece di "heated", vedi GameStateReader).
+const HEATED_SMOKE_TOP := {"hut": 0.52, "chief_hut": 0.86, "clay_oven": 0.26}
+const BAKING_SMOKE_TYPES: Array[String] = ["clay_oven"]
 const HEATED_SMOKE_AMOUNT := 8
 const HEATED_SMOKE_OPACITY := 0.28
 const HEATED_SMOKE_VELOCITY := 0.45
 const HEATED_SMOKE_SIZE := 0.45
+# Forno che cuoce (2026-12-13, richiesta utente: fumo poco visibile): più sbuffi e più densi delle case riscaldate;
+# velocità e misura restano quelle di HEATED_SMOKE.
+const BAKING_SMOKE_AMOUNT := 12
+const BAKING_SMOKE_OPACITY := 0.4
 
 # Vallo di terra (2026-11-23, SOURCES_PER_GIOCO/blender/scripts/earthwork.py): edificio lineare, un pezzo per microcella
 # composto come nel 2D (LinearShape) dalla maschera dei vicini ("linear_neighbors" del 2D): angolo girato per la sua
@@ -192,6 +202,18 @@ const PALISADE_STAKES_ISOLATED := "palisade_pali_isolato"
 const PALISADE_CANTIERE := "palisade_cantiere"
 const PALISADE_CORNER_ACROSS := Vector2(-0.70710678, 0.70710678)   # 2D (y verso sud): verso il centro della microcella
 static var _palisade_meshes: Dictionary = {}
+
+# Sbarramento sul ruscello (2026-12-13, SOURCES_PER_GIOCO/blender/scripts/stream_barrier.py): lineare come la palizzata ma
+# senza argine, pali dritti piantati nel letto del ruscello. Pezzi per lato come il sentiero: braccio girato per lato,
+# angolo girato per la sua coppia di lati, isolato (fila est-ovest); il cantiere ha gli stessi pezzi con suffisso
+# _cantiere (i primi pali piantati). Messo alla quota del letto (_ford_ground, come il guado), non piegato sul terreno:
+# i pali entrano 1,5 m sotto l'origine, così restano piantati anche dove la microcella sale verso le rive.
+const STREAM_BARRIER_TYPE := "stream_barrier"
+const STREAM_BARRIER_ARM := "stream_barrier_braccio"
+const STREAM_BARRIER_CORNER := "stream_barrier_angolo"
+const STREAM_BARRIER_ISOLATED := "stream_barrier_isolato"
+const STREAM_BARRIER_SITE_SUFFIX := "_cantiere"
+static var _stream_barrier_meshes: Dictionary = {}
 
 # Campo con capanno (2026-11-28, SOURCES_PER_GIOCO/blender/scripts/field.py): non ha forma fissa (il 3x3 di base più gli
 # appezzamenti entrati), quindi si monta coi pezzi come FieldShape.draw, sulle celle NON ruotate ("field_cells" del 2D,
@@ -501,6 +523,9 @@ static func build(snapshot: BuildingModelsSnapshot3D, base_global: Vector2, stre
 			var ford_last := (MODELS[FORD_TYPE] as Array).size() - 1
 			mesh = ford_mesh(ford_stage == BuildingConstructionStage.COMPLETE or ford_stage == ford_last, fit["stretch"], ford_span.size() == 2)
 			position = Vector3(fitted_center.x, _ford_ground(base_global, fitted_center, stream_mask), fitted_center.y)
+		# Sbarramento sul ruscello (2026-12-13): alla quota del letto, come il guado.
+		if snapshot.type_names[i] == STREAM_BARRIER_TYPE:
+			position.y = _ford_ground(base_global, center, stream_mask)
 		if snapshot.type_names[i] == GATE_TYPE:
 			door = GateShape.open_side(linear_mask, door)
 			var gate_stage := snapshot.stages[i]
@@ -540,8 +565,9 @@ static func build(snapshot: BuildingModelsSnapshot3D, base_global: Vector2, stre
 		if i < snapshot.kept_animals.size() and not (snapshot.kept_animals[i] as PackedStringArray).is_empty():
 			_add_caged_animals(instance, snapshot.kept_animals[i])
 		if i < snapshot.heated.size() and snapshot.heated[i] and HEATED_SMOKE_TOP.has(snapshot.type_names[i]):
-			var smoke := HearthFire3D.smoke_particles(HEATED_SMOKE_AMOUNT, HEATED_SMOKE_OPACITY, HEATED_SMOKE_VELOCITY,
-				HEATED_SMOKE_SIZE)
+			var baking := BAKING_SMOKE_TYPES.has(snapshot.type_names[i])
+			var smoke := HearthFire3D.smoke_particles(BAKING_SMOKE_AMOUNT if baking else HEATED_SMOKE_AMOUNT,
+				BAKING_SMOKE_OPACITY if baking else HEATED_SMOKE_OPACITY, HEATED_SMOKE_VELOCITY, HEATED_SMOKE_SIZE)
 			smoke.position = position + Vector3(0.0, float(HEATED_SMOKE_TOP[snapshot.type_names[i]]), 0.0)
 			root.add_child(smoke)
 	_add_ford_link_arms(root, snapshot.ford_links, base_global, stream_mask)
@@ -873,6 +899,8 @@ static func _mesh_for(type_name: String, stage: int, linear_mask: int = 0, outwa
 		return _path_mesh(linear_mask) if index == names.size() - 1 else _load_mesh(PATH_CANTIERE)
 	if type_name == PALISADE_TYPE:
 		return _palisade_mesh(linear_mask, index == names.size() - 1, outward)
+	if type_name == STREAM_BARRIER_TYPE:
+		return _stream_barrier_mesh(linear_mask, index == names.size() - 1)
 	if type_name == FIELD_TYPE:
 		return _field_mesh(FieldShape.base_cells(), index == names.size() - 1)
 	if type_name == MEADOW_TYPE:
@@ -1188,7 +1216,28 @@ static func _earthwork_corner_domes(cell: Vector2i, mask: int, earthwork_masks: 
 
 # Edifici lineari composti dai pezzi secondo i vicini (vallo, sentiero): il modello non si gira con la porta.
 static func is_composed_linear(type_name: String) -> bool:
-	return type_name == EARTHWORK_TYPE or type_name == PATH_TYPE or type_name == PALISADE_TYPE
+	return type_name == EARTHWORK_TYPE or type_name == PATH_TYPE or type_name == PALISADE_TYPE \
+		or type_name == STREAM_BARRIER_TYPE
+
+
+# Forma di un pezzo di sbarramento sul ruscello per maschera e fase (vedi STREAM_BARRIER_TYPE). Una per combinazione.
+static func _stream_barrier_mesh(mask: int, finished: bool) -> Mesh:
+	var key := [mask, finished]
+	if _stream_barrier_meshes.has(key):
+		return _stream_barrier_meshes[key]
+	var suffix := "" if finished else STREAM_BARRIER_SITE_SUFFIX
+	var placed: Array = []
+	if EARTHWORK_CORNER_TURNS.has(mask):
+		placed.append([_load_mesh(STREAM_BARRIER_CORNER + suffix), _quarter_turns(int(EARTHWORK_CORNER_TURNS[mask]))])
+	elif mask == 0:
+		placed.append([_load_mesh(STREAM_BARRIER_ISOLATED + suffix), _quarter_turns(0)])
+	else:
+		for side in range(4):
+			if mask & (1 << side):
+				placed.append([_load_mesh(STREAM_BARRIER_ARM + suffix), _quarter_turns(side)])
+	var result := _merge_meshes(placed)
+	_stream_barrier_meshes[key] = result
+	return result
 
 
 # Forma di un pezzo di palizzata per maschera, fase e direzione (vedi PALISADE_TYPE). Una forma per combinazione, fatta

@@ -326,6 +326,9 @@ var current_happiness: float = 0.0
 var max_happiness: float = 0.0
 var current_loyalty: float = 0.0
 var max_loyalty: float = 0.0
+# Arrivo da fuori (2026-12-12, CohesionDepartureService): giorno assoluto in cui la famiglia di visitatori è stata accolta,
+# -1 = nato qui o all'inizio della partita (anche chi è arrivato nei salvataggi precedenti). Salvato.
+var arrived_day: int = -1
 # Faith (2026-10-02, richiesta utente): stesso schema di loyalty, ma current_faith nasce a 0, non al massimo.
 var current_faith: float = 0.0
 var max_faith: float = 0.0
@@ -392,6 +395,11 @@ var body_reserve_in_use: bool = false
 # che lo porta (nessun individuo con dependent_child_id uguale al suo id). Si azzera il giorno in cui la
 # condizione cessa. A GameTimeService.STARVATION_DAYS muore con causa DeathCause.STARVATION. Persistito.
 var starvation_days: int = 0
+# Giudizio del capo (2026-12-12, ChiefJudgmentService): contatori dell'anno in corso e di quello chiuso (fame, senza casa,
+# familiari persi) e ultimo giudizio dato (voto, parametri personali, fiducia prima/dopo). Salvati.
+var judgment_counters: Dictionary = {}
+var judgment_closed: Dictionary = {}
+var last_judgment: Dictionary = {}
 # Tempo passato con l'acqua nel corpo a zero, in giorni di gioco (2026-10-31, sete): cresce fotogramma per fotogramma
 # (ThirstService.apply_drain), si azzera appena si beve. A ThirstService.DEHYDRATION_DAYS muore subito, causa
 # DeathCause.DEHYDRATION. Persistito.

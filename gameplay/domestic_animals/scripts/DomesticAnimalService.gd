@@ -66,8 +66,14 @@ static func missing_for_arrival(game_data: GameData, rules: DomesticAnimalRules,
 
 # Primo arrivo dal branco già avvenuto (2026-11-06): da qui la selvatica non dà più punti né animali, i rimpiazzi arrivano
 # da fuori (DomesticAnimalLifeService) e le visite oltre una soglia di abitanti si diradano.
+# Specie senza arrivi dal branco (individuals_enabled false: coniglio, gallina, grossi; 2026-12-11, bug dei conigli nati
+# selvatici dopo l'addomesticazione): addomesticata dal superamento della soglia (GameData.domesticated_species), perché
+# vivendo sempre in un edificio il primo arrivo non verrebbe mai segnato.
 static func is_domesticated(game_data: GameData, species: String) -> bool:
-	return game_data.domestic_first_arrival_day.has(species)
+	if game_data.domestic_first_arrival_day.has(species):
+		return true
+	var rules := DomesticAnimalCalculator.get_rules(species)
+	return rules != null and not rules.individuals_enabled and game_data.domesticated_species.has(species)
 
 
 # Regola dei rimpiazzi (2026-11-06, richiesta utente): il branco manda animali solo se sono meno della somma di

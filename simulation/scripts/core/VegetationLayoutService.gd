@@ -25,6 +25,13 @@ const USE_LOT_FUNCTION := false
 
 # Generatore di sempre + disposizione tenuta. `occupied` e `building_positions` come VegetationPositionService.
 static func rebuild(macro_state: MacroCellState, occupied: Dictionary, current_year: int, current_day: int, building_positions: Dictionary) -> Dictionary:
+	# Erba seminata alla Fossa (2026-12-12, bug: spariva a ogni ricalcolo perché il generatore ci rimetteva l'erba e
+	# _add_sown_grass la scambiava per un ostacolo). Ora: ostacoli veri presi PRIMA del generatore, e i lotti seminati
+	# vietati al generatore, così restano prato per sempre come in rebuild_from_function (richiesta utente: radure di
+	# erbacce attorno alla Fossa); la semina si perde solo sotto un ostacolo vero (edificio, sentiero, roccia...).
+	var obstacles: Dictionary = occupied.duplicate()
+	for lot in macro_state.sown_grass_lots.keys():
+		occupied[lot] = true
 	var positions: Dictionary = VegetationPositionService.new().generate_positions(macro_state, occupied, current_year, current_day, building_positions)
 	for object_type in LAYOUT_TYPES:
 		positions[object_type] = _ordered_by_zone(positions.get(object_type, []))
@@ -45,7 +52,7 @@ static func rebuild(macro_state: MacroCellState, occupied: Dictionary, current_y
 	macro_state.grass_lots.clear()
 	for lot in positions.get(GameTypes.WorldObjectType.GRASS, []):
 		macro_state.grass_lots[lot] = true
-	_add_sown_grass(macro_state, occupied)
+	_add_sown_grass(macro_state, obstacles)
 	# Erba seminata alla Fossa anche nell'elenco restituito (2026-11-18, bug: il generatore non la conosce, quindi
 	# dopo un rebuild mancava dalle posizioni GRASS — niente capacità dei lotti d'erba, niente raccolta né disegno
 	# fino al ricaricamento; read e rebuild_from_function la includevano già da grass_lots).
@@ -230,10 +237,14 @@ static func load_save_data(macro_state: MacroCellState, data: Dictionary) -> voi
 
 
 # Erba seminata alla Fossa (2026-11-13, PitSowingService) nella disposizione appena rifatta. Un lotto ora occupato
-# (edificio, sentiero, roccia...) perde la semina per sempre.
+# (edificio, sentiero, roccia...) perde la semina per sempre. `occupied` deve contenere solo gli ostacoli veri, mai la
+# vegetazione appena messa dal generatore (2026-12-12).
 static func _add_sown_grass(macro_state: MacroCellState, occupied: Dictionary) -> void:
 	for lot in macro_state.sown_grass_lots.keys():
 		if occupied.has(lot):
+			if DebugLogging.ENABLED and DebugLogging.SHOW_PIT_SOWING_LOGS:
+				print("[SEMINA] lotto seminato alla fossa perso in (%d,%d) microcella %s: c'è sopra un ostacolo (edificio, sentiero, roccia...); risorse perse %s" % [
+					macro_state.x, macro_state.y, lot, str(macro_state.sown_lot_resources.get(lot, []))])
 			macro_state.sown_grass_lots.erase(lot)
 			macro_state.sown_lot_resources.erase(lot)
 		else:

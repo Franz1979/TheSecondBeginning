@@ -186,6 +186,8 @@ static func _transport_blocked_key(order: Dictionary) -> String:
 		return "pending_stock_field_seed_blocked"
 	if order.has(FieldSeedStockService.SEED_REMOVE_KEY):
 		return "pending_stock_field_seed_remove_blocked"
+	if order.has(IngredientStockService.TARGET_KEY):
+		return "pending_stock_ingredient_blocked"
 	return "pending_stock_dry_blocked"
 
 
@@ -251,6 +253,13 @@ static func _transport_job(ctx: GameContext, provider: Dictionary, order: Dictio
 		row_name = GameContext.tr_text("drawer_order_field_seed_remove_row" if removing else "drawer_order_field_seed_row").format({
 			"quantity": quantity, "resource": IconRegistry.get_resource_display_name(resource_name),
 			"building": shed.get_display_name() if shed != null else "",
+		})
+	# Scorta di ingredienti (2026-12-11): "Forno d'argilla: scorta, porta 100 Semola d'orzo".
+	if order.has(IngredientStockService.TARGET_KEY):
+		var station := WarehouseManagerService.find_building(ctx.world, int(order[IngredientStockService.TARGET_KEY]))
+		row_name = GameContext.tr_text("drawer_order_ingredient_stock_row").format({
+			"quantity": quantity, "resource": IconRegistry.get_resource_display_name(resource_name),
+			"building": station.get_display_name() if station != null else "",
 		})
 	# Eccedenza da buttare (2026-10-18): "Buttare · 70 Rametti".
 	if is_waste:

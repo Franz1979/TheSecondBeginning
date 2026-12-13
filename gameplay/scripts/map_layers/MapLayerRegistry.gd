@@ -25,6 +25,7 @@ const NONE_ID := ""
 # averli ancora registrati).
 const _TRAP_LAYER_OVERLAY := preload("res://gameplay/scripts/map_layers/TrapLayerOverlay.gd")
 const _WATER_COVERAGE_OVERLAY := preload("res://gameplay/scripts/map_layers/WaterCoverageOverlay.gd")
+const _RESOURCE_LAYER_OVERLAY := preload("res://gameplay/scripts/map_layers/ResourceLayerOverlay.gd")
 
 const LAYERS: Array[Dictionary] = [
 	{
@@ -70,7 +71,14 @@ const LAYERS: Array[Dictionary] = [
 	},
 	{"id": "territory", "name_key": "map_layer_territory", "icon": "🚩", "available": false, "map_overlay": null, "minimap_method": ""},
 	{"id": "known_zone", "name_key": "map_layer_known_zone", "icon": "👁", "available": false, "map_overlay": null, "minimap_method": ""},
-	{"id": "resources", "name_key": "map_layer_resources", "icon": "🪨", "available": false, "map_overlay": null, "minimap_method": ""},
+	# Risorse (2026-12-10, richiesta utente): microcelle con una risorsa raccoglibile, solo le risorse spuntate nella
+	# legenda (legend_toggles: righe con la spunta, una per risorsa presente nella macrocella), vedi ResourceLayerOverlay.
+	{
+		"id": "resources", "name_key": "map_layer_resources", "icon": "🪨", "available": true,
+		"map_overlay": _RESOURCE_LAYER_OVERLAY,
+		"minimap_method": "",
+		"legend_toggles": true,
+	},
 	{"id": "fauna", "name_key": "map_layer_fauna", "icon": "🦌", "available": false, "map_overlay": null, "minimap_method": ""},
 	# Layer di influenza (2026-10-02): un solo overlay (InfluenceLayerOverlay) parametrizzato dal tipo. Niente minimappa.
 	{

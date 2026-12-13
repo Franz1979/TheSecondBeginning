@@ -40,6 +40,8 @@ static func add_points(game_data: GameData, folk: Folk, species: String, amount:
 	if points >= required and not game_data.domesticated_species.has(species):
 		game_data.domesticated_species.append(species)
 		game_data.domestication_years[species] = game_data.year
+		ChronicleService.on_species_domesticated(game_data, species,  # Storia della partita (G5).
+			rules.display_name if rules != null else plant_rules.display_name)
 		DebugLogging.print_event("[DOMESTICATION] %s addomesticato per la prima volta" % species)
 		if effects != null:
 			effects.animal_domesticated(species)

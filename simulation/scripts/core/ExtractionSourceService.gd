@@ -71,9 +71,12 @@ static func list_known_sources() -> Array[String]:
 
 
 # Quanto resta nel bersaglio (0 = esaurito, o nessun bersaglio in quella posizione).
+# Roccia dipinta (2026-12-13): una roccia di un affioramento dipinto non ha nulla da estrarre (RockOutcropService).
 static func get_remaining(source: String, macro_state: MacroCellState, position: Vector2i) -> int:
 	match source:
 		SOURCE_ROCK:
+			if RockOutcropService.is_outcrop_rock(macro_state, position):
+				return 0
 			return RockStoneService.get_remaining_stone(macro_state, position)
 		SOURCE_CLAY:
 			return ClayDepositService.get_remaining(macro_state, position)
@@ -88,6 +91,8 @@ static func get_remaining(source: String, macro_state: MacroCellState, position:
 static func extract(source: String, macro_state: MacroCellState, position: Vector2i) -> Dictionary:
 	match source:
 		SOURCE_ROCK:
+			if RockOutcropService.is_outcrop_rock(macro_state, position):
+				return {}
 			return RockStoneService.extract(macro_state, position)
 		SOURCE_CLAY:
 			return ClayDepositService.extract(macro_state, position)

@@ -4,7 +4,8 @@
 
 ; Fortificazioni (2026-12-03, richiesta utente — filone militare): cosa si costruisce per difendersi. Solo dopo Difesa del
 ; villaggio (2026-12-04, richiesta utente: tolte le costruzioni avanzate, ramo militare a sé). Sblocca palizzata e cancello (prima su advanced_paleolithic_
-; constructions); il vallo resta alle costruzioni primitive. Più avanti forse vedetta, siepe di rovi, pali appuntiti.
+; constructions); il vallo resta alle costruzioni primitive. Dal 2026-12-13 (richiesta utente) anche lo Sbarramento sul
+; ruscello, che chiude la cinta sull'acqua. Più avanti forse vedetta, siepe di rovi, pali appuntiti.
 [resource]
 script = ExtResource("1_fortifications")
 id = "fortifications"

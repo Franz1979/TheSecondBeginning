@@ -238,6 +238,32 @@ extends Resource
 # un tratto del ruscello largo 1 (StreamMicrocellService.is_narrow: niente insenature, pozze, fiume né terra). Il ruscello
 # smette di essere un ostacolo al piazzamento solo per questi tipi (BuildingVerificationService, Criterio 13).
 @export var requires_narrow_stream: bool = false
+# Solo sul ruscello, qualunque larghezza (2026-12-13, richiesta utente — Sbarramento sul ruscello): la microcella dev'essere
+# del ruscello (insenature comprese); per questi tipi il ruscello non è un ostacolo al piazzamento (BuildingVerificationService,
+# Criterio 17). Sul guado di pietre no: è già un edificio.
+@export var requires_stream: bool = false
+# Affioramento di rocce (2026-12-13, richiesta utente — Roccia dipinta): > 0 = l'edificio È un gruppo di rocce intere
+# attaccate (anche in diagonale), preso dalla roccia cliccata verso le più vicine (RockOutcropService.collect_group), con
+# almeno questo numero di rocce; forma irregolare (Building.rock_cells). Le sue rocce non si estraggono più. 0 = edificio
+# normale.
+@export var rock_outcrop_min_rocks: int = 0
+# Rocce prese al massimo (2026-12-13, richiesta utente: 12): oltre, solo le più vicine a quella cliccata.
+@export var rock_outcrop_max_rocks: int = 12
+# Mai demolibile (2026-12-13, richiesta utente — Roccia dipinta): finito, niente Demolisci (pannello, modalità di
+# demolizione, BuildingLifecycleService.mark_for_demolition). Il cantiere si può ancora annullare.
+@export var demolishable: bool = true
+# Coesione a fine anno per ogni roccia dell'affioramento (2026-12-13, richiesta utente — Roccia dipinta): al villaggio
+# dell'edificio, solo se finito e vivo (Integrità almeno rock_outcrop_alive_ratio). 0 = nessun effetto.
+# Letto da VillageCohesionService.apply_annual_outcrop_gain.
+@export var cohesion_per_rock_per_year: float = 0.0
+@export var rock_outcrop_alive_ratio: float = 0.5
+# Raggi che crescono con le rocce dell'affioramento (2026-12-13, Roccia dipinta): raggio base = cultural_radius /
+# religious_radius + floor(rocce × questo valore) (InfluenceService.get_base_radius). 0 = raggio fisso come sempre.
+@export var cultural_radius_per_rock: float = 0.0
+@export var religious_radius_per_rock: float = 0.0
+# Punti di influenza CULTURALE per ogni punto di lavoro di riparazione (2026-12-13, Roccia dipinta: ripassare le pitture,
+# 1 punto ogni 20 di lavoro = 0.05). Letto da RepairAction. 0 = la riparazione non dà punti.
+@export var repair_cultural_points_per_labor: float = 0.0
 
 # Controlla SOLO il Criterio 7 di BuildingVerificationService (la porta non può affacciarsi su
 # terreno ostacolato/ignoto) — un edificio senza porta (es. una futura fontana) semplicemente non
@@ -273,6 +299,14 @@ extends Resource
 # base, sempre entro influence_max_multiplier; il 10% della soglia superiore della fascia è anche la perdita annua senza
 # riti (InfluenceService). Vale per tutti e tre i tipi.
 @export var influence_level_thresholds: Array[float] = [100.0, 300.0, 600.0, 1000.0, 2000.0]
+
+# Territorio del villaggio (2026-12-12, richiesta utente — VillageTerritoryService): l'edificio conta nel territorio di
+# quel tipo d'influenza. Di partenza tutti accesi; le eccezioni si spengono nel .tres (campi, prato, orto e vie di
+# passaggio solo politici; macerie in nessuno). Le vie di passaggio (Category.MOVEMENT) fanno una striscia lungo il
+# percorso invece di allargare il contorno.
+@export var territory_political: bool = true
+@export var territory_cultural: bool = true
+@export var territory_religious: bool = true
 
 # Unicità (2026-09-07, richiesta utente; dal 2026-10-26 per TIPO, prima "un qualunque centro villaggio") — al più UN
 # edificio di questo tipo (cantiere compreso) in tutta la partita: cerchio di sassi, cerchio del consiglio. Controllato da
@@ -504,3 +538,7 @@ func can_be_village_center() -> bool:
 # Attrezzi che l'Attrezzeria accetta oltre a quelli delle ricette (2026-11-13, richiesta utente — attrezzeria del
 # magazzino: la Capanna di stoccaggio tiene i vasi da semi, ["seed_jar"]). Vuoto = solo la regola delle ricette.
 @export var toolkit_extra_tools: Array[String] = []
+# Scorta di ingredienti nei vasi da semi (2026-12-11, richiesta utente — il forno: IngredientStockService): gli
+# ingredienti delle ricette tenuti nei vasi (semola, farine) restano nella postazione oltre l'ordine, a un livello per
+# ingrediente (i vasi divisi tra loro), riportati pieni quando scendono sotto la metà.
+@export var ingredient_stock: bool = false

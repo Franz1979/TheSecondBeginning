@@ -690,6 +690,7 @@ func _add_field_care_rows(box: VBoxContainer) -> void:
 	picker.select(maxi(picker.get_item_index(game_data.stock_field_care_remedy), 0))
 	picker.item_selected.connect(func(index: int) -> void:
 		game_data.stock_field_care_remedy = picker.get_item_id(index)
+		FieldFertilityService.reevaluate_all(game_data, _world)
 	)
 	row.add_child(picker)
 	box.add_child(row)
@@ -699,6 +700,7 @@ func _add_field_care_rows(box: VBoxContainer) -> void:
 	threshold_row.add_child(_row_label(tr("warehouse_rule_field_care_threshold"), threshold_row.tooltip_text))
 	threshold_row.add_child(WarehousePanel.build_level_field(game_data.stock_field_care_threshold, func(threshold: int) -> void:
 		game_data.stock_field_care_threshold = threshold
+		FieldFertilityService.reevaluate_all(game_data, _world)
 	, "field_care_threshold_tooltip", 5, 0, true, WarehousePanel.LEVEL_NONE_TEXT, 100))
 	box.add_child(threshold_row)
 

@@ -1,0 +1,23 @@
+[gd_resource type="Resource" script_class="TraditionRules" format=3]
+
+[ext_resource type="Script" path="res://gameplay/traditions/scripts/TraditionRules.gd" id="1_tradition"]
+
+[resource]
+script = ExtResource("1_tradition")
+id = "chief_eligibility"
+display_name = "tradition_chief_eligibility_name"
+description = "tradition_chief_eligibility_description"
+option_ids = Array[String](["men", "women", "anyone"])
+option_names = Array[String](["tradition_chief_eligibility_men", "tradition_chief_eligibility_women", "tradition_chief_eligibility_anyone"])
+option_descriptions = Array[String](["tradition_chief_eligibility_men_description", "tradition_chief_eligibility_women_description", "tradition_chief_eligibility_anyone_description"])
+default_option = "anyone"
+required_idea_id = "village_chief"
+is_changeable = true
+change_effects = {
+"anyone>men": {"male": 100.0, "female": -250.0, "old": 0.0, "cohesion": -1.0},
+"anyone>women": {"male": -250.0, "female": 100.0, "old": 0.0, "cohesion": -1.0},
+"men>anyone": {"male": -150.0, "female": 150.0, "old": -50.0, "cohesion": 0.0},
+"women>anyone": {"male": 150.0, "female": -150.0, "old": -50.0, "cohesion": 0.0},
+"men>women": {"male": -250.0, "female": 150.0, "old": -50.0, "cohesion": -1.0},
+"women>men": {"male": 150.0, "female": -250.0, "old": -50.0, "cohesion": -1.0}
+}

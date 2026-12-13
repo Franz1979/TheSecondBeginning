@@ -24,11 +24,21 @@ custom_minimum_size = Vector2(680, 680)
 layout_mode = 2
 size_flags_vertical = 3
 
-[node name="EventsTab" type="ScrollContainer" parent="MarginContainer/VBoxContainer/TabContainer"]
+[node name="EventsTab" type="VBoxContainer" parent="MarginContainer/VBoxContainer/TabContainer"]
 layout_mode = 2
+
+[node name="SizeFilterBar" type="HFlowContainer" parent="MarginContainer/VBoxContainer/TabContainer/EventsTab"]
+layout_mode = 2
+
+[node name="CategoryFilterBar" type="HFlowContainer" parent="MarginContainer/VBoxContainer/TabContainer/EventsTab"]
+layout_mode = 2
+
+[node name="EventsScroll" type="ScrollContainer" parent="MarginContainer/VBoxContainer/TabContainer/EventsTab"]
+layout_mode = 2
+size_flags_vertical = 3
 horizontal_scroll_mode = 0
 
-[node name="EventsList" type="VBoxContainer" parent="MarginContainer/VBoxContainer/TabContainer/EventsTab"]
+[node name="EventsList" type="VBoxContainer" parent="MarginContainer/VBoxContainer/TabContainer/EventsTab/EventsScroll"]
 layout_mode = 2
 size_flags_horizontal = 3
 
@@ -38,6 +48,15 @@ layout_mode = 2
 horizontal_scroll_mode = 0
 
 [node name="ChiefsList" type="VBoxContainer" parent="MarginContainer/VBoxContainer/TabContainer/ChiefsTab"]
+layout_mode = 2
+size_flags_horizontal = 3
+
+[node name="TraditionsTab" type="ScrollContainer" parent="MarginContainer/VBoxContainer/TabContainer"]
+visible = false
+layout_mode = 2
+horizontal_scroll_mode = 0
+
+[node name="TraditionsList" type="VBoxContainer" parent="MarginContainer/VBoxContainer/TabContainer/TraditionsTab"]
 layout_mode = 2
 size_flags_horizontal = 3
 

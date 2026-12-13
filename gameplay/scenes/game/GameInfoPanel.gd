@@ -107,9 +107,10 @@ var map_layers_icon: LayersIcon = null
 
 # Campanella "In sospeso" (2026-12-08, richiesta utente — prima una scheda in fondo alle linguette): in fondo a destra della
 # riga del governo, fuori dalle colonne allineate alle schede (non è uno slot di IconButtonRow). Il clic manda
-# action_pressed(PENDING_ACTION_ID) come gli altri bottoni della riga; GameScene apre/chiude il cassetto. Numero delle voci
+# action_pressed(PENDING_ACTION_ID) come gli altri bottoni della riga; GameScene apre/chiude la scheda "In sospeso" delle
+# schede qui sotto (GameInfoTabs.TAB_PENDING, linguetta nascosta; 2026-12-13, prima un cassetto). Numero delle voci
 # accanto all'icona (set_pending_count) e lampeggio 🔔/❗ quando entra una voce nuova (start_pending_blink), fermato e
-# bottone evidenziato a cassetto aperto (set_pending_open).
+# bottone evidenziato a scheda aperta (set_pending_open).
 const PENDING_ACTION_ID := &"pending"
 const PENDING_ICON := "🔔"
 const PENDING_BLINK_ICON := "❗"
@@ -212,7 +213,7 @@ func _build_pending_button() -> void:
 	pending_button.toggle_mode = true
 	pending_button.tooltip_text = TooltipText.wrap(tr("game_info_tab_pending"))
 	pending_button.pressed.connect(func() -> void:
-		# Evidenziato solo se il cassetto si apre davvero (lo decide GameScene con set_pending_open).
+		# Evidenziato solo se la scheda si apre davvero (lo decide GameScene con set_pending_open).
 		pending_button.set_pressed_no_signal(_pending_open)
 		primary_actions_bar.action_pressed.emit(PENDING_ACTION_ID)
 	)
@@ -232,7 +233,7 @@ func set_pending_count(count: int) -> void:
 	_refresh_pending_button()
 
 
-# Cassetto "In sospeso" aperto o chiuso: bottone evidenziato, e aprendolo il lampeggio si ferma.
+# Scheda "In sospeso" aperta o chiusa: bottone evidenziato, e aprendolo il lampeggio si ferma.
 func set_pending_open(open: bool) -> void:
 	_pending_open = open
 	if pending_button != null:
@@ -241,7 +242,7 @@ func set_pending_open(open: bool) -> void:
 		_stop_pending_blink()
 
 
-# Lampeggio 🔔/❗ per qualche secondo (voce nuova). Nessun effetto a cassetto aperto.
+# Lampeggio 🔔/❗ per qualche secondo (voce nuova). Nessun effetto a scheda aperta.
 func start_pending_blink() -> void:
 	if _pending_open or _pending_blink_timer == null:
 		return

@@ -38,10 +38,18 @@ const MAX_HEIGHT_RATIO: float = 0.9
 # si apre sulla richiesta (info "demand"): Diamo (spento, passo 2), Offriamo di meno (spento: serve il Capo villaggio),
 # Rifiutiamo (refuse_requested) e Chiudi. I pulsanti si rifanno a ogni vista (_set_buttons).
 const BUTTON_HEIGHT: int = 32
+# Contenuto che scorre (2026-12-12, prova dell'utente: con una richiesta lunga la finestra superava lo schermo e Chiudi
+# restava fuori): righe e quadranti in uno ScrollContainer, pulsanti sempre sotto e visibili. Quando scorre la finestra si
+# allarga della barra di scorrimento, così le righe non si tagliano.
+const SCROLLBAR_WIDTH: int = 14
 
 signal talk_requested(party_id: int)
 signal refuse_requested(party_id: int)
 signal accept_requested(party_id: int)
+# Contrattiamo (2026-12-12, passo C2): GameScene apre BandOfferDialog.
+signal bargain_requested(party_id: int)
+# Mostrati in forze (2026-12-12, passo 1): GameScene chiama a raccolta (BandShowForceService.call_to_arms).
+signal show_force_requested(party_id: int)
 
 var _party_id: int = -1
 var _info: Dictionary = {}
@@ -50,6 +58,7 @@ var _close_button: Button
 var _close_separator: HSeparator
 var _margin: MarginContainer
 var _content: VBoxContainer
+var _scroll: ScrollContainer
 
 
 func _init() -> void:
@@ -78,7 +87,10 @@ func _ready() -> void:
 	# Righe sulla banda, rifatte a ogni apertura (open_band).
 	_content = VBoxContainer.new()
 	_content.add_theme_constant_override("separation", 6)
-	box.add_child(_content)
+	_scroll = ScrollContainer.new()
+	_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	box.add_child(_scroll)
+	_scroll.add_child(_content)
 
 	# Scelte della vista corrente (_set_buttons).
 	_buttons = VBoxContainer.new()
@@ -124,11 +136,25 @@ func open_band(party_id: int, info: Dictionary = {}) -> void:
 # chiude la finestra).
 func _show_main_buttons() -> void:
 	var going := bool(_info.get("talking", false))
+	# Dopo Mostrati in forze (2026-12-12) non si tratta più: o fuggono o attaccano.
+	var shown := bool(_info.get("show_force_called", false))
+	# Banda che non tratta (2026-12-13): Parlaci spento col perché.
+	var no_talk := bool(_info.get("refuses_talk", false))
+	var talk_tooltip := tr("band_option_talk_tooltip")
+	if going:
+		talk_tooltip = tr("band_option_talk_going")
+	elif no_talk:
+		talk_tooltip += "\n\n" + tr("band_option_talk_no_talk")
+	elif shown:
+		talk_tooltip += "\n\n" + tr("band_talk_after_show")
 	_set_buttons([
-		{"key": "band_option_talk", "disabled": going,
-			"tooltip": tr("band_option_talk_going") if going else tr("band_option_talk_tooltip"),
+		{"key": "band_option_talk", "disabled": going or shown or no_talk,
+			"tooltip": talk_tooltip,
 			"action": func() -> void: talk_requested.emit(_party_id)},
-		{"key": "band_option_show_force", "disabled": true, "tooltip": _chief_tooltip("band_option_show_force_tooltip")},
+		# Mostrati in forze (2026-12-12, passo 1): al posto di Parlaci; spento col perché (idea, capo, già fatto, nessuno).
+		{"key": "band_option_show_force", "disabled": going or String(_info.get("show_force_rejection", "")) != "",
+			"tooltip": _show_force_tooltip(going),
+			"action": func() -> void: show_force_requested.emit(_party_id)},
 		{"key": "band_option_ignore", "action": hide},
 	])
 
@@ -148,7 +174,10 @@ func _show_demand_buttons() -> void:
 			"tooltip": tr("band_demand_give_tooltip") if missing_text == ""
 				else tr("band_demand_give_missing").format({"missing": missing_text}),
 			"action": func() -> void: accept_requested.emit(_party_id)},
-		{"key": "band_demand_offer_less", "disabled": true, "tooltip": _chief_tooltip("band_demand_offer_less_tooltip")},
+		# Contrattiamo (2026-12-12, passi C1-C2): serve che a parlare sia stato il capo; una sola offerta per banda.
+		{"key": "band_demand_offer_less", "disabled": not bool(_info.get("can_bargain", false)),
+			"tooltip": _bargain_tooltip(),
+			"action": func() -> void: bargain_requested.emit(_party_id)},
 		{"key": "band_demand_refuse", "disabled": refused,
 			"tooltip": tr("band_demand_refused_tooltip") if refused else tr("band_demand_refuse_tooltip"),
 			"action": func() -> void: refuse_requested.emit(_party_id)},
@@ -157,6 +186,26 @@ func _show_demand_buttons() -> void:
 		{"key": "band_demand_take_time", "text": tr("band_demand_take_time").format({"days": "%.1f" % float(_info.get("days_left", 0.0))}),
 			"action": hide},
 	])
+
+
+func _show_force_tooltip(going: bool) -> String:
+	var text := tr("band_option_show_force_tooltip")
+	var reason := String(_info.get("show_force_rejection", ""))
+	if going:
+		reason = "band_option_talk_going"
+	return text if reason == "" else text + "\n\n" + tr(reason)
+
+
+# Suggerimento di Contrattiamo: cosa fa, poi perché è spento (manca l'idea, ha parlato un altro, già contrattato).
+func _bargain_tooltip() -> String:
+	var text := tr("band_demand_offer_less_tooltip")
+	if not bool(_info.get("has_chief", false)):
+		return text + "\n\n" + tr("band_option_needs_chief")
+	if bool(_info.get("bargained", false)):
+		return text + "\n\n" + tr("band_demand_offer_less_done")
+	if not bool(_info.get("chief_talked", false)):
+		return text + "\n\n" + tr("band_demand_offer_less_no_chief")
+	return text
 
 
 # Suggerimento di una scelta che chiede il Capo villaggio: cosa farà, poi l'idea che manca (o "in arrivo" se c'è già).
@@ -204,7 +253,8 @@ func _fill_content(info: Dictionary) -> void:
 		_content.add_child(dashes)
 	# Richiesta della banda dopo Parlaci (2026-12-06): in testa, sopra lo stato.
 	if view == "staying" and bool(info.get("talked", false)):
-		_fill_demand(info.get("demand", {}), bool(info.get("refused", false)), info.get("stock", {}))
+		_fill_demand(info.get("demand", {}), bool(info.get("refused", false)), info.get("stock", {}),
+			info.get("delivered", {}) if bool(info.get("accepted", false)) else null)
 		if bool(info.get("accepted", false)):
 			_content.add_child(_line(tr("band_demand_accepted_line").format({"days": "%.1f" % float(info.get("days_left", 0.0))})))
 	if view == "raiding":
@@ -258,6 +308,11 @@ func _fill_content(info: Dictionary) -> void:
 		face.attitude = attitude
 		face.custom_minimum_size = ICON_SIZE
 		_content.add_child(_cell("band_label_attitude", String(info.get("attitude_text", "")), face, TEXT_WIDTH))
+	# Banda che non tratta (2026-12-13): una riga in rosso, in sosta.
+	if view == "staying" and bool(info.get("refuses_talk", false)):
+		var no_talk_line := _line(tr("band_no_talk_line"))
+		no_talk_line.add_theme_color_override("font_color", ALARM_COLOR)
+		_content.add_child(no_talk_line)
 
 
 # Resoconto mentre se ne vanno: esito e bottino totale con le icone. (Morti e feriti verranno con la
@@ -293,13 +348,14 @@ func _fill_report(report: Dictionary) -> void:
 
 
 # Richiesta dopo Parlaci (2026-12-06): cosa chiedono con le icone, o che non c'è nulla che vogliano; se rifiutata, lo dice.
-# `stock`: quanto ne abbiamo (2026-12-06, richiesta utente), accanto a ogni voce.
-func _fill_demand(demand: Dictionary, refused: bool, stock: Dictionary) -> void:
+# `stock`: quanto ne abbiamo (2026-12-06, richiesta utente), accanto a ogni voce. `delivered` (Dictionary solo dopo
+# Accettiamo, 2026-12-12, richiesta utente): al posto di quanto ne abbiamo, quanti portati e quanti mancano.
+func _fill_demand(demand: Dictionary, refused: bool, stock: Dictionary, delivered: Variant = null) -> void:
 	if demand.is_empty():
 		_content.add_child(_line(tr("band_demand_nothing")))
 	else:
 		_content.add_child(_line(tr("band_demand_intro")))
-		_content.add_child(_resource_flow(demand, stock))
+		_content.add_child(_resource_flow(demand, stock, delivered))
 	if refused:
 		var line := _line(tr("band_demand_refused_line"))
 		line.add_theme_color_override("font_color", ALARM_COLOR)
@@ -310,8 +366,9 @@ func _fill_demand(demand: Dictionary, refused: bool, stock: Dictionary) -> void:
 
 
 # Risorse con icona e quantità, a capo quando serve.
-# `stock` (facoltativo): "(ne abbiamo N)" dopo ogni voce.
-func _resource_flow(resources: Dictionary, stock: Dictionary = {}) -> HFlowContainer:
+# `stock` (facoltativo): "(ne abbiamo N)" dopo ogni voce. `delivered` (Dictionary, facoltativo): al suo posto "(portati N,
+# mancano M)" o "(portati tutti)".
+func _resource_flow(resources: Dictionary, stock: Dictionary = {}, delivered: Variant = null) -> HFlowContainer:
 	var flow := HFlowContainer.new()
 	flow.add_theme_constant_override("h_separation", 14)
 	flow.add_theme_constant_override("v_separation", 6)
@@ -325,7 +382,12 @@ func _resource_flow(resources: Dictionary, stock: Dictionary = {}) -> HFlowConta
 			item.add_child(icon)
 		var amount := Label.new()
 		amount.text = "%d %s" % [int(resources[resource_name]), IconRegistry.get_resource_display_name(String(resource_name))]
-		if not stock.is_empty():
+		if delivered is Dictionary:
+			var brought := int((delivered as Dictionary).get(resource_name, 0))
+			var left := int(resources[resource_name]) - brought
+			amount.text += " " + (tr("band_demand_delivered_all") if left <= 0
+				else tr("band_demand_delivered").format({"brought": brought, "left": left}))
+		elif not stock.is_empty():
 			amount.text += " " + tr("band_demand_stock").format({"count": int(stock.get(resource_name, 0))})
 		item.add_child(amount)
 		flow.add_child(item)
@@ -373,9 +435,18 @@ func _fit_height() -> void:
 	if not visible:
 		return
 	var max_height := int(float(get_parent().get_viewport().get_visible_rect().size.y) * MAX_HEIGHT_RATIO)
-	var wanted := clampi(int(ceil(_margin.get_combined_minimum_size().y)), DIALOG_MIN_HEIGHT, maxi(DIALOG_MIN_HEIGHT, max_height))
-	if wanted != size.y:
-		size = Vector2i(DIALOG_WIDTH, wanted)
+	var content_height := ceilf(_content.get_combined_minimum_size().y)
+	# Tutto il resto (margini, pulsanti): l'altezza minima della finestra senza il contenuto.
+	_scroll.custom_minimum_size = Vector2.ZERO
+	var others := ceilf(_margin.get_combined_minimum_size().y)
+	var scroll_height := minf(content_height, maxf(0.0, float(max_height) - others))
+	var scrolling := scroll_height < content_height
+	_scroll.custom_minimum_size = Vector2(0, scroll_height)
+	_scroll.scroll_vertical = 0
+	var wanted := clampi(int(others + scroll_height), DIALOG_MIN_HEIGHT, maxi(DIALOG_MIN_HEIGHT, max_height))
+	var width := DIALOG_WIDTH + (SCROLLBAR_WIDTH if scrolling else 0)
+	if wanted != size.y or width != size.x:
+		size = Vector2i(width, wanted)
 		move_to_center()
 
 

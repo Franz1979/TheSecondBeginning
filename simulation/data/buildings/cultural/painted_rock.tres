@@ -1,0 +1,38 @@
+[gd_resource type="Resource" script_class="BuildingRules" format=3]
+
+[ext_resource type="Script" uid="uid://b8pl3yflicmtn" path="res://simulation/scripts/core/BuildingRules.gd" id="1_painted_rock"]
+
+; Roccia dipinta (2026-12-13, richiesta utente — Pitture rupestri, passo 1): l'edificio è un affioramento di 4-12 rocce
+; intere attaccate (rock_outcrop_*), forma irregolare (Building.rock_cells); le sue rocce non si estraggono più. Nessun
+; materiale, né per il cantiere né per la costruzione; molto lavoro (provvisorio: per roccia al passo 2). Mai demolibile
+; finita, non brucia. Le pitture sbiadiscono (2026-12-13, richiesta utente): lifespan 5 anni, si ripassano con la riparazione;
+; a Integrità zero "crolla" senza macerie: l'edificio sparisce e le rocce tornano normali ed estraibili. Effetti (2026-12-13,
+; richiesta utente): raggio culturale 2 + rocce/2 e religioso (propiziatorio) 2 + rocce/4, punti culturali dalla ripassata
+; (1 ogni 20 di lavoro), coesione +0,1 per roccia a fine anno e pensieri a chi passeggia o esplora vicino (InspirationService).
+[resource]
+script = ExtResource("1_painted_rock")
+building_name = "building_painted_rock"
+category = 8
+required_idea_id = "cave_painting"
+min_construction_days = 3
+required_labor = 4000
+setup_site_material_per_cell = 0
+lifespan_years = 5
+leaves_rubble = false
+max_durability = 500
+defense = 50
+required_space = 1
+buildable_on_stone = true
+rock_outcrop_min_rocks = 4
+rock_outcrop_max_rocks = 12
+demolishable = false
+cohesion_per_rock_per_year = 0.1
+rock_outcrop_alive_ratio = 0.5
+cultural_radius_per_rock = 0.5
+religious_radius_per_rock = 0.25
+repair_cultural_points_per_labor = 0.05
+non_flammable = true
+has_door = false
+visibility_radius = 3
+cultural_radius = 2
+religious_radius = 2

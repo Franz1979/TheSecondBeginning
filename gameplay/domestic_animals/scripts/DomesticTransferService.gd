@@ -104,6 +104,8 @@ static func plan_no_room_slaughter(ctx: GameContext, effects: GameEffects) -> vo
 			if not before.has(animal.id):
 				new_marks += 1
 				shelter_id = animal.building_id
+				DebugLogging.print_birth("[NASCITE] %s #%d da macellare: nessun posto negli edifici d'allevamento (%d in attesa, %d posti)" % [
+					species, animal.id, waiting.size(), room])
 		DebugLogging.print_event("[DOMESTIC] %s: %d in attesa, %d posti d'allevamento, %d da macellare (%d nuovi)" % [
 			species, waiting.size(), room, excess.size(), new_marks])
 		if new_marks > 0 and effects != null:

@@ -1866,6 +1866,11 @@ func _draw_buildings(canvas: CanvasItem) -> void:
 			var ford_angle := StreamMicrocellService.ford_angle(_stream_positions, entry.get("position", Vector2i.ZERO))
 			PlaceholderBuildingShapes.draw(canvas, building_type_name, ground, false, 1.0, GameTypes.Direction.SOUTH, ford_angle)
 			continue
+		# Roccia dipinta (2026-12-13, passo 1 — provvisorio): le rocce restano quelle di sempre, sopra ognuna i segni.
+		if building_type_name == PaintedRockShape.TYPE:
+			for rock: Vector2i in entry.get("rock_cells", []):
+				PaintedRockShape.draw_marks(canvas, (Vector2(rock) + Vector2(0.5, 0.5)) * CELL_SIZE, rock)
+			continue
 		if PlaceholderBuildingShapes.TYPES.has(building_type_name):
 			PlaceholderBuildingShapes.draw(canvas, building_type_name, ground, false, 1.0, entry.get("rotation", GameTypes.Direction.SOUTH))
 			# Stalla (2026-11-19): il segno della specie tenuta sul tetto.

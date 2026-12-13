@@ -84,6 +84,8 @@ map_legend_trap_fish_trap,Nassa
 map_legend_trap_drop_basket,Cesta a caduta
 map_legend_trap_hunting_funnel,Imbuto di caccia
 map_legend_trap_broken,"Trappola rotta (colore del tipo, spento)"
+map_legend_resources_none,Nessuna risorsa conosciuta nella parte esplorata di questa zona.
+map_legend_resources_hint,Clicca per vederla sulla mappa (sbiadita: adesso è finita)
 map_legend_water_band,Fascia senza sete: qui non si perde acqua
 map_legend_water_access,Riva: si beve e si riempie l'otre
 map_legend_water_shelter,Tettoia delle giare con acqua: si beve
@@ -149,8 +151,13 @@ task_assignment_tooltip,Assegnazione
 task_assignment_dialog_title,Assegnazione compiti
 task_assignment_list_section,In coda
 task_assignment_list_section_count,In coda · {count} lavori
+task_assignment_list_section_count_ready,In coda · {count} lavori ({ready} assegnabili)
 task_assignment_list_empty,Nessun compito in coda
+task_assignment_list_empty_assignable,Nessun lavoro assegnabile: tutti quelli in coda sono fermi o bloccati.
+task_assignment_assignable_only_tooltip,Nasconde i lavori che adesso nessuno può prendere: quelli fermi e quelli bloccati da te.
+task_assignment_assignable_only,Mostra solo\nassegnabili
 task_assignment_lock,Blocca
+task_assignment_lock_group_tooltip,Blocca tutti i {count} lavori del gruppo.
 task_assignment_unlock,Sblocca
 task_assignment_locked,Bloccato
 task_assignment_waiting,In attesa di assegnazione
@@ -248,6 +255,9 @@ build_bar_earthwork_tooltip,Vallo di terra
 building_palisade,Palizzata
 build_bar_palisade_tooltip,Palizzata
 build_bar_palisade_description,Pali appuntiti piantati in un argine di terra.
+building_stream_barrier,Sbarramento sul ruscello
+build_bar_stream_barrier_tooltip,"Sbarramento sul ruscello: pali piantati nel letto del ruscello, l'acqua passa e le persone no. Chiude la cinta dove incontra un ruscello. Si fa solo sull'acqua del ruscello, mai sul guado; cede prima della palizzata"
+build_bar_stream_barrier_description,Pali legati piantati nel letto del ruscello.
 building_gate,Cancello
 build_bar_gate_tooltip,Cancello
 build_bar_gate_description,"Varco nella cinta con due ante: aperto si passa, chiuso no."
@@ -573,16 +583,16 @@ building_status_demolition_in_progress,In demolizione
 build_bar_demolish_tooltip,Demolisci: scegli un edificio sulla mappa. Resta in funzione finché un pipottino non inizia a demolirlo (clic destro con un pipottino selezionato).
 demolish_pick_banner_text,🧨 Demolisci: clicca un edificio (Esc per annullare)
 building_demolish_button,Demolisci
-building_influence_political_tooltip,"Influenza politica: raggio {radius}"
-building_influence_political_none_tooltip,Nessuna influenza politica
-building_influence_cultural_tooltip,"Influenza culturale: raggio {radius}"
-building_influence_cultural_none_tooltip,Nessuna influenza culturale
-building_influence_religious_tooltip,"Influenza religiosa: raggio {radius} · Sacralità {points} / {next}"
-building_influence_religious_none_tooltip,Nessuna influenza religiosa
-building_influence_religious_max_tooltip,"Influenza religiosa: raggio {radius} · Sacralità {points}"
-building_influence_no_rite_tooltip,Nessun rito da oltre un anno: −{loss} sacralità all'anno
-notification_influence_religious_level_up,"{building}: l'influenza religiosa sale a raggio {radius}."
-notification_influence_religious_level_down,"{building}: l'influenza religiosa scende a raggio {radius}."
+building_influence_political_tooltip,Copertura politica: raggio {radius}
+building_influence_political_none_tooltip,Nessuna copertura politica
+building_influence_cultural_tooltip,Copertura culturale: raggio {radius}
+building_influence_cultural_none_tooltip,Nessuna copertura culturale
+building_influence_religious_tooltip,Copertura religiosa: raggio {radius} → {next_radius} ({points}/{next})
+building_influence_religious_none_tooltip,Nessuna copertura religiosa
+building_influence_religious_max_tooltip,Copertura religiosa: raggio {radius} (max)
+building_influence_no_rite_tooltip,Nessun rito da oltre un anno: la copertura perde {loss} punti all'anno
+notification_influence_religious_level_up,{building}: la copertura religiosa sale a raggio {radius}.
+notification_influence_religious_level_down,{building}: la copertura religiosa scende a raggio {radius}.
 notification_auto_progress_completed,{building}: {resource} ×{quantity} pronta
 notification_processing_station_full,{building} pieno: {resource} portata in magazzino
 building_cancel_site_button,Annulla cantiere
@@ -596,7 +606,7 @@ building_not_yet_built,Non ancora costruito
 building_built_year_unknown,Costruito: anno non noto
 building_stored_label,Immagazzinato: {entries}
 building_residents_caption,Residenti
-building_influence_received_label,"Influenza ricevuta: {types}"
+building_influence_received_label,Copertura ricevuta: {types}
 building_influence_received_none,nessuna
 building_heating_label,Riscaldamento: {state}
 building_soup_none,Zuppa di midollo e semi tostati: nessuna
@@ -932,6 +942,8 @@ building_info_production_multipliers,"Lavoro ×{labor}, combustibile ×{fuel}"
 building_info_max_durability,Integrità massima: {value}
 building_info_political_radius,Raggio politico: {radius}
 building_info_cultural_radius,Raggio culturale: {radius}
+building_info_cultural_radius_per_rock,Raggio culturale: {radius} + 1 ogni {rocks} rocce
+building_info_religious_radius_per_rock,Raggio religioso: {radius} + 1 ogni {rocks} rocce
 help_explore_task,"assegna il compito Esplorazione all'individuo selezionato: due tratti in direzione casuale, guardandosi intorno, e ritorno al punto di partenza (non per i bambini)"
 task_activity_explore,esplorare
 task_activity_talk,chiacchierare
@@ -974,8 +986,8 @@ task_bury_activity_funeral,Funerale di {name}
 building_info_burial_capacity,Capienza: {max} sepolti
 building_buried_entry,{name} · anno {year}
 building_info_ossuary,"Ossario: le ossa di {count} defunti, risistemate dopo {years} anni"
-building_sacredness,Sacralità {points} / {next} · raggio {radius} (+{bonus})
-building_sacredness_max,Sacralità {points} · raggio {radius} (+{bonus})
+building_sacredness,Copertura religiosa: raggio {radius} → {next_radius} ({points}/{next})
+building_sacredness_max,Copertura religiosa: raggio {radius} (max)
 building_sacredness_radius,Raggio: {radius} (+{bonus})
 building_info_religious_radius_range,"Raggio religioso: base {base}, massimo {max}"
 task_procession_name,Corteo
@@ -1000,13 +1012,15 @@ building_assign_production_worker_button,Assegna
 building_assign_production_worker_tooltip,Scegli chi riprenderà questo ordine
 produce_keep_for_building_checkbox,Tieni per l'edificio
 produce_keep_for_building_tooltip,"Gli attrezzi prodotti vanno nell'Attrezzeria dell'edificio, se c'è posto"
-toolkit_caption,Attrezzeria: {used} di {types} tipi di attrezzo
+toolkit_caption,Attrezzeria: {types} tipi di attrezzo accettati
+toolkit_caption_single,Attrezzeria
 toolkit_empty,vuota
 toolkit_click_to_return,Clic: rimetti nel magazzino
 toolkit_click_to_store,Clic: sposta un pezzo nell'Attrezzeria
 toolkit_reject_full,Nell'Attrezzeria non c'è posto per {tool}.
 toolkit_reject_storage_full,Nel magazzino non c'è posto per {tool}.
-building_info_toolkit,"Attrezzeria: {types} tipi di attrezzo, {units} pezzi ciascuno"
+building_info_toolkit,"Attrezzeria: {types} tipi di attrezzo accettati, {units} pezzi ciascuno"
+building_info_toolkit_single,Attrezzeria: {units} pezzi
 building_info_toolkit_usage,Chi lavora qui usa gli attrezzi dell'edificio
 toolkit_tooltip_count_one,{name} · 1 pezzo
 toolkit_tooltip_count,{name} · {count} pezzi
@@ -1446,6 +1460,7 @@ pending_stock_bedding_blocked,"Lettiera piena, o nessun magazzino con la paglia"
 pending_stock_manure_blocked,"Niente letame da portare via, o nessun letamaio né Fossa con posto"
 pending_stock_live_product_blocked,"Niente da raccogliere, o nessun magazzino con posto"
 pending_stock_field_seed_blocked,"Capanno pieno, o nessun magazzino con questi semi"
+pending_stock_ingredient_blocked,"Vasi della postazione pieni, o nessun magazzino con questo ingrediente"
 pending_stock_field_seed_remove_blocked,Nessun magazzino con posto per questi semi
 warehouse_food_days_name,Cibo
 warehouse_food_days_auto_tooltip,"Giorni di autonomia minimi: sotto questo valore il magazzino fa cuocere la carne cruda libera (oltre quella per le lavorazioni) e poi raccogliere qualsiasi cibo nelle zone di lavoro. Il cibo già in lavorazione conta come in arrivo."
@@ -1527,7 +1542,7 @@ pending_village_without_center,{village}: senza centro
 pending_village_without_center_detail,Costruisci un nuovo Cerchio di sassi per ripristinarlo.
 statistics_scope_label,Mostra:
 statistics_scope_folk,{folk} (tutto il popolo)
-statistics_tab_influence,Tradizioni
+statistics_tab_influence,Influenza
 statistics_tab_parameters,Par. vitali
 statistics_caption_current_parameters,Valori medi attuali
 statistics_caption_parameters_per_year,Valori medi per anno
@@ -1610,6 +1625,13 @@ pending_stock_water_missing,"Mancano {count} giare nei magazzini per tenere le t
 building_info_shelter_target_general,Livello voluto:
 building_info_shelter_target_own,Livello voluto:
 building_info_shelter_target_excluded,"Livello voluto: escluso dal WM"
+building_ingredient_stock_title,Quantità nell'edificio:
+building_ingredient_stock_tooltip,"Quanto tenere pronto nel forno: l'acqua nelle giare, semola e farine nei vasi da semi.\nQuando una scende sotto la metà, qualcuno la riporta piena.\nChi cuoce usa prima quello che c'è: va al forno e comincia subito, e porta solo quello che manca.\nOgni quantità si ferma a quello che tengono i contenitori presenti."
+building_ingredient_stock_row_tooltip,"Quanto tenerne pronto nel forno, a passi di un vaso (50).\nCon — niente scorta: arriva solo per l'ordine in corso."
+building_ingredient_stock_default_tooltip,D = parte uguale: i vasi si dividono in parti uguali tra gli ingredienti che puoi già usare.
+building_ingredient_stock_reset_tooltip,Torna alla parte uguale
+building_ingredient_stock_no_jars,Mancano i vasi da semi: arrivano con «Rifornisci le Attrezzerie» nella Gestione scorte.
+building_ingredient_stock_few_jars,Non tutti i vasi da semi ci sono: la scorta si ferma a quello che tengono i vasi presenti.
 building_info_shelter_target_tooltip,"Acqua da tenere in questo edificio. Se scende sotto, all'inventario il WM ordina di riempire le giare che servono (serve un travois). Toccando il valore l'edificio ne prende uno suo al posto del default del villaggio; 0 = il WM lo riempie solo quando un ordine già sull'edificio resta senz'acqua (la tettoia mai). Ogni viaggio riporta una giara piena (400)."
 building_info_shelter_target_reset,Torna al default del villaggio (Gestione scorte)
 warehouse_rule_water_tooltip,"Acqua da tenere negli edifici con le giare, per tipo (tettoia dell'acqua, forno…). Quando un edificio scende sotto il suo livello, all'inventario parte un ordine che riempie le giare che servono (serve un travois). Le tettoie prendono anche giare vuote dal magazzino; gli altri edifici usano solo le giare della loro Attrezzeria. Ogni edificio può avere un livello suo nel suo pannello. 0 = spento: il forno si riempie solo quando a un ordine già sul forno manca acqua, e una ricetta con l'acqua in coda resta ferma finché non lo riempi a mano."
@@ -1617,6 +1639,11 @@ drawer_order_water_row,{building}: riempi {quantity} giare
 pending_stock_water_blocked,Tettoia non disponibile o nessuna giara da riempire
 building_teaching_stump,Ceppo dell'insegnamento
 build_bar_teaching_stump_tooltip,"Ceppo dell'insegnamento: si costruisce dove è stato tagliato un albero, il ceppo diventa il posto dell'anziano"
+building_painted_rock,Roccia dipinta
+build_bar_painted_rock_tooltip,"Roccia dipinta: si fa su un gruppo di almeno 4 rocce intere attaccate (fino a 12), che non si potranno più estrarre. Non si demolisce"
+quarry_reject_painted_rock,Questa roccia è dipinta: non si estrae
+notification_building_not_demolishable,Questo edificio non si può demolire
+build_blocked_needs_rock_outcrop,Servono almeno {min} rocce intere attaccate tra loro, mai toccate dalla cava
 building_category_cultural,Culturale
 building_category_recreational,Ricreativo
 build_blocked_needs_tree_stump,Serve una microcella con almeno un albero tagliato (un ceppo)
@@ -1643,12 +1670,15 @@ job_postponed_material,"Rimandato da {name}: manca {materials}"
 job_held_in_queue,"In coda di {name}: lo fa dopo"
 build_blocked_collect_pebbles_first,Raccogli prima i sassi a terra
 build_blocked_door_obstacle,Davanti alla porta c'è un ostacolo: ruota l'edificio
-building_tradition,Tradizione {points} / {next} · raggio {radius} (+{bonus})
-building_tradition_max,Tradizione {points} · raggio {radius} (+{bonus})
-building_authority,Autorità {points} / {next} · raggio {radius} (+{bonus})
-building_authority_max,Autorità {points} · raggio {radius} (+{bonus})
-building_influence_no_lesson_tooltip,Nessuna lezione da oltre un anno: −{loss} tradizione all'anno
-building_influence_no_meeting_tooltip,Nessuna riunione da oltre un anno: −{loss} autorità all'anno
+building_tradition,Copertura culturale: raggio {radius} → {next_radius} ({points}/{next})
+building_tradition_max,Copertura culturale: raggio {radius} (max)
+building_authority,Copertura politica: raggio {radius} → {next_radius} ({points}/{next})
+building_authority_max,Copertura politica: raggio {radius} (max)
+building_authority_fixed,Copertura politica: raggio {radius}
+building_tradition_fixed,Copertura culturale: raggio {radius}
+building_sacredness_fixed,Copertura religiosa: raggio {radius}
+building_influence_no_lesson_tooltip,Nessuna lezione da oltre un anno: la copertura perde {loss} punti all'anno
+building_influence_no_meeting_tooltip,Nessuna riunione da oltre un anno: la copertura perde {loss} punti all'anno
 task_oral_lesson_name,Insegnamento orale
 material_fuel_label,combustibile
 building_feast_ground,Spiazzo delle feste
@@ -1925,6 +1955,10 @@ chief_election_trust,Fiducia media: {trust}%
 chief_election_trust_tooltip,"Fiducia che il villaggio avrebbe all'inizio in questo capo, in media. Ognuno la sente a modo suo: più il capo lo supera nelle skill dei candidati, più si fida; la famiglia del capo un po' di più."
 chief_election_elect,Eleggi
 chief_election_elect_tooltip,"Eleggi {name} capo del villaggio."
+chief_election_tradition,Tradizione del villaggio:
+chief_election_tradition_tooltip,"Chi può essere eletto capo. Si sceglie ora, alla prima elezione, e si fissa insieme al capo quando premi Eleggi; poi resta la tradizione del villaggio (si vede nella Storia della partita)."
+chief_election_tradition_locked_tooltip,Tradizione già scelta dal villaggio: vale per ogni elezione. Si potrà cambiare col Gran consiglio.
+chief_election_no_candidates,Nessun candidato tra i presenti.
 notification_chief_elected,"{name} è il nuovo capo di {village}"
 individual_chief_title,Capo di {village}
 notification_chief_gone,"Il capo {name} non c'è più: {village} eleggerà un nuovo capo"
@@ -1935,6 +1969,10 @@ notification_political_rite_quarrel,{rite}: la riunione è finita in lite
 notification_star_vigil_clear,"Veglia delle stelle: cielo sereno, il villaggio ha visto le stelle"
 notification_star_vigil_seen_by_guide,"Veglia delle stelle: cielo coperto, ma la guida ha scorto una stella tra le nuvole"
 notification_star_vigil_cloudy,"Veglia delle stelle: cielo coperto, nessuna stella"
+notification_star_vigil_skipped_no_guide,Veglia delle stelle saltata: nessuno sa guidarla. Il villaggio perde fede e coesione
+notification_star_vigil_skipped_not_started,Veglia delle stelle saltata: non è mai cominciata. Il villaggio perde fede e coesione
+notification_star_vigil_skipped_few_people,Veglia delle stelle saltata: troppo pochi al cerchio. Il villaggio perde fede e coesione
+notification_star_vigil_skipped_guide_absent,Veglia delle stelle saltata: la guida non è venuta. Il villaggio perde fede e coesione
 building_selection_village_center,Questo edificio è il centro del villaggio
 individual_loyalty_frozen_tooltip,La fiducia nasce quando il villaggio elegge un capo
 individual_loyalty_child_tooltip,"I bambini non hanno ancora un'opinione sul capo: la fiducia nasce da ragazzi, da quella dei genitori"
@@ -1962,9 +2000,9 @@ star_vigil_next_label,Veglia delle stelle tra {days} giorni
 star_vigil_today_label,Veglia delle stelle oggi
 star_vigil_state_announced,"annunciata, guida {guide}"
 star_vigil_all_seasons,Veglia: tutte le stagioni
-star_vigil_seasons_tooltip,"La Veglia delle stelle si fa da sola l'ultimo giorno di ogni stagione spuntata. In una stagione senza spunta la veglia salta: il villaggio perde un po' di fede e coesione."
+star_vigil_seasons_tooltip,"La Veglia delle stelle si fa da sola l'ultimo giorno di ogni stagione spuntata. In una stagione senza spunta non si fa: nessun beneficio, ma nessuna perdita. Se invece una stagione spuntata salta (nessuna guida, troppo pochi al cerchio), il villaggio perde un po' di fede e coesione."
 star_vigil_state_planned,in programma
-star_vigil_state_skipped,stagione non spuntata: salterà
+star_vigil_state_skipped,stagione non spuntata: non si fa
 star_vigil_state_called,"chiamata: il villaggio va al cerchio, guida {guide}"
 star_vigil_state_running,"in corso, guida {guide}"
 season_winter,Inverno
@@ -2189,7 +2227,7 @@ idea_village_defense,Difesa del villaggio
 idea_village_defense_summary,"Si scopre subendo la prima razzia. Il villaggio impara a difendersi; apre la strada alle Fortificazioni."
 idea_village_defense_description,"Dopo che una banda ci ha portato via il frutto del nostro lavoro, capiamo che non basta lavorare: bisogna anche sapersi difendere."
 idea_fortifications,Fortificazioni
-idea_fortifications_summary,"Sblocca la palizzata e il cancello."
+idea_fortifications_summary,"Sblocca la palizzata, il cancello e lo sbarramento sul ruscello."
 idea_fortifications_description,"Chi ha imparato a difendersi capisce che un recinto di pali robusti tiene lontani i predoni meglio di qualunque guardia."
 idea_advanced_traps,Trappole avanzate
 idea_advanced_traps_summary,"Recinti e trappole che prendono vivi gli animali grossi, da portare al recinto."
@@ -2210,6 +2248,10 @@ building_stable,Stalla
 build_bar_stable_tooltip,Stalla
 build_bar_stable_description,"Stalla coperta di paglia con le pareti d'argilla e un cortile recintato davanti: qui vivono gli animali grossi già addomesticati (capra, pecora, maiale, asino, cavallo, bue), una specie per stalla, scelta nel pannello. Posti secondo la specie: 40 capre o pecore, 30 maiali, 24 asini, 20 cavalli o buoi. Mangiatoia, lettiera e letame come la conigliera. Si costruisce dopo le Trappole avanzate, quando almeno una specie grossa è addomesticata."
 building_info_animal_capacity,"Posti per animali: {capacity}, una sola specie"
+building_info_breeding_source_small,"Gli animali arrivano dalla Tettoia delle gabbie: i piccoli domestici nati lì vengono portati qui. Se qui non c'è posto, vengono macellati."
+building_info_breeding_source_big,"Gli animali arrivano dal Recinto di addomesticazione: i piccoli domestici nati lì vengono portati qui. Se qui non c'è posto, vengono macellati."
+building_kept_breeding_empty_small,Ancora nessun animale: i domestici arriveranno dalla Tettoia delle gabbie
+building_kept_breeding_empty_big,Ancora nessun animale: i domestici arriveranno dal Recinto di addomesticazione
 carried_resource_tooltip_drop_basket,Cesto a caduta
 carried_resource_tooltip_hunting_funnel,Imbuto di caccia
 carried_resource_tooltip_halter,Cavezza
@@ -2228,7 +2270,7 @@ building_kept_species_none,Nessuna
 building_kept_species_any_fixed,Qualunque (ora {species})
 building_kept_species_tooltip,"Specie tenuta qui, una sola. Nessuna: la tettoia resta in piedi ma non accetta animali, e i cesti a caduta non la contano. Qualunque: la decide il primo animale che entra, finché la tettoia non torna vuota. Le catture di altre specie si macellano sul posto."
 building_kept_species_eats,Mangiano: {foods} (calorie per unità).
-building_kept_species_locked_tooltip,"Con animali dentro la specie non si cambia: prima la tettoia deve tornare vuota."
+building_kept_species_locked_tooltip,Con animali dentro la specie non si cambia: prima l'edificio deve tornare vuoto.
 building_kept_animal_row,"{name} {sex}, età {age}"
 idea_animal_husbandry,Allevamento
 idea_animal_husbandry_summary,"Gli animali addomesticati lasciano le gabbie: ogni specie ha il suo edificio, dove mangia, fa i piccoli e sporca. Il fieno li nutrirà d'inverno."
@@ -2291,6 +2333,7 @@ warehouse_rule_field_seeds,Semi nei campi
 warehouse_rule_field_seeds_tooltip,"Once di ogni seme domestico da tenere nel capanno di ogni campo che lo semina: il WM le porta dal granaio e porta via i semi che il capanno non tiene più. Un campo può avere un valore suo. 0 = nessuno."
 warehouse_rule_field_seeds_empty,Nessuna pianta ancora addomesticata.
 drawer_order_field_seed_row,"{building}: capanno, porta {quantity} {resource}"
+drawer_order_ingredient_stock_row,"{building}: scorta, porta {quantity} {resource}"
 drawer_order_field_seed_remove_row,"{building}: capanno, porta via {quantity} {resource}"
 pending_stock_feeder,Mangiatoie da rifornire
 pending_stock_feeder_missing,"Nessun cibo della dieta in magazzino per: {buildings}"
@@ -2316,7 +2359,7 @@ building_field_care_threshold_own,Soglia di fertilità
 field_care_none,Niente
 field_care_fallow,Maggese
 field_care_retill,Rizollatura
-field_care_tooltip,"Cosa fare quando la fertilità del campo, al conto di fine raccolto, è sotto la soglia. Maggese: il campo salta la semina dell'anno che viene e recupera il 20%. Rizollatura: decisa all'inizio della stagione di raccolto; ogni lotto si rizolla col piccone appena mietuto, +30% a campo intero (4 lotti su 8 = +15%). Quando comincia la semina, le rizollature non finite si annullano e non contano."
+field_care_tooltip,"Cosa fare quando la fertilità scende sotto la soglia.\nMaggese: il campo resta senza semina per un anno e la fertilità risale del 20%.\nRizollatura: dopo la mietitura ogni lotto viene rivoltato col piccone, prima della nuova semina. Fino a +30% senza perdere il raccolto. I lotti non finiti in tempo non danno niente.\nNiente: si semina sempre e la fertilità continua a scendere."
 field_care_threshold_tooltip,Fertilità (%) sotto la quale scatta la cura del campo.
 warehouse_rule_field_care,Cura dei campi
 warehouse_rule_field_care_threshold,Soglia di fertilità (%)
@@ -2395,7 +2438,7 @@ discovery_first_band_raid_p2,"Non deve succedere più. Il villaggio scopre la Di
 discovery_first_wild_wheat_title,Grano selvatico
 discovery_first_wild_wheat_p1,"Tra i semi raccolti dall'erba qualcuno nota che alcuni sono più grossi e pesanti degli altri, con una spiga diversa: non è orzo, è grano selvatico."
 discovery_first_wild_wheat_p2,"Si tiene nei vasi da semi, separato dall'orzo, e si può dare agli animali. Un giorno, nell'orto dell'addomesticazione, si potrà provare a renderlo domestico."
-discovery_first_domesticated_barley_gift_p2,"L'orzo ora è domestico e apre la strada a idee nuove. Costruite un orto dell'addomesticazione e seminatelo con l'orzo selvatico: ora darà orzo domestico. Conservatelo nei vasi da semi della Capanna di stoccaggio, dove dura quasi tre anni: servirà a seminare i campi, quando il villaggio scoprirà l'Agricoltura. Nell'orto si possono provare anche gli altri semi selvatici che il villaggio ha imparato a riconoscere: seminandoli anno dopo anno, diventeranno domestici anche loro. Continuate a raccogliere dalle piante selvatiche: in ogni stagione potreste riconoscere semi che prima non distinguevate."
+discovery_first_domesticated_barley_gift_p2,"L'orzo ora è domestico e apre la strada a idee nuove. Costruite un orto dell'addomesticazione e seminatelo con l'orzo selvatico: ora darà orzo domestico. Conservatelo nei vasi da semi della Capanna di stoccaggio, dove dura quasi tre anni: servirà a seminare i campi, quando il villaggio scoprirà l'Agricoltura. Nell'orto si possono provare anche gli altri semi selvatici che il villaggio ha imparato a riconoscere: seminandoli anno dopo anno, diventeranno domestici anche loro. Continuate a raccogliere dalle piante selvatiche: in ogni stagione potreste riconoscere semi che prima non distinguevate. L'avena selvatica non cresce nei prati: spunta come erbaccia vicino alla Fossa dei rifiuti, dove finiscono i semi dei cereali raccolti e mietuti."
 domestic_plant_wheat,Grano
 wild_plant_wheat,Grano selvatico
 carried_resource_tooltip_wild_rye,Segale selvatica
@@ -2413,6 +2456,12 @@ discovery_first_wild_oats_p2,"Cresce come un'erbaccia dove la terra è stata smo
 idea_spinning,Filatura
 idea_spinning_summary,Certe piante hanno fibre lunghe che si torcono in filo.
 idea_spinning_description,"Osservando gli steli delle piante selvatiche, il gruppo nota che alcuni contengono fibre lunghe e resistenti: battute e torte diventano un filo sottile. Si impara a riconoscere il lino."
+idea_weaving,Tessitura
+idea_weaving_summary,I fili intrecciati tra loro diventano stoffe e reti.
+idea_weaving_description,"Incrociando i fili uno sopra e uno sotto, il gruppo scopre che si possono unire in un tessuto: prima piccole strisce e stuoie fatte a mano, poi stoffe più fitte."
+idea_cave_painting,Pitture rupestri
+idea_cave_painting_summary,Sulla roccia si dipingono gli animali e le stelle perché tutti li vedano.
+idea_cave_painting_description,"Con l'ocra e il carbone del fuoco, qualcuno traccia sulla roccia la sagoma di un animale. Gli altri si fermano a guardare: quella parete racconta le cacce, le stelle e gli antenati, e diventa un luogo dove si impara e si prega."
 carried_resource_tooltip_wild_flax,Semi di lino selvatico
 carried_resource_tooltip_flax_rope,Corda di lino
 carried_resource_tooltip_flax_seeds,Semi di lino
@@ -2428,6 +2477,15 @@ domestication_plant_hint_gather,Raccogliendo {resource}: 1 punto ogni {units}.
 domestication_plant_hint_meal,Cucinando la zuppa coi semi: {meal} punti a pentola.
 domestication_plant_hint_product,Facendo {product}: {points} punti l'una.
 domestication_plant_hint_cap,"Così fino a {cap} punti, poi solo nell'orto dell'addomesticazione."
+domestication_soup_points_left,La zuppa con {seed} dà ancora punti: {points}/{cap}.
+domestication_soup_cap_reached,Tetto raggiunto: la zuppa con {seed} non dà più punti.
+domestication_keep_seeds,Tieni i semi per l'orto
+domestication_keep_seeds_tip_what,"Se la spunti, questi semi non finiscono più nelle zuppe né nelle mangiatoie degli animali: restano nei vasi, pronti da seminare nell'orto dell'addomesticazione."
+domestication_keep_seeds_tip_what_done,"Se la spunti, questi semi non finiscono più nelle zuppe né nelle mangiatoie degli animali."
+domestication_keep_seeds_tip_when,Quando conviene: quando le zuppe consumano troppi semi e non te ne restano abbastanza da seminare per far avanzare l'addomesticazione.
+domestication_keep_seeds_tip_no_points,Nella zuppa questi semi non fanno avanzare l'addomesticazione: sono solo cibo.
+domestication_keep_seeds_tip_done,"Specie già addomesticata: l'orto e i campi seminano il seme domestico, quindi di solito non serve."
+domestication_keep_seeds_tip_cost,"Cosa perdi: meno zuppe, quindi meno pasti caldi, che rendono gli abitanti più felici e più sani, e un cibo in meno per gli animali."
 building_info_construction_tools,Per costruire serve: {tools}
 carried_resource_tooltip_digging_stick,Bastone da scavo
 carried_resource_tooltip_flint_sickle,Falcetto di selce
@@ -2607,6 +2665,10 @@ building_kept_move_all,Sposta tutti
 building_kept_move_all_cancel,Annulla spostamento
 building_kept_move_all_tooltip,"Porta tutti gli animali in altre {building} con posto (lavoro Trasferisci animali, riga Allevamento). Ora c'è posto per {fits} su {count}: gli altri restano qui finché non se ne libera. Serve anche per svuotare l'edificio prima di demolirlo."
 building_kept_move_all_cancel_tooltip,"Annulla lo spostamento degli animali non ancora presi in braccio."
+building_kept_slaughter_all,Macella tutti
+building_kept_slaughter_all_cancel,Annulla macellazione
+building_kept_slaughter_all_tooltip,"Ordina di macellare tutti gli animali dell'edificio (lavoro Macella, riga Allevamento). Svuotato l'edificio, puoi cambiarne la specie."
+building_kept_slaughter_all_cancel_tooltip,Annulla la macellazione di tutti gli animali dell'edificio non ancora presi.
 notification_domestic_animal_extinct,"{domestic}: specie estinta, non resta nessun esemplare domestico. Per riaverla cattura vivi degli esemplari selvatici ({wild}) e tienili nella {shelter}: i loro piccoli nasceranno già domestici."
 notification_domestic_plant_extinct,"{domestic}: specie estinta, non resta nessun seme domestico né in magazzino né nei campi. Per riaverla semina {wild} nell'{garden}: la mietitura darà di nuovo il seme domestico."
 options_show_grid,Mostra la griglia delle microcelle
@@ -2641,7 +2703,7 @@ domestic_animals_bedding_days,"Giorni di paglia nelle lettiere"
 domestic_animals_bedding_days_tooltip,"Giorni di paglia che il gestore scorte tiene nelle lettiere di tutti gli edifici di questa specie. All'inventario calcola quanta paglia userebbero tutti i posti e, se sotto, la manda dai magazzini, almeno uno zaino pieno a ogni viaggio. Il lavoro sta nella riga Allevamento. Il singolo edificio può avere un valore suo. 0 = nessun rifornimento."
 carried_resource_tooltip_manure,"Letame"
 building_manure_line,"Letame: {units} / {max}"
-building_manure_tooltip,"Gli animali fanno letame ogni giorno, con o senza lettiera. Al massimo, quello che fanno in più si perde. Il gestore scorte lo fa portare al letamaio più vicino con posto o, se non c'è, alla Fossa dei rifiuti."
+building_manure_tooltip,"Gli animali fanno letame ogni giorno, con o senza lettiera. Se il letame arriva al massimo, quello che fanno in più si perde e l'edificio diventa sporco: gli animali si ammalano e ogni giorno qualcuno può morire (senza lasciare la carcassa). Il gestore scorte lo fa portare al letamaio più vicino con posto o, se non c'è, alla Fossa dei rifiuti."
 building_manure_rate,"Ne fanno {per_day} al giorno: pieno tra ~{days} giorni."
 building_manure_clean_label,"Pulisci oltre (%):"
 building_manure_clean_tooltip,"Percentuale della capienza del letame oltre la quale il gestore scorte manda a pulire questo edificio: si porta via tutto, al letamaio più vicino con posto o alla Fossa dei rifiuti. Il lavoro sta nella riga Allevamento. D = segue il valore della specie (pannello Animali); ↺ = valore di questo edificio (clic per tornare a quello della specie). 0 = esclusa: la pulisci a mano."
@@ -2686,6 +2748,17 @@ advice_cage_shelter_full_p2,"Più punti hai, più a lungo vivono gli animali in 
 advice_cage_shelter_full_tip_slaughter,"Macella i maschi in più e gli animali vecchi, tieni un maschio adulto e femmine giovani: perdi pochi punti ora per non perderne di più dopo."
 advice_cage_shelter_full_tip_threshold,Attiva «Macella oltre» sulla tettoia.
 advice_cage_shelter_full_tip_build,Costruisci un'altra tettoia delle gabbie.
+advice_star_vigil_at_risk_title,La Veglia delle stelle salterà
+advice_star_vigil_at_risk_p1,"Fra {days} giorni, a fine {season}, il villaggio aspetta la Veglia delle stelle, ma oggi salterebbe. Una veglia spuntata che salta costa fede a tutti e coesione al villaggio."
+advice_star_vigil_at_risk_no_guide,"Nessuno può guidarla: serve un adulto maturo o anziano, sano, con Rito almeno {min_skill}. Oggi il più bravo è {name}, con Rito {skill}."
+advice_star_vigil_at_risk_no_guide_nobody,Nessuno può guidarla: nel villaggio non ci sono adulti maturi o anziani.
+advice_star_vigil_at_risk_few_adults,Il villaggio ha solo {adults} adulti sani: per la veglia ne servono almeno {min_adults}.
+advice_star_vigil_at_risk_tip_ritual,"Fai celebrare riti a chi ha più Rito: ogni rito gli dà +3, e +1 a chi assiste."
+advice_star_vigil_at_risk_tip_uncheck,"Se non fai in tempo, togli la spunta della stagione nel pannello del cerchio: perdi i benefici, ma non fede e coesione."
+advice_star_vigil_idle_title,Il cerchio delle stelle è fermo
+advice_star_vigil_idle_p1,"Nessuna stagione è spuntata nel pannello del cerchio, quindi il villaggio non celebra mai la Veglia delle stelle."
+advice_star_vigil_idle_p2,"Una veglia con le stelle porta fede a tutti, coesione, felicità e influenza religiosa. Oggi {name} potrebbe guidarla."
+advice_star_vigil_idle_tip_check,Spunta almeno una stagione nel pannello del cerchio: d'estate il cielo è più spesso sereno.
 advice_tools_all_borrowed_title,Attrezzi tutti in prestito
 advice_tools_all_borrowed_p1,"{name} aspetta un attrezzo per {tools}: nei depositi non ce ne sono, e quelli del villaggio ({count}: {tool_names}) sono in prestito a chi li sta usando."
 advice_tools_all_borrowed_p2,"Chi tiene un attrezzo in prestito lo riporta in deposito solo quando ha finito i lavori che lo usano."
@@ -2693,18 +2766,23 @@ advice_tools_all_borrowed_tip_min,"Alza il minimo in Gestione scorte: il numero 
 advice_tools_all_borrowed_tip_requeue,"Oppure rimetti in coda il lavoro di chi aspetta: lo prenderà chi ha già l'attrezzo."
 advice_tools_all_borrowed_others,{name} e altri {count}
 advice_tools_no_storage_title,Attrezzi senza posto
-advice_tools_no_storage_p1,"{tool_names} ({count} in prestito) non hanno un deposito dove tornare: nessun deposito accetta gli Attrezzi con un riquadro libero."
-advice_tools_no_storage_p2,"Restano nelle cinture di chi li ha presi e mancano a chi dovrebbe usarli."
-advice_tools_no_storage_tip_category,"Abilita la categoria Attrezzi in un altro deposito: ogni tipo di attrezzo occupa un riquadro."
-advice_tools_no_storage_tip_build,"Oppure costruisci un nuovo deposito."
+advice_tools_no_storage_p1,"{tool_names} ({count}): sono in mano agli abitanti e non c'è un magazzino dove riporli, perché nessun magazzino che tiene gli Attrezzi ha uno slot libero."
+advice_tools_no_storage_p2,"Finché non trovano posto, chi li tiene non li rimette a disposizione degli altri."
+advice_tools_no_storage_tip_category,Abilita gli Attrezzi in un altro magazzino (ogni tipo di attrezzo occupa uno slot).
+advice_tools_no_storage_tip_build,Oppure costruisci un nuovo magazzino.
 advice_wild_plants_idle_title,Le piante selvatiche non cambiano da sole
 advice_wild_plants_idle_p1,"Ancora selvatiche: {plants}. Raccogliendole il villaggio impara a conoscerle, ma solo fino a un certo punto: per renderle domestiche bisogna seminarle anno dopo anno nell'orto dell'addomesticazione."
 advice_wild_plants_idle_no_garden,Il villaggio non ha ancora un orto dell'addomesticazione.
 advice_wild_plants_idle_no_seeds,"L'orto c'è, ma nei vasi da semi non ci sono semi selvatici da seminare."
 advice_wild_plants_idle_idle_garden,"L'orto è vuoto, ma nei vasi ci sono semi selvatici pronti."
 advice_wild_plants_idle_tip_build,Costruisci un Orto dell'addomesticazione.
-advice_wild_plants_idle_tip_gather,Raccogli i semi selvatici dall'erba e conservali nei vasi da semi della Capanna di stoccaggio.
+advice_wild_plants_idle_tip_gather,Raccogli i semi selvatici e conservali nei vasi da semi della Capanna di stoccaggio.
 advice_wild_plants_idle_tip_sow,{species}: si semina in {season}.
+advice_wild_plants_idle_missing_seeds,"Nell'orto si lavora, ma nei vasi da semi mancano i semi di {plants}."
+advice_wild_plants_idle_where_grass,"{species}: nell'erba, soprattutto in {season}."
+advice_wild_plants_idle_where_pit,"{species}: non cresce nei prati, spunta come erbaccia vicino alla Fossa dei rifiuti, dove finiscono i semi dei cereali raccolti e mietuti."
+advice_wild_plants_idle_keep_aside,Si semina in {season}: tienine da parte.
+advice_wild_plants_idle_keep_seeds,"Per non farli finire nella zuppa: spunta «Tieni i semi per l'orto» sulla carta della specie, nel pannello delle Addomesticazioni."
 advice_list_and,e
 advice_homeless_domestic_animals_title,Animali domestici senza casa
 advice_homeless_domestic_animals_species_domestic_rabbit,"Il coniglio è addomesticato, ma il villaggio non ha un edificio dove tenerlo."
@@ -2715,6 +2793,32 @@ advice_homeless_domestic_animals_tip_study,Studia Allevamento: sblocca la Conigl
 advice_homeless_domestic_animals_tip_build_rabbit_hutch,Costruisci una Conigliera: i piccoli domestici ci verranno portati da soli e la tettoia si libererà per nuove catture.
 advice_homeless_domestic_animals_tip_build_chicken_coop,Costruisci un Pollaio: i piccoli domestici ci verranno portati da soli e la tettoia si libererà per nuove catture.
 advice_homeless_domestic_animals_tip_build_other,Costruisci: {building}. I piccoli domestici ci verranno portati da soli e la tettoia si libererà per nuove catture.
+advice_breeding_no_pair_title,Allevamenti senza cucciolate
+advice_breeding_no_pair_title_one,{building} senza cucciolate
+advice_breeding_no_pair_empty_domestic_rabbit,La conigliera è vuota e nella tettoia delle gabbie non c'è una coppia di conigli: quest'anno non nasceranno conigli domestici.
+advice_breeding_no_pair_no_male_domestic_rabbit,Nella conigliera manca un maschio e nella tettoia delle gabbie non c'è una coppia di conigli: quest'anno non nasceranno conigli domestici.
+advice_breeding_no_pair_no_female_domestic_rabbit,Nella conigliera manca una femmina e nella tettoia delle gabbie non c'è una coppia di conigli: quest'anno non nasceranno conigli domestici.
+advice_breeding_no_pair_split_domestic_rabbit,Maschi e femmine stanno in conigliere diverse e nella tettoia delle gabbie non c'è una coppia di conigli: quest'anno non nasceranno conigli domestici.
+advice_breeding_no_pair_empty_chicken,Il pollaio è vuoto e nella tettoia delle gabbie non c'è una coppia di galli selvatici: quest'anno non nasceranno pulcini.
+advice_breeding_no_pair_no_male_chicken,Nel pollaio manca un gallo e nella tettoia delle gabbie non c'è una coppia di galli selvatici: quest'anno non nasceranno pulcini.
+advice_breeding_no_pair_no_female_chicken,Nel pollaio manca una gallina e nella tettoia delle gabbie non c'è una coppia di galli selvatici: quest'anno non nasceranno pulcini.
+advice_breeding_no_pair_split_chicken,Galli e galline stanno in pollai diversi e nella tettoia delle gabbie non c'è una coppia di galli selvatici: quest'anno non nasceranno pulcini.
+advice_breeding_no_pair_empty_other,{building}: è vuoto e nella tettoia delle gabbie non c'è una coppia ({wild}): quest'anno non nasceranno piccoli domestici.
+advice_breeding_no_pair_no_male_other,{building}: manca un maschio e nella tettoia delle gabbie non c'è una coppia ({wild}): quest'anno non nasceranno piccoli domestici.
+advice_breeding_no_pair_no_female_other,{building}: manca una femmina e nella tettoia delle gabbie non c'è una coppia ({wild}): quest'anno non nasceranno piccoli domestici.
+advice_breeding_no_pair_split_other,{building}: maschi e femmine stanno in edifici diversi e nella tettoia delle gabbie non c'è una coppia ({wild}): quest'anno non nasceranno piccoli domestici.
+advice_breeding_no_pair_tip_capture_domestic_rabbit,"Cattura vivi dei conigli, maschi e femmine, e tienili nella Tettoia delle gabbie: i loro piccoli nasceranno domestici e verranno portati nella conigliera."
+advice_breeding_no_pair_tip_capture_chicken,"Cattura vivi dei galli selvatici, maschi e femmine, e tienili nella Tettoia delle gabbie: i loro pulcini nasceranno domestici e verranno portati nel pollaio."
+advice_breeding_no_pair_tip_capture_other,Cattura vivi maschi e femmine ({wild}) e tienili nella Tettoia delle gabbie: i loro piccoli nasceranno domestici e verranno portati qui: {building}.
+advice_breeding_no_pair_tip_season_domestic_rabbit,Le cucciolate nascono il primo giorno di {season}: i conigli devono essere nella tettoia prima di allora.
+advice_breeding_no_pair_tip_season_chicken,I pulcini nascono il primo giorno di {season}: i galli selvatici devono essere nella tettoia prima di allora.
+advice_breeding_no_pair_tip_season_other,I piccoli nascono il primo giorno di {season}: gli animali devono essere nella tettoia prima di allora.
+advice_food_no_gather_zone_title,Cibo senza zone di raccolta
+advice_food_no_gather_zone_p1,Il cibo in deposito basta per circa {days} giorni (obiettivo {target}) e non c'è nessuna zona di raccolta dove trovarne: il magazzino non può mandare nessuno a raccogliere.
+advice_food_no_gather_zone_tip_draw,"Disegna una zona di raccolta dove ci sono bacche, frutta o funghi."
+advice_food_no_gather_zone_tip_empty,Le zone di raccolta non hanno più cibo: allargale o disegnane una altrove.
+advice_food_no_gather_zone_tip_winter,"D'inverno c'è poco da raccogliere: caccia, pesca e scorte essiccate."
+advice_food_no_gather_zone_tip_other,La raccolta del cibo è ferma: {reason}.
 advice_waste_no_pit_title,Rifiuti senza Fossa
 advice_waste_no_pit_p1,"I rifiuti del villaggio si ammucchiano vicino al centro: {count} detriti a terra, che danno disagio a chi abita accanto. Ogni mese ne arrivano di nuovi."
 advice_waste_no_pit_none,Il villaggio non ha una Fossa dei rifiuti.
@@ -2833,6 +2937,7 @@ notification_band_raid_empty,"La banda fugge a mani vuote."
 notification_band_raid_nothing,"La banda non trova niente da prendere e se ne va."
 notification_band_breach_gate,"I {count} razziatori sono al cancello chiuso e cercano di sfondarlo!"
 notification_band_breach_palisade,"I {count} razziatori sono alla palizzata e cercano di aprirsi un varco!"
+notification_band_breach_stream_barrier,"I {count} razziatori sono allo sbarramento sul ruscello e cercano di aprirsi un varco!"
 notification_band_breach_earthwork,"I {count} razziatori sono al vallo e cercano di scavalcarlo!"
 notification_merchants_blocked,"La carovana dei mercanti non trova un passaggio per lo Spiazzo delle feste e aspetta fuori: apri il cancello per farla entrare."
 notification_migrants_blocked,"La famiglia in arrivo non trova un passaggio fino al centro del villaggio e aspetta fuori: apri il cancello per farla entrare."
@@ -2840,6 +2945,8 @@ notification_merchants_blocked_exit,"La carovana dei mercanti vuole ripartire ma
 notification_migrants_blocked_exit,"La famiglia vuole andarsene ma non trova un'uscita: apri il cancello."
 notification_merchants_gave_up,"La carovana dei mercanti si è stancata di aspettare davanti al cancello chiuso e se ne va."
 notification_merchant_deal_expired,"I mercanti sono ripartiti: l'accordo è sfumato perché le merci non sono arrivate in tempo. Quello già consegnato torna al villaggio."
+notification_merchant_deal_done,Scambio concluso con i mercanti: le merci comprate sono allo Spiazzo delle feste e ora sono del villaggio. I mercanti ripartono.
+notification_merchant_deal_done_no_goods,Scambio concluso con i mercanti: tutto è stato consegnato. I mercanti ripartono.
 notification_migrants_gave_up,"La famiglia si è stancata di aspettare davanti al cancello chiuso e se ne va."
 notification_merchants_blocked_reminder,"La carovana dei mercanti aspetta da {days} giorni davanti al cancello chiuso: se non apri, fra {left} giorni se ne va."
 notification_migrants_blocked_reminder,"La famiglia aspetta da {days} giorni davanti al cancello chiuso: se non apri, fra {left} giorni se ne va."
@@ -2885,6 +2992,8 @@ band_demand_stock,(ne abbiamo {count})
 band_demand_take_time,Prendi tempo ({days} giorni prima che attacchino)
 band_demand_take_time_tooltip,"Chiude la finestra senza rispondere: la richiesta resta valida e puoi riaprirla cliccando la banda. Se non rispondi in tempo, attaccano."
 band_demand_nothing,"Ci abbiamo parlato. Non vedono nulla che valga la pena di chiedere."
+band_demand_delivered,"(portati {brought}, mancano {left})"
+band_demand_delivered_all,(portati tutti)
 band_demand_refused_line,"Abbiamo rifiutato: non l'hanno presa bene."
 band_demand_give,Accettiamo
 band_demand_give_tooltip,"Consegnate quello che chiedono: in cambio se ne vanno in pace."
@@ -2896,6 +3005,7 @@ band_demand_refused_tooltip,"Avete già rifiutato."
 band_demand_give_missing,"Nei magazzini manca: {missing}."
 band_demand_accepted_line,"Abbiamo accettato: dobbiamo consegnare tutto entro {days} giorni, o si terranno quanto portato e attaccheranno."
 band_demand_close_accepted_tooltip,"Chiude la finestra. Le consegne si fanno coi lavori ""Porta alla banda"" nella lista dei lavori."
+notification_band_refused,"Abbiamo rifiutato: la banda è ostile, attaccherà tra {days} giorni."
 notification_band_accepted,"Abbiamo accettato: portate alla banda quello che chiede entro {days} giorni."
 notification_band_tribute_half,"Restano {days} giorni per consegnare alla banda quello che chiede."
 notification_band_tribute_failed,"Non avete consegnato tutto: la banda si tiene quanto avete portato e attacca!"
@@ -2943,6 +3053,11 @@ military_gates_title,Cancelli
 military_gates_open_tooltip,Cancelli aperti
 military_gates_closed_tooltip,Cancelli chiusi
 military_gates_broken_tooltip,"Cancelli sfondati: Integrità sotto il 30%, si passa (piano). Non si aprono né si chiudono finché non li ripari."
+building_gate_state_open,Aperto
+building_gate_state_closed,Chiuso
+building_gate_opening,In apertura ({who})
+building_gate_closing,In chiusura ({who})
+building_gate_waiting,da assegnare
 building_gate_broken_detail,"Cancello sfondato: Integrità sotto il 30%, è una breccia e chiunque passa (piano). Va riparato per aprirlo o chiuderlo di nuovo."
 military_gates_pending_tooltip,"Cancelli da cambiare: qualcuno ci deve andare (riga Militare della lista dei lavori)."
 military_close_all_gates,Chiudi tutti
@@ -2984,6 +3099,33 @@ statistics_wealth_info_goods,"Tutto ciò che il villaggio possiede: magazzini, p
 statistics_wealth_info_animals,"Gli animali domestici e i selvatici tenuti, al valore base della loro specie. Le femmine valgono una volta e mezza, come al mercato; i cuccioli quanto gli adulti."
 statistics_wealth_info_buildings,"Gli edifici finiti: il valore dei materiali con cui si costruiscono (più i legnetti del cantiere), moltiplicato per l'Integrità, quindi una capanna danneggiata a metà vale la metà. Un edificio migliorato vale i materiali del suo livello. Cantieri, macerie ed edifici demoliti non contano qui: i materiali di un cantiere stanno nei Beni."
 statistics_wealth_info_per_capita,"La ricchezza totale divisa per gli abitanti di adesso. È il numero che dice se si sta meglio: se la ricchezza cresce solo perché cresce la gente, questo resta fermo. Per gli anni passati, la fotografia di inizio anno divisa per gli abitanti di quel momento."
+statistics_info_population_total,"Gli abitanti vivi adesso nell'ambito scelto (tutto il popolo o un villaggio), divisi per sesso sotto."
+statistics_info_population_average_age,"La media degli anni compiuti di tutti gli abitanti vivi adesso, neonati compresi."
+statistics_info_population_age_bands,"Quanti abitanti vivi stanno in ogni fascia d'età. Le fasce dipendono da età e sesso, e la loro durata cambia con l'era (per esempio la fascia matura arriva prima nel Paleolitico che nel Neolitico)."
+statistics_info_population_per_year,"Il numero di abitanti contato a ogni cambio d'anno, prima che nell'anno nuovo succeda qualcosa (morti, nascite, arrivi). Un punto per anno: non è la somma di nascite e morti, ma la conta vera."
+statistics_info_population_housing,"Per ogni abitante si guarda la casa assegnata: chi ne ha una è contato nel tipo di quell'edificio (capanna, tenda...), gli altri sono senza abitazione. La casa conta anche se è di un altro villaggio."
+statistics_info_parameters_current,"Per ogni parametro (salute, felicità, energia, fiducia/lealtà, fede) la media fra gli abitanti di adesso del valore in percentuale del proprio massimo. In percentuale perché il massimo cambia con età e sesso: un neonato non abbassa la media solo perché ha un massimo più basso. Passando sopra una barra si vedono il valore medio vero e il massimo medio."
+statistics_info_parameters_per_year,"La stessa media in percentuale, fotografata a ogni cambio d'anno; l'ultimo punto è l'anno in corso, calcolato adesso. Le caselle accendono e spengono le linee."
+statistics_info_parameters_sick,Malati: chi ha una malattia oppure ha la salute sotto la soglia di malattia (500) anche senza una causa precisa. Feriti: chi ha una ferita. Chi ha sia malattia sia ferita conta in tutti e due. Nell'elenco accanto al nome ci sono il motivo e la salute.
+statistics_info_skills_current,"Per ogni skill già scoperta dal popolo la media fra gli abitanti di adesso, in percentuale del massimo della skill. Passando sopra una barra si vedono il nome intero e il valore medio vero. Le skill non ancora scoperte non compaiono."
+statistics_info_skills_per_year,"La stessa media in percentuale, fotografata a ogni cambio d'anno; l'ultimo punto è l'anno in corso, calcolato adesso."
+statistics_info_skills_best,"Per ogni skill scoperta, l'abitante di adesso con il valore più alto e quel valore."
+statistics_info_influence_political,"Cresce a ogni cambio d'anno della somma dei raggi politici di tutti gli edifici finiti del villaggio (raggio base più i livelli guadagnati con i punti; un edificio danneggiato conta col raggio ridotto): è il numero ""a fine anno"" tra parentesi, calcolato coi raggi di adesso. In più: +10 per ogni adulto accolto nel villaggio e un piccolo guadagno a ogni assemblea del villaggio o consiglio degli anziani, maggiore con più partecipanti e con un capo bravo. Solo un villaggio con un centro accumula. Per tutto il popolo è la somma dei villaggi."
+statistics_info_influence_cultural,"Cresce a ogni cambio d'anno della somma dei raggi culturali di tutti gli edifici finiti del villaggio (raggio base più i livelli guadagnati con i punti): è il numero ""a fine anno"" tra parentesi, calcolato coi raggi di adesso. In più: a ogni idea sbloccata metà del suo costo in pensieri, e a ogni lezione orale +1 più +0,2 per allievo. Solo un villaggio con un centro accumula. Per tutto il popolo è la somma dei villaggi."
+statistics_info_influence_religious,"Cresce a ogni cambio d'anno della somma dei raggi religiosi di tutti gli edifici finiti del villaggio (raggio base più i livelli guadagnati coi riti; un edificio danneggiato ha la sacralità a metà): è il numero ""a fine anno"" tra parentesi, calcolato coi raggi di adesso. In più a ogni rito: semplice e commemorazione +1, funerale e veglia delle stelle +2, di più con un celebrante bravo. Scende per ogni morto lasciato senza sepoltura. Solo un villaggio con un centro accumula. Per tutto il popolo è la somma dei villaggi."
+statistics_info_influence_military,"L'esperienza militare non cresce con gli edifici, solo con gli avvenimenti: razzia subita +10, razzia fermata dalle mura +8, razzia combattuta +15, razzia respinta combattendo +20. Si impara anche perdendo. Per tutto il popolo è la somma dei villaggi."
+statistics_info_influence_cohesion,"Quanto il villaggio è unito, da 0 a 100; nasce a 50. A ogni cambio d'anno cala di un cinquantesimo del suo valore (da 50 perde 1). Sale con le chiacchierate (+0,01 l'una), le idee scoperte (+1), i riti sociali, la veglia delle stelle con le stelle viste, il battesimo del villaggio e l'elezione del capo; scende con la veglia a cielo coperto e le riunioni saltate. Chi arriva da fuori entra con 20 e abbassa la media (bambini e neonati non contano). Per tutto il popolo è la media dei villaggi."
+statistics_info_births_total,"Tutti i parti avvenuti dall'inizio della partita, compresi quelli in cui il bambino non ce l'ha fatta; sotto, quanti bambini sono nati vivi. Chi è arrivato da fuori già nato non è un parto."
+statistics_info_births_average_children,"Per ogni donna in età fertile viva adesso si contano i figli nati vivi (anche se poi sono morti) più i figli arrivati da fuori con lei; poi la media su tutte queste donne, anche quelle senza figli."
+statistics_info_births_fertile_women,"Le donne vive adesso nella fascia d'età fertile, dalla più ricca di figli: per ognuna quanti figli ha avuto (stesso conto della media) e il compagno, se c'è, con l'indicazione se è anche lui in età fertile."
+statistics_info_births_pregnant,"Le donne incinte adesso, dal parto più vicino. Il tempo è una stima in mesi: il giorno preciso non si sa. Il parto arriva circa 270 giorni dopo il concepimento."
+statistics_info_deaths_total,"Tutti gli abitanti morti dall'inizio della partita nell'ambito scelto, per qualunque causa."
+statistics_info_deaths_average_age,"La media degli anni che avevano gli abitanti quando sono morti, su tutte le morti della partita."
+statistics_info_deaths_causes,Le morti della partita divise per causa. Le cause che non sono mai capitate compaiono a 0.
+statistics_info_deaths_per_year,Quante morti in ogni anno di gioco; un anno senza morti scende a 0.
+statistics_info_buildings_total,"Gli edifici finiti adesso, senza cantieri, macerie ed edifici demoliti. Non contano le vie di passaggio (terra battuta, sentieri...), indicate a parte sotto la torta."
+statistics_info_buildings_per_year,"Gli edifici finiti contati a ogni cambio d'anno, con le stesse regole del totale (niente cantieri, macerie e vie di passaggio)."
+statistics_info_buildings_categories,"Gli stessi edifici del totale divisi per categoria (abitazioni, magazzini, produzione, religiosi...). Le categorie senza edifici compaiono a 0; sotto, a parte, le celle delle vie di passaggio."
 statistics_wealth_row_total,Ricchezza
 statistics_wealth_row_per_capita,Per abitante
 chronicle_tooltip,Storia
@@ -2991,3 +3133,287 @@ chronicle_tab_events,Cronologia
 chronicle_tab_chiefs,Capi villaggio
 chronicle_events_empty,Ancora nessun avvenimento da raccontare.
 chronicle_chiefs_empty,Il villaggio non ha ancora avuto un capo.
+chronicle_tab_traditions,Tradizioni
+chronicle_traditions_empty,Il villaggio non ha ancora scelto nessuna tradizione.
+chronicle_tradition_since,"Scelta nell'anno {year}, giorno {day}"
+chronicle_tradition_changed,"Ultima modifica nell'anno {year}, giorno {day}"
+tradition_chief_eligibility_name,Guida del villaggio
+tradition_chief_eligibility_description,Chi può essere eletto capo del villaggio. Si sceglie alla prima elezione del capo.
+tradition_chief_eligibility_men,Capi uomini
+tradition_chief_eligibility_women,Capi donne
+tradition_chief_eligibility_anyone,Chiunque
+tradition_chief_eligibility_men_description,Solo gli uomini possono essere eletti capo.
+tradition_chief_eligibility_women_description,Solo le donne possono essere elette capo.
+tradition_chief_eligibility_anyone_description,Uomini e donne possono essere eletti capo: contano solo le capacità.
+advice_capturable_species_idle_title,Animali da addomesticare: manca qualcosa
+advice_capturable_species_idle_p1,"{species}: si possono già catturare vivi e, tenuti in cattività, col tempo diventano domestici. Ma manca qualcosa per farlo."
+advice_capturable_species_idle_tip_build_keeper,Costruisci: {building}. Lì si tengono gli animali catturati vivi.
+advice_capturable_species_idle_tip_keeper_busy,"{species}: ogni {building} è su Nessuna, su un'altra specie o già occupata da un'altra specie. Scegli {species} o Qualunque, oppure costruiscine un'altra."
+advice_capturable_species_idle_tip_build_workstation,Costruisci: {workstation}. Lì si fabbrica: {trap}.
+advice_capturable_species_idle_tip_make_traps,Fai fabbricare: {trap}. Nei depositi non ce n'è nessuno.
+advice_capturable_species_idle_tip_make_zone,Crea una zona di lavoro con il lavoro {job}: lì si piazza la trappola ({trap}).
+advice_capturable_species_idle_tip_set_number,"{trap}: nei depositi ce ne sono, ma nessuno li piazza. Alza il numero in una zona di lavoro con {job}, o la regola generale del WM."
+chronicle_year,Anno {year}
+chronicle_day,Giorno {day}
+chronicle_band_first_raid,Prima razzia: una banda di {members} uomini. {outcome}{details}
+chronicle_band_raid,Razzia di una banda di {members} uomini. {outcome}{details}
+chronicle_band_left,Banda di {members} uomini. {outcome}{details}
+chronicle_detail_loot,Bottino: {list}.
+chronicle_detail_tribute,Tributo: {list}.
+chronicle_detail_burned,Incendiati: {list}.
+chronicle_detail_kidnapped,Rapiti: {list}.
+chronicle_detail_killed,Uccisi: {list}.
+chronicle_village_founded,"Fondato il villaggio, con {count} abitanti."
+chronicle_village_named,Il villaggio prende il nome di {village}.
+chronicle_idea_completed,Nuova idea: {idea}.
+chronicle_first_building,Primo edificio: {building}.
+chronicle_first_chief,{chief} è eletto primo capo del villaggio.
+chronicle_new_chief,"{chief} è eletto capo del villaggio, al posto di {previous}."
+chronicle_new_chief_no_previous,{chief} è eletto capo del villaggio.
+chronicle_event_tradition_chosen,"Tradizione scelta: {tradition}, {option}."
+chronicle_event_tradition_changed,"Tradizione cambiata: {tradition}, {option} al posto di {previous}."
+chronicle_first_rite,"Primo rito: {rite}, guidato da {leader}."
+chronicle_first_rite_for,"Primo rito: {rite} per {deceased}, guidato da {leader}."
+chronicle_domesticated,Addomesticata una nuova specie: {species}.
+chronicle_first_harvest,Primo raccolto: {crop}.
+chronicle_first_family,"Arriva la prima famiglia: {count} persone, con {head}."
+chronicle_first_merchant,Arriva il primo mercante.
+chronicle_building_fire,Incendio: {building}.
+chronicle_elder_died,"Muore {name}, il più anziano del villaggio, a {age} anni."
+chronicle_master_died,"Muore {name}, maestro di {skill} ({value}), a {age} anni."
+chronicle_grouped_deaths,Anno {year}: {count} morti per {cause}.
+chronicle_black_year,Anno nero: {count} morti per {cause} nell'anno {year}.
+chronicle_population,Il popolo arriva a {count} persone.
+death_cause_killed_by_wolf,sbranato dai lupi
+chronicle_wolf_killed,"{name}, {age} anni, sbranato dai lupi."
+chronicle_chief_current,"In carica dall'anno {year}, giorno {day}"
+chronicle_chief_current_untracked,In carica (eletto prima che la Storia tenesse il registro)
+chronicle_chief_term,"Dall'anno {start_year}, giorno {start_day}, all'anno {end_year}, giorno {end_day}"
+chronicle_chief_end_death,Fine del mandato: morto ({cause})
+chronicle_chief_end_kidnapped,Fine del mandato: rapito dai razziatori
+chronicle_filter_macro,Importanti
+chronicle_filter_micro,Minori
+chronicle_filter_macro_tooltip,"Gli avvenimenti che cambiano la storia del villaggio: fondazione, idee, primi edifici e riti, capi, prima razzia..."
+chronicle_filter_micro_tooltip,"Gli avvenimenti notevoli che possono ripetersi: bande, incendi, morti, visite..."
+chronicle_filter_all,Tutte
+chronicle_filter_none,Nessuna
+chronicle_filter_all_none_tooltip,Accende o spegne tutte le categorie insieme
+chronicle_events_filtered_empty,Nessun avvenimento con i filtri scelti.
+chronicle_category_village,Villaggio
+chronicle_category_chiefs,Capi
+chronicle_category_discoveries,Scoperte
+chronicle_category_traditions,Tradizioni
+chronicle_category_rites,Riti
+chronicle_category_war,Guerra
+chronicle_category_disasters,Disastri
+chronicle_category_people,Persone
+chronicle_category_visits,Visite
+rite_reject_chief_convenes,Con un capo il Consiglio degli anziani lo indice lui: scegli ogni quanto nella Capanna del capo
+chief_calendar_caption,Calendario del capo
+chief_calendar_tooltip,"Le riunioni periodiche che il capo indice da solo al Cerchio sacro del consiglio, e chi le guida. Chi guida riceve la Leadership della riunione."
+chief_calendar_council,Consiglio degli anziani:
+chief_calendar_council_tooltip,"Ogni quanto il capo indice il Consiglio degli anziani. Se salta costa solo coesione, non fiducia nel capo."
+chief_calendar_led_by,Lo guida:
+chief_calendar_council_leader_tooltip,"Il capo guida il Consiglio degli anziani solo se è maturo o anziano. Il più adatto è chi ha più Leadership tra quelli che possono. Se chi lo guida non può (malato, impegnato) si aspetta fino a 3 giorni, poi lo guida il capo se può, altrimenti il più adatto; se nessuno può, il Consiglio salta."
+chief_calendar_assembly_led_by,"Gran consiglio annuale, lo guida:"
+chief_calendar_assembly_leader_tooltip,"Chi guida il Gran consiglio annuale (giorno 30 dell'anno). Serve Leadership 150; il capo può guidarlo comunque, e se lo guida lui la probabilità di lite cala del 5%."
+chief_calendar_every_month,Ogni mese (30 giorni)
+chief_calendar_every_season,Ogni stagione (91 giorni)
+chief_calendar_every_year,Ogni anno
+chief_calendar_never,Mai
+chief_calendar_leader_chief,Il capo
+chief_calendar_leader_best,Il più adatto
+chief_calendar_council_off,Il capo non indice il Consiglio
+chief_calendar_council_waiting,Consiglio rinviato: si aspetta chi lo guida (max 3 giorni)
+chief_calendar_council_today,Consiglio indetto oggi
+chief_calendar_council_next,Prossimo Consiglio tra {days} giorni
+rite_reject_assembly_annual,Il Gran consiglio si tiene da solo il giorno 30 di ogni anno; chi lo guida si sceglie nella Capanna del capo
+chief_calendar_assembly_next,Prossimo Gran consiglio tra {days} giorni
+chief_calendar_assembly_today,Gran consiglio indetto
+chief_calendar_assembly_waiting,Gran consiglio rinviato: si aspetta chi lo guida (max 3 giorni)
+chief_calendar_assembly_tooltip,"Il Gran consiglio annuale si tiene il giorno 30 di ogni anno e giudica l'anno appena chiuso. Con meno di 10 adulti non si tiene. Servono presenti almeno metà degli adulti (minimo 8), attesa 2 giorni e mezzo. Riuscito: fiducia +250 ai presenti e +100 agli altri, coesione +2. In lite: coesione -1 e fiducia -250 ai presenti scontenti. Saltato: coesione -1 e fiducia -250 a tutti."
+chief_judgment_dialog_title,Giudizio del capo
+chief_judgment_heading,Il villaggio giudica l'operato di {chief} nell'ultimo anno: {vote}
+chief_judgment_report_only,"Resoconto dell'ultimo anno: {chief} è capo da meno di 6 mesi, il villaggio non lo giudica ancora"
+chief_judgment_outcome_success,Gran consiglio riuscito
+chief_judgment_outcome_quarrel,Gran consiglio finito in lite
+chief_judgment_outcome_skipped,Gran consiglio saltato
+chief_judgment_band_bad,Pessimo
+chief_judgment_band_poor,Scarso
+chief_judgment_band_fair,Sufficiente
+chief_judgment_band_good,Buono
+chief_judgment_band_great,Ottimo
+chief_judgment_param_population,Popolazione
+chief_judgment_param_raids,Razzie
+chief_judgment_param_wealth,Ricchezza pro capite
+chief_judgment_param_hunger,Fame nel villaggio
+chief_judgment_param_premature_deaths,Morti premature
+chief_judgment_param_homeless,Senzatetto nel villaggio
+chief_judgment_param_cohesion,Coesione
+chief_judgment_param_my_hunger,Mia fame
+chief_judgment_param_my_homeless,Miei giorni senza casa
+chief_judgment_param_family_lost,Familiari persi
+chief_judgment_param_population_tooltip,"Variazione degli abitanti tra le ultime due statistiche di fine anno: voto 6, più 1 ogni 5% di crescita (meno 1 ogni 5% di calo)."
+chief_judgment_param_raids_tooltip,"Senza razzie 8. Razzia respinta +1, ogni nemico caduto +0,5; tributo pagato -1, razzia subita -3 (conta l'esito finale di ogni banda); ogni rapito -1, ogni nostro caduto -1."
+chief_judgment_param_wealth_tooltip,"Variazione della ricchezza per abitante tra le ultime due statistiche di fine anno: voto 6, più 1 ogni 5% di crescita (meno 1 ogni 5% di calo)."
+chief_judgment_param_hunger_tooltip,"Giorni di fame in media per abitante nell'anno: 10, meno 0,5 al giorno (18 giorni o più: 1)."
+chief_judgment_param_premature_deaths_tooltip,"Morti di fame, sete, malattia, ferite e lupi nell'anno: 10, meno 2 per morto ogni 10 abitanti."
+chief_judgment_param_homeless_tooltip,"Giorni senza casa in media per abitante nell'anno: 10, meno 1 ogni 10 giorni (90 giorni o più: 1)."
+chief_judgment_param_cohesion_tooltip,"Variazione della coesione tra le ultime due statistiche di fine anno: voto 6, più o meno 1 a punto."
+chief_judgment_no_data,nessun dato (vale 6)
+chief_judgment_raids_none,nessuna razzia
+chief_judgment_raids_repelled,respinte {n}
+chief_judgment_raids_paid,tributi {n}
+chief_judgment_raids_success,subite {n}
+chief_judgment_raids_enemies,nemici caduti {n}
+chief_judgment_raids_kidnapped,rapiti {n}
+chief_judgment_raids_our_dead,nostri caduti {n}
+chief_judgment_days_each,{n} giorni a testa
+chief_judgment_days,{n} giorni
+chief_judgment_deaths,{n} morti
+chief_judgment_family_none,nessuno
+chief_judgment_family,"partner o figli {close}, genitori o fratelli {far}"
+chief_judgment_personal_note,"Ognuno aggiunge 3 voti suoi (la sua fame, i suoi giorni senza casa, i familiari persi): il voto di ciascuno si vede nella sua scheda."
+chief_judgment_voters,Hanno votato {n} abitanti: {bands}
+chief_judgment_trust,Fiducia media nel capo: {before}% → {after}%
+chief_judgment_trust_unchanged,Fiducia media nel capo: {before}% (invariata)
+chief_judgment_close,Chiudi
+individual_last_judgment,Ultimo giudizio sul capo (anno {year}): {vote}
+individual_last_judgment_report_only,(solo resoconto)
+individual_last_judgment_trust,Fiducia: {before} → {after}
+chronicle_judgment_line,Anno {year}: {vote}{notes} · fiducia {before}% → {after}%
+chronicle_judgment_report,resoconto
+chronicle_judgment_skipped,Gran consiglio saltato
+chronicle_judgment_average,Media del mandato: {vote} ({count} giudizi)
+notification_chief_discontent,"{village} è scontento del capo {name}: un terzo degli abitanti non si fida più di lui. Se diventano più della metà, il popolo lo caccerà."
+rite_chief_revolt_name,Rivolta contro il capo
+task_chief_revolt_name,Rivolta sotto la Capanna del capo
+notification_chief_expelled,Il popolo di {village} ha cacciato il capo {name}: se n'è andato per sempre. Si eleggerà un nuovo capo.
+death_cause_exiled,cacciato dal villaggio
+band_demand_offer_less_no_chief,Il capo non era alla trattativa: solo lui può contrattare.
+band_demand_offer_less_done,Avete già fatto la vostra offerta: si contratta una volta sola.
+band_offer_title,Contrattiamo
+band_offer_intro,"{name} tratta con la banda. Componete l'offerta: potete togliere merce o offrirne di diversa. Più l'offerta vale meno di quanto chiedono, più rischiate che si offendano. Si può offrire una volta sola."
+band_offer_they_ask,Chiedono
+band_offer_we_offer,Offriamo
+band_offer_add,Aggiungi merce…
+band_offer_nothing,Niente.
+band_offer_value,Valore offerto: {offered} su {wanted} chiesti
+band_offer_chance,Probabilità che accettino: {percent}%
+band_offer_chance_sure,Accetteranno di sicuro: offrite quanto chiedono o di più.
+band_offer_make,Fai l'offerta
+band_offer_make_tooltip,"Il capo propone l'offerta alla banda. Se accettano, la merce va portata come con Accettiamo; se si offendono è come un rifiuto. (Maiuscolo con + e −: di 10 in 10.)"
+band_offer_cancel,Annulla
+band_offer_right_goods,È quello che vogliono: conta per intero.
+band_offer_wrong_goods,Non è quello che cercano adesso: conta per tre quarti del suo valore.
+notification_band_offer_accepted,La banda ha accettato l'offerta del capo: portate la merce entro {days} giorni.
+notification_band_offer_refused,La banda si è offesa per l'offerta del capo. Attaccheranno tra {days} giorni.
+band_show_force_done,Vi siete già schierati davanti a questa banda.
+band_show_force_no_chief,Il villaggio non ha un capo.
+band_show_force_chief_unavailable,"Il capo non può guidare lo schieramento: è malato, lontano o impegnato."
+band_show_force_nobody,"Nessuno, oltre al capo, si fida abbastanza di lui da rispondere alla chiamata."
+task_show_force_name,Schierati davanti alla banda
+task_show_force_step_walk,Va al suo posto nello schieramento
+task_show_force_step_stand,Schierato davanti alla banda
+task_activity_show_force,schierarsi davanti alla banda
+notification_band_show_force_called,"Il capo chiama a raccolta: {n} rispondono, prendono le armi e si schierano davanti alla banda."
+notification_band_show_force_nobody,Nessuno può schierarsi davanti alla banda adesso.
+band_outcome_repelled_by_show,Fuggita davanti allo schieramento: se ne vanno a mani vuote.
+military_event_band_repelled_by_show,Banda fuggita davanti allo schieramento
+notification_band_show_force_fled,La banda non se la sente: fugge davanti ai nostri armati!
+notification_band_show_force_attack,La banda non si lascia intimorire: attacca!
+band_talk_after_show,Vi siete schierati: ormai non si tratta più.
+death_cause_left_village,partito dal villaggio
+notification_cohesion_fraying,"{village} si sta sfaldando: la gente è sempre meno unita. Riti, feste e chiacchiere possono rinsaldarla."
+notification_cohesion_departures,La coesione di {village} è sotto 15: al cambio di stagione qualcuno lascerà il villaggio.
+notification_family_left_village,La famiglia di {name} ({count} persone) ha lasciato {village}.
+notification_person_left_village,{name} ha lasciato {village}.
+chronicle_first_family_left,"Per la prima volta una famiglia abbandona {village}: se ne va {name}, con {count} persone. Il villaggio non stava più insieme."
+chronicle_family_left,La famiglia di {name} ({count} persone) lascia {village}.
+chronicle_person_left,{name} lascia {village}.
+council_motive_change_tradition_name,Cambiare una tradizione
+council_motive_change_tradition_description,Il capo propone al villaggio di cambiare una delle sue usanze. Solo alcune tradizioni si possono cambiare.
+council_motive_rename_village_name,Cambiare il nome del villaggio
+council_motive_rename_village_description,Il capo propone un nome nuovo per il villaggio. Gli anziani ci tengono al nome con cui sono cresciuti.
+council_motive_needs_idea,Serve un'idea che il popolo non ha ancora.
+council_motive_no_tradition,Nessuna tradizione del villaggio si può cambiare.
+council_motive_not_named,Il villaggio non ha ancora un nome: prima va battezzato.
+convoke_now_button,Convoca adesso
+convoke_now_tooltip,Il capo convoca un Gran consiglio fuori calendario per una decisione: cambiare una tradizione o il nome del villaggio. Non sostituisce il Gran consiglio annuale.
+convoke_now_no_chief,Il villaggio non ha un capo.
+convoke_now_pending,C'è già una proposta in attesa del consiglio.
+convoke_now_no_circle,Il villaggio non ha un Cerchio del consiglio.
+convoke_now_rite_running,C'è già una riunione in corso al Cerchio.
+convoke_now_too_soon,Il popolo si è riunito da poco: mancano {days} giorni prima di poter convocare un altro Gran consiglio.
+convoke_now_no_motive,Non c'è niente da decidere adesso.
+convoke_now_title,Convoca adesso
+convoke_now_intro,Cosa vuole proporre il capo al Gran consiglio?
+convoke_now_new_option,Nuova scelta:
+convoke_now_new_name,Nome nuovo:
+convoke_now_confirm,Convoca
+convoke_now_confirm_tooltip,"Il capo convoca il Gran consiglio con questa proposta. Se la approvano la fiducia nel capo sale, se la bocciano scende."
+convoke_now_proposal_tradition,{tradition}: {option}
+convoke_now_proposal_rename,"nuovo nome ""{name}"""
+convoke_now_pending_line,Proposta per il Gran consiglio: {proposal}. Il capo sta radunando il villaggio.
+convoke_now_withdraw,Ritira la proposta
+convoke_now_withdraw_tooltip,Il capo rinuncia alla proposta prima del consiglio.
+notification_convoke_now_proposed,Il capo convoca il Gran consiglio: {proposal}.
+rite_convoked_assembly_name,Gran consiglio convocato
+task_convoked_assembly_name,Gran consiglio convocato
+rite_reject_convoked_assembly,Lo convoca il capo dalla sua capanna (Convoca adesso).
+convoke_now_few_adults,Servono almeno {count} adulti nel villaggio.
+convoke_now_running_line,Gran consiglio convocato in corso: {proposal}.
+notification_convoked_approved,{village}: il Gran consiglio approva la proposta del capo ({proposal}).
+notification_convoked_rejected,{village}: il Gran consiglio boccia la proposta del capo ({proposal}). La fiducia nel capo scende.
+notification_convoked_skipped,"{village}: il Gran consiglio convocato salta, la proposta cade ({proposal})."
+chronicle_village_renamed,Il Gran consiglio cambia il nome del villaggio: {old} ora si chiama {village}.
+notification_convoked_renamed,{village}: il Gran consiglio approva. Il villaggio ora si chiama {new_name}.
+rally_panel_title,Raduno degli abitanti armati
+rally_button,Raduna abitanti armati
+rally_button_tooltip,Il capo chiama a raccolta gli adulti che si fidano di lui (almeno al 50%): prendono un'arma dal magazzino e vanno alla bandierina che metti con un clic sulla mappa. Cliccando la bandierina la sposti.
+rally_no_chief,Il villaggio non ha un capo.
+rally_already_active,C'è già un raduno in corso.
+rally_chief_unavailable,"Il capo non può guidare il raduno adesso (malato, rapito o occupato in qualcosa di urgente)."
+rally_nobody,Nessuno risponde alla chiamata del capo.
+rally_arrived,Arrivati {n} su {m}
+rally_attack,Attacca
+rally_attack_tooltip,I radunati vanno all'attacco della banda.
+rally_attack_next_step,Arriva con il prossimo passo.
+rally_dismiss,Sciogli il raduno
+rally_dismiss_tooltip,I radunati tornano alle loro faccende e riportano le armi.
+rally_pick_banner_text,Scegli dove radunare gli abitanti armati (destro o Esc per annullare)
+rally_move_banner_text,Scegli dove spostare la bandierina (destro o Esc per annullare)
+rally_wrong_macro,La bandierina va messa nella macrocella dove vive il capo.
+notification_rally_called,Il capo raduna gli abitanti armati: rispondono in {n}.
+task_rally_name,Raduno armato
+task_rally_step,Al raduno
+task_activity_rally,andare al raduno armato
+rally_no_rally,Nessun raduno in corso.
+rally_attack_no_band,Non c'è nessuna banda da attaccare.
+rally_attack_band_leaving,La banda se ne sta andando: attaccarla mentre parte arriva con il prossimo passo.
+rally_attack_band_not_here,La banda non è ancora arrivata.
+rally_attack_band_routed,La banda è già in rotta.
+rally_attack_nobody_armed,Nessuno dei radunati arrivati ha un'arma per combattere.
+rally_attack_no_fight,La banda non ha niente da razziare: non c'è battaglia.
+notification_rally_attack,Il capo guida gli abitanti armati all'attacco della banda!
+rally_attacking,All'attacco: in piedi {n} su {m}
+rally_retreat,Ritirata
+rally_retreat_tooltip,I radunati si voltano e corrono alla bandierina. Chi è a contatto col nemico prende un colpo alle spalle; la banda non insegue.
+rally_attack_band_leaving_peace,La banda se ne va in pace: non c'è niente da riprendere.
+notification_chief_hut_lost,{village} ha perso la Capanna del capo: ricostruitela entro {days} giorni o il villaggio resterà senza capo.
+notification_chief_hut_reminder,"{village}: restano {days} giorni per ricostruire la Capanna del capo, poi il villaggio resterà senza capo."
+notification_chief_hut_rebuilt,{village} ha di nuovo la Capanna del capo.
+advice_chief_hut_lost_title,Capanna del capo da ricostruire
+advice_chief_hut_lost_p1,"Capanna da ricostruire: {days} giorni. Se allo scadere non c'è una Capanna del capo finita, il villaggio resterà senza capo."
+advice_chief_hut_lost_tip_build,Piazza una nuova Capanna del capo e mettici i costruttori.
+notification_chief_hut_demolished,{village} vede buttare giù la Capanna del suo capo: fiducia nel capo e coesione calano.
+notification_chief_hut_expired,{village} è rimasto senza capo: la Capanna del capo non è stata ricostruita in tempo e {name} non guida più il villaggio. Costruite una nuova Capanna per eleggere un capo.
+chronicle_chief_end_no_hut,decaduto: Capanna del capo non ricostruita
+task_chief_procession_name,Corteo del capo
+task_chief_procession_step_walk,Va alla sua Capanna
+task_activity_chief_procession,Corteo del nuovo capo verso la sua Capanna
+rite_chief_acclaim_name,Acclamazione del capo
+task_chief_acclaim_name,Acclamazione del capo
+notification_band_arrived_no_talk,"Una banda bellicosa e affamata di {count} uomini armati è arrivata: non vogliono trattare."
+band_option_talk_no_talk,Sono bellicosi e hanno fame: non ascolteranno nessuno.
+band_no_talk_line,Non sono venuti a trattare.

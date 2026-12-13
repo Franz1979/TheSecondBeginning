@@ -152,7 +152,11 @@ static func evict_damaged_house_overflow(ctx: GameContext, effects: GameEffects)
 # funziona finché il demolitore non comincia (start_demolition). Macerie (2026-10-18, Fossa dei rifiuti): segnate solo se
 # esiste una Fossa con posto per i loro detriti (WasteDisposalService.find_pit_for_debris); una Fossa con dei rifiuti non
 # si segna mai (WasteDisposalService.blocks_demolition). false = non segnato.
+# Mai demolibile (2026-12-13, Roccia dipinta — BuildingRules.demolishable): finito, non si segna mai.
 static func mark_for_demolition(world: World, building: Building, effects: GameEffects) -> bool:
+	if not is_demolishable(building):
+		effects.refresh_panel(GameEffects.PanelKind.SELECTED_BUILDING)
+		return false
 	if (building.is_rubble() and WasteDisposalService.find_pit_for_debris(world, building) == null) \
 			or WasteDisposalService.blocks_demolition(building):
 		effects.refresh_panel(GameEffects.PanelKind.SELECTED_BUILDING)
@@ -168,6 +172,12 @@ static func mark_for_demolition(world: World, building: Building, effects: GameE
 	return true
 
 
+# false per un edificio FINITO che non si demolisce mai (BuildingRules.demolishable, Roccia dipinta). Un cantiere si
+# annulla sempre.
+static func is_demolishable(building: Building) -> bool:
+	return building == null or not building.is_complete or building.rules == null or building.rules.demolishable
+
+
 # Primo lavoro del demolitore (DemolishAction.demolition_started, 2026-10-14): da qui l'edificio è inagibile. Materiali della
 # riparazione a terra (piano e richiesta chiusi), casa persa, Task di produzione chiuse, residenti fuori. Il riallineamento
 # degli ordini di produzione dell'edificio lo fa chi chiama (dopo).
@@ -175,6 +185,8 @@ static func start_demolition(ctx: GameContext, building: Building, effects: Game
 	if building == null or building.is_demolished:
 		return
 	GroundPileService.drop_repair_materials(ctx.game_data, building, ctx.world)
+	# Capanna del capo demolita dal giocatore (2026-12-13, ChiefHutLossService passo 2): fiducia e coesione, subito.
+	ChiefHutLossService.on_demolition_started(building, ctx.individuals)
 	apply_home_lost_happiness(ctx, building)
 	resolve_freed(ctx, close_tasks_on_building(ctx, building, JobWorkScanService.PRODUCE_TASK_NAMES, null))
 	release_residents(ctx, building, effects)
@@ -338,6 +350,8 @@ static func demolish(ctx: GameContext, building: Building, effects: GameEffects,
 	# in corso verso questo edificio tiene un riferimento diretto che resta valido anche dopo, Building.is_demolished).
 	building.is_demolished = true
 	ctx.world.buildings.erase(building)
+	# Roccia dipinta (2026-12-13): un cantiere annullato ridà le sue rocce alla cava.
+	RockOutcropService.unregister(ctx.world, building)
 	village_center_removed(ctx, building, effects)
 	# Animali tenuti (2026-12-02): in un'altra tettoia con posto, gli altri scappano.
 	DomesticAnimalLifeService.release_from_removed_building(ctx, building, effects)
@@ -390,6 +404,9 @@ static func collapse(ctx: GameContext, building: Building, effects: GameEffects,
 	var leaves_rubble: bool = building.rules.leaves_rubble
 	var source_type := building.building_type_name
 	var macro_coords := Vector2i(building.macro_x, building.macro_y)
+	# Fiducia nel capo (2026-12-12, eventi puntuali): un edificio bruciato del tutto pesa sul villaggio.
+	if rubble_origin == Building.RUBBLE_ORIGIN_FIRE:
+		ChiefTrustService.on_building_burned(building.village_id, display_name, ctx.individuals)
 	# Celle dell'ingombro (rettangolo già ruotato), lette prima che demolish tolga l'edificio.
 	var rubble_cells: Array = BuildingFootprint.cells_of(building)
 	var freed := close_tasks_on_building(ctx, building, COLLAPSE_CLOSED_TASK_NAMES, null)
@@ -889,6 +906,8 @@ static func complete_construction(ctx: GameContext, building: Building, effects:
 	if building == null:
 		return
 	var completing := find_completing_individual(ctx, building)
+	# Storia della partita (G3, 2026-12-12): primo edificio finito di ogni tipo.
+	ChronicleService.on_building_completed(ctx.game_data, building)
 	# Più costruttori (2026-10-17): chi stava costruendo lì riceve gli effetti di fine costruzione come chi la completa
 	# (task_completion_effects.tres), prima che la sua task venga chiusa.
 	for other in ctx.individuals:
@@ -986,6 +1005,8 @@ static func village_center_completed(ctx: GameContext, building: Building, effec
 		return
 	match result["outcome"]:
 		VillageService.CenterOutcome.FOUNDED:
+			# Storia della partita (G1, 2026-12-12).
+			ChronicleService.on_village_founded(ctx.game_data, village, building, village.count_inhabitants(ctx.individuals))
 			# Primo villaggio: la nascita la racconta già la scoperta del Cerchio di sassi (first_thought_building.tres),
 			# niente avviso doppio.
 			if ctx.folk.villages.size() == 1:

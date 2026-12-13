@@ -1,0 +1,33 @@
+[gd_resource type="Resource" script_class="BuildingRules" format=3]
+
+[ext_resource type="Script" uid="uid://b8pl3yflicmtn" path="res://simulation/scripts/core/BuildingRules.gd" id="1_stream_barrier"]
+
+; Sbarramento sul ruscello (2026-12-13, richiesta utente — Fortificazioni): pali piantati nel letto del ruscello e legati,
+; l'acqua passa in mezzo, le persone no. Chiude il buco che una cinta lasciava dove incontra un ruscello (palizzata e vallo
+; non ci si piazzano). Solo sulle microcelle del ruscello, anche le insenature larghe, mai sul guado (requires_stream).
+; Stessa cinta di vallo, palizzata e cancello (linear_link_group "defensive_wall"), si sfonda come la palizzata ma cede
+; prima: Integrità 250 e Difesa 120 contro 400 e 200. Lavoro in acqua (3000 contro 2000), legno in acqua che marcisce
+; (10 anni contro 20).
+[resource]
+script = ExtResource("1_stream_barrier")
+lifespan_years = 10
+max_durability = 250
+defense = 120
+building_name = "building_stream_barrier"
+category = 5
+required_idea_id = "fortifications"
+required_labor = 3000
+required_materials = {
+"fiber_rope": 6,
+"stick": 12,
+"wood": 6
+}
+is_linear = true
+linear_link_group = "defensive_wall"
+required_space = 1
+has_door = false
+breachable = true
+requires_stream = true
+visibility_radius = 2
+territory_cultural = false
+territory_religious = false

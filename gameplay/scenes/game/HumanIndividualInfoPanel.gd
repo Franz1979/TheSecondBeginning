@@ -348,6 +348,7 @@ func _ready() -> void:
 # destra) in una sezione che si apre e si chiude cliccando il titolo. Costruite da codice spostando i nodi della scena
 # (gli @onready restano validi), come il vestiario e i pulsanti dell'intestazione.
 const BAR_ROW_LABEL_WIDTH: float = 72.0
+var _bar_row_labels: Array[Label] = []
 const SKILL_ROW_LABEL_WIDTH: float = 84.0
 const SKILL_ROW_BAR_HEIGHT: float = 8.0
 # Sezione skill aperta o chiusa: chiusa all'inizio, poi resta come è stata lasciata (anche cambiando persona o
@@ -375,6 +376,20 @@ func _build_bar_rows() -> void:
 			label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 			margin.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 			margin.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+			_bar_row_labels.append(label)
+
+
+# Larghezza comune delle scritte di Vitali e Animo (2026-12-10, richiesta utente — "Fiducia nel capo:" allargava la sua
+# scritta e accorciava la barra): la più larga tra i testi tradotti, mai sotto BAR_ROW_LABEL_WIDTH, così tutte le barre
+# partono e finiscono allo stesso punto in ogni lingua. Da chiamare dopo aver messo i testi.
+func _fit_bar_row_labels() -> void:
+	var width := BAR_ROW_LABEL_WIDTH
+	for label in _bar_row_labels:
+		var font := label.get_theme_font("font")
+		var font_size := label.get_theme_font_size("font_size")
+		width = maxf(width, ceilf(font.get_string_size(label.text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x))
+	for label in _bar_row_labels:
+		label.custom_minimum_size.x = width
 
 
 # Skill: dalle colonne verticali della scena (barra + didascalia ruotata) a una riga per skill, nello stesso ordine.
@@ -813,11 +828,13 @@ func show_individual(
 	loyalty_bar.tooltip_text = TooltipText.wrap(
 		"%d/%d" % [int(current_loyalty), int(max_loyalty)] if loyalty_active else tr(_frozen_trust_tooltip_key(individual))
 	)
+	_refresh_last_judgment(individual, loyalty_active)
 
 	faith_label.text = tr("individual_faith_label")
 	faith_bar.max_value = max_faith
 	faith_bar.value = current_faith
 	faith_bar.tooltip_text = TooltipText.wrap("%d/%d" % [int(current_faith), int(max_faith)])
+	_fit_bar_row_labels()
 
 	# Sezione Skills (2026-09-13, richiesta utente) — 6 blocchi identici, stessa forma esatta dei
 	# blocchi vitali sopra (nessuna astrazione condivisa, coerente con lo stile del file). max_value
@@ -1359,3 +1376,38 @@ func _frozen_trust_tooltip_key(individual: HumanIndividual) -> String:
 	if individual != null and individual.village_ref != null and individual.village_ref.has_chief():
 		return "individual_loyalty_child_tooltip"
 	return "individual_loyalty_frozen_tooltip"
+
+
+# Ultimo giudizio sul capo (2026-12-12, passo 5 — HumanIndividual.last_judgment): riga piccola sotto la fiducia col voto
+# dato al Gran consiglio annuale; nel tooltip i 3 parametri personali (dato e voto) e la fiducia prima → dopo.
+var _last_judgment_label: Label = null
+
+
+func _refresh_last_judgment(individual: HumanIndividual, loyalty_active: bool) -> void:
+	if _last_judgment_label == null:
+		_last_judgment_label = Label.new()
+		_last_judgment_label.add_theme_font_size_override("font_size", 10)
+		_last_judgment_label.add_theme_color_override("font_color", Color(1, 1, 1, 0.65))
+		_last_judgment_label.mouse_filter = Control.MOUSE_FILTER_PASS
+		var margin := loyalty_bar.get_parent()
+		margin.get_parent().add_child(_last_judgment_label)
+		margin.get_parent().move_child(_last_judgment_label, margin.get_index() + 1)
+	var judgment: Dictionary = individual.last_judgment if individual != null else {}
+	_last_judgment_label.visible = loyalty_active and not judgment.is_empty()
+	if not _last_judgment_label.visible:
+		return
+	var vote := float(judgment.get("vote", 6.0))
+	var report_only := bool(judgment.get("report_only", false))
+	_last_judgment_label.text = tr("individual_last_judgment").format({
+		"vote": ChiefJudgmentService.vote_text(vote), "year": int(judgment.get("year", 0)),
+	}) + (" " + tr("individual_last_judgment_report_only") if report_only else "")
+	var lines: Array[String] = []
+	var params: Dictionary = judgment.get("params", {})
+	for key in ChiefJudgmentService.PERSONAL_PARAMS:
+		var param: Dictionary = params.get(key, {})
+		lines.append("%s: %s — %s" % [tr("chief_judgment_param_" + key), ChiefJudgmentService.describe_param(key, param),
+			ChiefJudgmentService.number_text(float(param.get("vote", 6.0)), 1)])
+	lines.append(tr("individual_last_judgment_trust").format({
+		"before": int(judgment.get("trust_before", 0.0)), "after": int(judgment.get("trust_after", 0.0)),
+	}))
+	_last_judgment_label.tooltip_text = TooltipText.wrap("\n".join(lines))

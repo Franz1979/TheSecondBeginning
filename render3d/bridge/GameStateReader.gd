@@ -11,7 +11,8 @@ const DIRT_GROUND_STEPS := 10.0
 # nella maschera della terra battuta. false = com'era prima (terra nuda della cella vuota). Mai sotto i campi.
 const BEATEN_UNDER_BUILDINGS := true
 # Macerie (2026-11-23, richiesta utente): appoggiate sul terreno della cella com'è, senza la terra battuta degli edifici.
-const NO_BEATEN_UNDER_TYPES := ["field", "hay_meadow", "dirt_ground", "rubble"]
+# Sbarramento sul ruscello (2026-12-13): sull'acqua niente terra battuta.
+const NO_BEATEN_UNDER_TYPES := ["field", "hay_meadow", "dirt_ground", "rubble", "stream_barrier"]
 # Edifici con la terra battuta un po' più scura sotto (2026-11-19, richiesta utente: il deposito non deve sembrare un
 # cantiere). Vuoto = tutti uguali; quanto più scura: beaten_dark_amount in terrain.gdshader. Tolto il deposito il 2026-11-21
 # (richiesta utente): col modello dei bastoni sul contorno il fondo torna chiaro come sotto la tenda di rami.
@@ -243,6 +244,20 @@ func weapon_drops(snapshot: WeaponDropsSnapshot3D) -> void:
 			snapshot.rotations.append(marker.rotation)
 			snapshot.seeds.append(int(hunter_id))
 			break
+
+
+# Bandierina del raduno (2026-12-13, RallyService): {} se non c'è raduno del villaggio del giocatore o la sua macrocella
+# non è accesa; altrimenti "position" (microcelle nella vista, come cell_origin) e "ground" (microcelle assolute).
+func rally_flag() -> Dictionary:
+	var village := RallyService.player_village()
+	if not RallyService.is_active(village):
+		return {}
+	var macro := RallyService.macro_of(village)
+	var cell: LiveMacroCell = (_game.get("live_cells") as Dictionary).get(macro)
+	if cell == null or cell.container == null:
+		return {}
+	var point := RallyService.point_of(village)
+	return {"position": cell_origin(macro) + point, "ground": Vector2(macro) * float(World.WIDTH) + point}
 
 
 # Morti a terra (2026-11-21): le DeadBodyView del 2D (GameScene.dead_body_views), figlie del contenitore di una cella
@@ -650,7 +665,33 @@ func stone_snapshot(coords: Vector2i) -> StoneSnapshot3D:
 		if not renderer.depleted_stone_positions.has(pos) and not _is_under_black_fog(cell, pos):
 			snapshot.rock_centers[pos] = center
 	snapshot.pebble_quantities = renderer.pebble_availability.duplicate()
+	snapshot.painted = _painted_rocks(cell, snapshot.rock_centers)
 	return snapshot
+
+
+# Rocce dipinte della cella (2026-12-13): dal registro delle rocce dell'affioramento (MacroCellState.outcrop_rocks, vuoto
+# quasi ovunque: allora non costa niente), fase del cantiere o finita e pittura che sbiadisce con l'Integrità.
+func _painted_rocks(cell: LiveMacroCell, visible_rocks: Dictionary) -> Dictionary:
+	var painted := {}
+	if cell.macro_state == null or cell.macro_state.outcrop_rocks.is_empty():
+		return painted
+	var wanted := {}
+	for building_id in cell.macro_state.outcrop_rocks.values():
+		wanted[building_id] = true
+	var by_id := {}
+	var macro_world: World = _game.get("macro_world")
+	if macro_world != null:
+		for building in macro_world.buildings:
+			if wanted.has(building.id):
+				by_id[building.id] = building
+	for rock in cell.macro_state.outcrop_rocks:
+		if not visible_rocks.has(rock):
+			continue
+		var building: Building = by_id.get(cell.macro_state.outcrop_rocks[rock])
+		if building == null or building.is_demolished:
+			continue
+		painted[rock] = [1 if building.is_complete else 0, PaintedRock3D.fade_of(building)]
+	return painted
 
 
 # Bastoni a terra della cella: la disponibilità per lotto che riceve il 2D (MicroCellRenderer.stick_availability).
@@ -679,7 +720,18 @@ func stone_signature(coords: Vector2i) -> Array:
 	var renderer := cell.renderer
 	return [renderer.stone_positions, renderer.stone_positions.size(), renderer.depleted_stone_positions,
 		renderer.depleted_stone_positions.size(), renderer.pebble_availability,
-		black_fog_positions(coords, renderer.stone_positions).hash()]
+		black_fog_positions(coords, renderer.stone_positions).hash(), _painted_signature(cell)]
+
+
+# Impronta delle rocce dipinte: cambia con il registro dell'affioramento, la fine del cantiere o un gradino di sbiadimento.
+# 0 dove non ce ne sono (quasi ovunque). Senza nebbia: quella è già nell'impronta delle rocce.
+func _painted_signature(cell: LiveMacroCell) -> int:
+	if cell.macro_state == null or cell.macro_state.outcrop_rocks.is_empty():
+		return 0
+	var all_rocks := {}
+	for rock in cell.macro_state.outcrop_rocks:
+		all_rocks[rock] = true
+	return _painted_rocks(cell, all_rocks).hash()
 
 
 # Le microcelle di `positions` (chiavi Vector2i di un Dictionary o elementi di un Array) che il 2D copre col nero pieno
@@ -1224,7 +1276,9 @@ func building_models(coords: Vector2i) -> BuildingModelsSnapshot3D:
 		snapshot.fuel_piles.append(_fuel_piles(entry, by_id))
 		snapshot.linear_masks.append(int(entry.get("linear_neighbors", 0)))
 		snapshot.site_debris.append(_has_site_debris(entry))
-		snapshot.heated.append(bool(entry.get("heated", false)))
+		# Forno al lavoro (2026-12-10): fuma come una casa riscaldata (BuildingModels3D.BAKING_SMOKE_TYPES).
+		snapshot.heated.append(bool(entry.get("heated", false)) or (bool(entry.get("smoking", false))
+				and BuildingModels3D.BAKING_SMOKE_TYPES.has(String(entry.get("building_type_name", "")))))
 		snapshot.travois_counts.append(_rack_travois_count(entry))
 		snapshot.gate_open.append(bool(entry.get("gate_open", true)))
 		snapshot.jar_waters.append(_shelter_jar_waters(entry))
@@ -2540,12 +2594,16 @@ func work_areas(coords: Vector2i) -> WorkAreasSnapshot3D:
 # cella), con gli stessi colori e trasparenze. La dissolvenza dell'impronta va a scatti di 1/FADE_STEPS: l'impronta
 # della firma cambia una ventina di volte in 3 secondi, non a ogni fotogramma.
 const INFLUENCE_FADE_STEPS := 20
+# Territorio (2026-12-12, passo 3): geometria per cella, rifatta solo quando cambiano layer, tipo, edifici o
+# allargamenti (VillageTerritoryService.get_change_key). coords -> {"key": [tipo, chiave], "geometry": InfluenceLayerOverlay.territory_geometry}.
+var _territory_cache: Dictionary = {}
 
 func influence(coords: Vector2i) -> InfluenceSnapshot3D:
 	var snapshot := InfluenceSnapshot3D.new()
 	var cell: LiveMacroCell = (_game.get("live_cells") as Dictionary).get(coords)
 	if cell == null or cell.container == null:
 		return snapshot
+	_add_territory(snapshot, coords)
 	var px := float(MicroCellRenderer.CELL_SIZE)
 	for child in cell.container.get_children():
 		if child.is_queued_for_deletion():
@@ -2571,6 +2629,28 @@ func influence(coords: Vector2i) -> InfluenceSnapshot3D:
 					InfluenceFootprintOverlay.FILL_ALPHA * fade, fade, false,
 					PackedVector3Array([Vector3(center.x / px, center.y / px, float(radii[influence_type]) / px)]))
 	return snapshot
+
+
+# Layer Influenza politica/culturale/religiosa acceso: il territorio del popolo su OGNI cella viva (non solo su quella
+# corrente come l'overlay 2D), dalla stessa geometria del 2D. Il disagio resta ai cerchi letti dall'overlay.
+func _add_territory(snapshot: InfluenceSnapshot3D, coords: Vector2i) -> void:
+	var layer := MapLayerRegistry.get_layer(String(_game.get("_active_map_layer_id")))
+	var params: Dictionary = layer.get("overlay_params", {})
+	if not params.has("influence_type"):
+		_territory_cache.erase(coords)
+		return
+	var type: int = int(params["influence_type"])
+	var game_data: GameData = GameSettings.active_game_data
+	if type == InfluenceService.InfluenceType.DISCOMFORT or game_data == null:
+		_territory_cache.erase(coords)
+		return
+	var key := [type, VillageTerritoryService.get_change_key(game_data)]
+	var entry: Dictionary = _territory_cache.get(coords, {})
+	if entry.get("key", []) != key:
+		entry = {"key": key, "geometry": InfluenceLayerOverlay.territory_geometry(type, coords, GameSettings.active_world, game_data)}
+		_territory_cache[coords] = entry
+	var geometry: Dictionary = entry["geometry"]
+	snapshot.add_territory(InfluenceFootprintOverlay.COLORS.get(type, Color.WHITE), geometry["polygons"], geometry["outline"], geometry["consolidated"], key)
 
 
 # Layer "Percorribilità" 🚧 (PathfindingDebugOverlay nel container della cella): impronta = versione della griglia del

@@ -21,10 +21,10 @@ const STATUS_TAB := 0
 const EVENTS_TAB := 1
 # Simbolo e colore per VisitorTypes.BandOutcome: banda ancora qui, se ne va in pace, razzia (con o senza bottino), niente
 # da prendere.
-const EVENT_SYMBOLS: Array[String] = ["👣", "🕊️", "⚔️", "⚔️", "⚔️", "🛡️", "🤝", "🛡️"]
+const EVENT_SYMBOLS: Array[String] = ["👣", "🕊️", "⚔️", "⚔️", "⚔️", "🛡️", "🤝", "🛡️", "🛡️"]
 const EVENT_TOOLTIP_KEYS: Array[String] = ["military_event_band_present", "military_event_band_peace",
 	"military_event_band_raid", "military_event_band_raid_empty", "military_event_band_nothing", "military_event_band_repelled",
-	"military_event_band_paid", "military_event_band_repelled_by_fight"]
+	"military_event_band_paid", "military_event_band_repelled_by_fight", "military_event_band_repelled_by_show"]
 const RAID_COLOR := Color(1.0, 0.55, 0.3)
 const PEACE_COLOR := Color(0.6, 0.85, 0.6)
 const ICON_SIZE := Vector2(22, 17)
@@ -39,6 +39,8 @@ const PENDING_COLOR := Color(1.0, 0.85, 0.35)
 
 # Chiudi / Apri tutti i cancelli (2026-12-05, richiesta utente — passo B): GameScene dà gli ordini (GateService.order_all).
 signal all_gates_requested(want_open: bool)
+# Raduno degli abitanti armati (2026-12-13, RallyService): GameScene apre la scelta del punto.
+signal rally_requested
 
 var _game_data: GameData
 var _world: World
@@ -49,6 +51,7 @@ var _gates_closed_chip: PanelContainer
 var _gates_pending_chip: PanelContainer
 var _gates_broken_chip: PanelContainer
 var _close_gates_button: Button
+var _rally_button: Button
 var _open_gates_button: Button
 var _tabs: TabContainer
 var _status_box: VBoxContainer
@@ -112,6 +115,11 @@ func _fill_status() -> void:
 	fill.set_corner_radius_all(4)
 	_experience_bar.add_theme_stylebox_override("fill", fill)
 	_status_box.add_child(_experience_bar)
+	_rally_button = Button.new()
+	_rally_button.text = "🚩 " + tr("rally_button")
+	_rally_button.custom_minimum_size = Vector2(0, ROW_HEIGHT)
+	_rally_button.pressed.connect(func() -> void: rally_requested.emit())
+	_status_box.add_child(_rally_button)
 	_fill_gates()
 	_refresh_status()
 
@@ -212,7 +220,21 @@ func _refresh_status() -> void:
 	var value := folk.get_military_experience() if folk != null else 0.0
 	_experience_label.text = tr("military_experience_value").format({"value": roundi(value)})
 	_experience_bar.value = minf(value, MilitaryExperienceService.BAR_MAX)
+	_refresh_rally_button()
 	_refresh_gates()
+
+
+# "Raduna abitanti armati" (2026-12-13): spento col perché; nascosto senza un capo.
+func _refresh_rally_button() -> void:
+	if _rally_button == null:
+		return
+	var village := RallyService.player_village()
+	_rally_button.visible = village != null
+	if village == null:
+		return
+	var reason := RallyService.rejection_text(village, GameSettings.active_human_individuals, GameSettings.active_game_data)
+	_rally_button.disabled = reason != ""
+	_rally_button.tooltip_text = TooltipText.wrap(tr("rally_button_tooltip") + ("" if reason == "" else "\n\n" + reason))
 
 
 func _process(delta: float) -> void:
@@ -259,7 +281,8 @@ func _rebuild_events() -> void:
 		row.toggle_mode = true
 		row.button_pressed = _expanded.has(party_id)
 		row.tooltip_text = TooltipText.wrap(tr(EVENT_TOOLTIP_KEYS[outcome]))
-		if outcome == VisitorTypes.BandOutcome.LEFT_IN_PEACE or outcome == VisitorTypes.BandOutcome.REPELLED_BY_WALLS 				or outcome == VisitorTypes.BandOutcome.PAID or outcome == VisitorTypes.BandOutcome.REPELLED_BY_FIGHT:
+		if outcome == VisitorTypes.BandOutcome.LEFT_IN_PEACE or outcome == VisitorTypes.BandOutcome.REPELLED_BY_WALLS 				or outcome == VisitorTypes.BandOutcome.PAID or outcome == VisitorTypes.BandOutcome.REPELLED_BY_FIGHT \
+				or outcome == VisitorTypes.BandOutcome.REPELLED_BY_SHOW:
 			row.add_theme_color_override("font_color", PEACE_COLOR)
 		elif outcome != VisitorTypes.BandOutcome.NONE:
 			row.add_theme_color_override("font_color", RAID_COLOR)

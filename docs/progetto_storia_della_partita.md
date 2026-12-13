@@ -55,78 +55,55 @@ Si agganciano gli avvenimenti della **tabella qui sotto** approvati dall'utente.
 in cui il fatto già succede, mai in un giro periodico. Unica eccezione sono le morti raggruppate, che si contano
 a fine anno.
 
-## Tabella degli avvenimenti (da approvare, 2026-12-09)
+## Tabella degli avvenimenti (decisa dall'utente il 2026-12-12)
 
-**Regola:**
-- **Macro** (in grande): cambia la direzione del villaggio, c'è un prima e un dopo.
-- **Micro** (in piccolo): notevole, ma può ripetersi senza cambiare niente.
-- **La prima volta** di qualcosa che si ripete è sempre macro. Le volte successive sono micro oppure non entrano.
-
-**Morti:** la causa e i numeri restano nella scheda Mortalità delle Statistiche. Nella storia entrano solo le morti
-raggruppate (righe 12 e 19), quelle di persone particolari (righe 5, 20 e 23) e i nomi di chi muore in una razzia, come
-dettaglio della razzia.
+**Morti:** la causa e i numeri restano nella scheda Mortalità delle Statistiche. Nella storia entrano solo le righe
+M5-M7 e i nomi di chi muore in una razzia, come dettaglio della razzia.
 
 Legenda della colonna "Nel gioco": **c'è** = il fatto esiste già, si aggancia e basta; **in parte** = esiste, ma
 manca un pezzo; **futuro** = la meccanica non c'è ancora.
 
-### Macro
+### Macro (in grande)
 
-| # | Avvenimento | Prima volta | Volte dopo | Dettagli nella riga | Nel gioco |
-|---|---|---|---|---|---|
-| 1 | Fondazione del villaggio | macro | — (una sola) | nome del popolo, numero dei fondatori | c'è |
-| 2 | Idea scoperta | macro | macro (ogni idea) | nome dell'idea, chi l'ha pensata | c'è |
-| 3 | Primo edificio di un tipo completato | macro | niente | tipo di edificio | c'è |
-| 4 | Elezione del capo | macro | macro (ogni elezione) | nome del capo, come è stato eletto | in parte (rito `chief_election`) |
-| 5 | Fine del mandato del capo (morte, sfiducia) | macro | macro | nome, anni di mandato, motivo | futuro |
-| 6 | Razzia subita | macro | macro | uomini della banda, bottino, nomi dei rapiti e degli uccisi | c'è |
-| 7 | Razzia respinta (dalle mura o in battaglia) | macro | macro | come è stata respinta, perdite da una parte e dall'altra | c'è |
-| 8 | Specie addomesticata | macro | macro (ogni specie nuova) | specie | c'è |
-| 9 | Primo raccolto di una coltura | macro | niente | coltura | c'è |
-| 10 | Traguardi di popolazione (25, 50, 100, 200) | macro | — (una per soglia) | numero raggiunto | c'è (si calcola) |
-| 11 | Calo della popolazione sotto una soglia raggiunta prima | macro | macro | numero, causa principale dell'anno | c'è (si calcola) |
-| 12 | Anno nero: morti per la stessa causa ≥ 10% della popolazione | macro | macro | causa, numero di morti | c'è (a fine anno) |
-| 13 | Cambio d'era | macro | macro | era nuova | futuro |
+| # | Avvenimento | Quando entra | Dettagli nella riga | Nel gioco |
+|---|---|---|---|---|
+| G1 | Fondazione del villaggio | una volta | nome del popolo, numero dei fondatori | c'è |
+| G2 | Idea scoperta | ogni idea | nome dell'idea, chi l'ha pensata | c'è |
+| G3 | Primo edificio di un tipo completato | solo il primo per tipo | tipo di edificio | c'è |
+| G4 | Prima elezione del capo | solo la prima (le altre: M1) | nome del capo, come è stato eletto | c'è |
+| G5 | Specie addomesticata | ogni specie nuova | specie | c'è |
+| G6 | Primo raccolto di una coltura | solo il primo per coltura | coltura | c'è |
+| G7 | Traguardi di popolazione (25, 50, 100, 200) | una volta per soglia | numero raggiunto | c'è (si calcola) |
+| G8 | Anno nero: la stessa causa uccide almeno il 10% della popolazione (al posto di M5, mai tutte e due) | ogni volta | causa, numero di morti | c'è (a fine anno) |
+| G9 | Cambio d'era | ogni volta | era nuova | futuro |
+| G10 | Scelta o cambio di una tradizione | ogni volta | tradizione e scelta, quella che sostituisce | c'è la scelta (Guida del villaggio, alla prima elezione); il cambio col gran consiglio è futuro |
+| G11 | Primo rito di ogni tipo: assemblea, consiglio degli anziani, banchetto, lezione orale, veglia delle stelle, funerale, rito di memoria, rito semplice | solo il primo per tipo, poi mai | chi lo guida (lezione, funerale, memoria: anche di chi) | c'è |
+| G12 | Prima razzia (subita o respinta) | solo la prima (le altre: M2, M3) | uomini della banda, bottino o come è stata respinta, nomi dei rapiti e degli uccisi | c'è |
+| G13 | Nome dato al villaggio (battesimo) | una volta per villaggio | nome scelto | c'è (`VillageService.name_village`) |
 
-### Prime volte dei riti (poi non entrano)
+### Micro (in piccolo)
 
-| # | Avvenimento | Prima volta | Volte dopo | Dettagli nella riga | Nel gioco |
-|---|---|---|---|---|---|
-| 14a | Prima assemblea del villaggio | macro | niente | — | c'è |
-| 14b | Primo consiglio degli anziani | macro | niente | — | c'è |
-| 14c | Primo banchetto | macro | niente | — | c'è |
-| 14d | Prima lezione orale | macro | niente | chi insegna | c'è |
-| 14e | Prima veglia delle stelle | macro | niente | — | c'è |
-| 14f | Primo funerale | macro | niente | chi è stato sepolto | c'è |
-| 14g | Primo rito di memoria | macro | niente | chi è stato ricordato | c'è |
-| 14h | Primo rito semplice | macro | niente | — | c'è |
+| # | Avvenimento | Quando entra | Dettagli nella riga | Nel gioco |
+|---|---|---|---|---|
+| M1 | Elezione di un nuovo capo (dalla seconda in poi) | ogni volta | nome del capo nuovo e di quello che sostituisce | c'è |
+| M2 | Razzia subita | dalla seconda razzia in poi | uomini della banda, bottino, nomi dei rapiti e degli uccisi | c'è |
+| M3 | Razzia respinta (dalle mura o in battaglia) | dalla seconda razzia in poi | come è stata respinta, perdite | c'è |
+| M4 | Banda andata in pace o pagata | ogni volta | uomini, cosa è stato pagato | c'è |
+| M5 | Più morti per la stessa causa nello stesso anno (≥ 3) | a fine anno | causa, numero | c'è (a fine anno) |
+| M6 | Morte del decano o di un maestro (regole ferree, vedi sotto) | ogni volta | nome, età o skill | c'è |
+| M7 | Abitante ucciso da un lupo | ogni volta | nome | c'è |
+| M8 | Incendio di un edificio | ogni volta | edificio, se è andato distrutto | c'è |
+| M9 | Arrivo di una famiglia | solo la prima | numero delle persone, nome del capofamiglia | c'è |
+| M10 | Visita del mercante | solo la prima | cosa è stato comprato o venduto | c'è |
 
-### Micro
+**Tolti:** fine del mandato del capo (non esiste, il capo viene solo sostituito: vedi M1), calo della popolazione
+sotto una soglia, prima nascita, prima cucciolata.
 
-| # | Avvenimento | Prima volta | Volte dopo | Dettagli nella riga | Nel gioco |
-|---|---|---|---|---|---|
-| 15 | Arrivo di una famiglia | macro | micro | numero delle persone, nome del capofamiglia | c'è |
-| 16 | Visita del mercante | macro | micro | cosa è stato comprato o venduto | c'è |
-| 17 | Banda che se ne va in pace o viene pagata | macro (prima banda) | micro | uomini, cosa è stato pagato | c'è |
-| 18 | Incendio di un edificio | macro | micro | edificio, se è andato distrutto | c'è |
-| 19 | Più morti per la stessa causa nello stesso anno (≥ 3, sotto la soglia dell'anno nero) | micro | micro | causa, numero | c'è (a fine anno) |
-| 20 | Morte del decano o di chi ha una skill altissima | micro | micro | nome, età o skill | c'è |
-| 21 | Prima nascita nel villaggio | macro | niente | nome del neonato e dei genitori | c'è |
-| 22 | Prima cucciolata di una specie | micro | niente | specie | c'è |
-| 23 | Abitante ucciso da un lupo | micro | micro | nome | c'è |
+### Regole di M6 (decise 2026-12-12)
 
-### Domande per la tabella
-
-1. **Riga 2, le idee:** sono tante. Restano tutte macro, o macro solo quelle che sbloccano un edificio o una
-   meccanica, e micro le altre?
-2. **Riga 12, l'anno nero:** la soglia del 10% della popolazione va bene?
-3. **Riga 19:** la soglia di 3 morti per la stessa causa va bene?
-4. **Riga 20, "skill altissima":** proposta ≥ 80.
-
-La scheda militare resta com'è: `band_history` tiene i dettagli, la storia ne tiene una riga per banda.
-Un domani il clic su quella riga potrà aprire la scheda militare su quella banda.
-
-- **Si prova così:** una partita nuova dove succedono alcune di queste cose, poi si controlla che le righe
-  ci siano, una sola volta ciascuna, e che sopravvivano a salvataggio e caricamento.
+- decano: muore la persona **più anziana del villaggio** e ha **almeno 70 anni**;
+- maestro: muore chi è **il migliore del villaggio in una skill** e ha quella skill **almeno a 500** (su 1000);
+- al massimo **una riga M6 per anno**: se nello stesso anno muoiono un decano e un maestro, entra solo il primo.
 
 ## Passo 4 — Cronologia dei capi (quando c'è il capo villaggio)
 
@@ -141,6 +118,15 @@ Un domani il clic su quella riga potrà aprire la scheda militare su quella band
   scrivono anche una riga nella storia (categoria Capi).
 - Si fa insieme all'elezione e alla prima assemblea del capo villaggio, non prima. Per ora basta che la
   categoria "Capi" sia prevista nei filtri, anche se resta vuota.
+
+## Passo 4b — Scheda Tradizioni (quando ci saranno le tradizioni)
+
+- La scheda Tradizioni del pannello Storia (già presente, vuota dal 2026-12-10) elenca le tradizioni del villaggio:
+  quelle in vigore in alto, con l'anno in cui sono state scelte, e sotto quelle abbandonate, con l'anno del cambio.
+- Si sceglie o si cambia una tradizione solo col gran consiglio (meccanica futura). Ogni scelta o cambio scrive anche
+  una riga macro nella Cronologia (riga G10 della tabella).
+- Attenzione al nome: oggi "Tradizioni" è anche la scheda delle Statistiche coi punti tradizione degli edifici
+  (l'ex Influenze). Quando arrivano le tradizioni scelte, una delle due andrà rinominata.
 
 ## Passo 5 — Più avanti (da decidere)
 

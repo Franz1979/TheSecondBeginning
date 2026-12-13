@@ -1,0 +1,14 @@
+[gd_resource type="Resource" script_class="StrategicHintRules" format=3]
+
+[ext_resource type="Script" path="res://gameplay/advice/scripts/StrategicHintRules.gd" id="1_hint"]
+
+[resource]
+script = ExtResource("1_hint")
+id = "breeding_no_pair"
+title_key = "advice_breeding_no_pair_title"
+paragraph_keys = Array[String]([])
+tip_keys = Array[String]([])
+trigger_days = 0
+repeat_days = 330
+min_population = 0
+visible_seconds = 25.0

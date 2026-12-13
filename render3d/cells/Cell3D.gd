@@ -86,6 +86,9 @@ func refresh_stones(snapshot: StoneSnapshot3D, signature: Array, materials: Mate
 	var rocks := Rock3D.build(snapshot, base_global, materials.vertex_color)
 	if rocks != null:
 		stones.add_child(rocks)
+	var paint := PaintedRock3D.build(snapshot, base_global)
+	if paint != null:
+		stones.add_child(paint)
 	var pebbles := Pebble3D.build(snapshot, base_global, materials.vertex_color)
 	if pebbles != null:
 		stones.add_child(pebbles)

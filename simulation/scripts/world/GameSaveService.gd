@@ -41,6 +41,8 @@ func save_game_to_json(
 			"last_slaughter_destination": game_data.last_slaughter_destination,
 			# Ordinamento dell'elenco dei pipottini nella scheda popolazione (2026-10-04).
 			"population_list_sort": game_data.population_list_sort,
+			# Compiti mostrati/nascosti nella scheda popolazione (2026-12-12).
+			"population_show_tasks": game_data.population_show_tasks,
 			"era_effective_age_band_durations_male": game_data.era_effective_age_band_durations_male,
 			"era_effective_age_band_durations_female": game_data.era_effective_age_band_durations_female,
 			# Statistica pura (vedi GameData) — mai riletti da nessuna logica di simulazione.
@@ -78,6 +80,7 @@ func save_game_to_json(
 			"domestic_species_present": game_data.domestic_species_present,
 			"hunt_trap_stats": game_data.hunt_trap_stats,
 			"domestication_harvest_units": game_data.domestication_harvest_units,			"pit_sowing_units": game_data.pit_sowing_units,
+			"soup_kept_seeds": game_data.soup_kept_seeds,
 			"discovered_domestic_species": game_data.discovered_domestic_species,
 			"domestication_stats": game_data.domestication_stats,
 			# Animali domestici (vedi GameData, DomesticAnimal.to_save_data).
@@ -240,6 +243,11 @@ func save_game_to_json(
 			"next_visitor_party_id": game_data.next_visitor_party_id,
 			# Storico delle bande (2026-12-04): già JSON-nativo.
 			"band_history": game_data.band_history,
+			# Storia della partita (2026-12-12): già JSON-nativa.
+			"chronicle": game_data.chronicle,
+			"chronicle_firsts": game_data.chronicle_firsts,
+			"chief_terms": game_data.chief_terms,
+			"chief_judgments": game_data.chief_judgments,
 			# Scontri in corso (2026-12-07): già JSON-nativo.
 			"combat_records": game_data.combat_records,
 			# Zone di lavoro (2026-09-27): WorkArea.to_save_data è già JSON-nativo.
@@ -537,6 +545,7 @@ func save_game_to_json(
 			"live_product_pending": building.live_product_pending,
 			"live_product_collect_override": building.live_product_collect_override,
 			"field_seed_level": building.field_seed_level,
+			"ingredient_stock_levels": building.ingredient_stock_levels,
 			"crop_worker_limit": building.crop_worker_limit,
 			"haystack_slots": building.haystack_slots,
 			"production_deliver": building.production_deliver,
@@ -551,6 +560,8 @@ func save_game_to_json(
 			"plot_field_id": building.plot_field_id,
 			# Guado sul gradino diagonale (2026-11-28): microcella compagna, [-1, -1] = nessuna.
 			"ford_partner": [building.ford_partner.x, building.ford_partner.y],
+			# Rocce dell'affioramento (2026-12-13, Roccia dipinta): assenti per ogni altro edificio.
+			"rock_cells": building.rock_cells.map(func(cell: Vector2i) -> Array: return [cell.x, cell.y]),
 			# Materiali davvero usati (2026-11-15, materiali con opzioni).
 			"built_materials": building.built_materials,
 			"crop_auto_mode": building.crop_auto_mode,
@@ -776,6 +787,9 @@ func save_game_to_json(
 				"body_calories": individual.body_calories,
 				"body_reserve_in_use": individual.body_reserve_in_use,
 				"starvation_days": individual.starvation_days,
+				"judgment_counters": individual.judgment_counters,
+				"judgment_closed": individual.judgment_closed,
+				"last_judgment": individual.last_judgment,
 				"dehydration_elapsed": individual.dehydration_elapsed,
 				"waterskin_water": individual.waterskin_water,
 				"thirst_zero_alerted": individual.thirst_zero_alerted,
@@ -795,6 +809,7 @@ func save_game_to_json(
 				"current_happiness": individual.current_happiness,
 				"max_happiness": individual.max_happiness,
 				"current_loyalty": individual.current_loyalty,
+				"arrived_day": individual.arrived_day,
 				"max_loyalty": individual.max_loyalty,
 				"current_faith": individual.current_faith,
 				"max_faith": individual.max_faith,
@@ -937,5 +952,29 @@ func _serialize_villages(folk: Folk) -> Array:
 			"chief_candidate_ids": village.chief_candidate_ids,
 			# Capo precedente, per la fiducia ereditaria (2026-12-09).
 			"previous_chief_individual_id": village.previous_chief_individual_id,
+			# Tradizioni fissate (2026-12-10).
+			"traditions": village.traditions,
+			# Calendario del capo (2026-12-12).
+			"council_frequency_days": village.council_frequency_days,
+			"council_leader": village.council_leader,
+			"assembly_leader": village.assembly_leader,
+			"council_last_call_day": village.council_last_call_day,
+			"council_waiting_since": village.council_waiting_since,
+			"assembly_last_year": village.assembly_last_year,
+			"assembly_waiting_since": village.assembly_waiting_since,
+			# Convoca adesso (2026-12-13).
+			"convoked_proposal": village.convoked_proposal,
+			"convoked_last_day": village.convoked_last_day,
+			# Raduno degli abitanti armati (2026-12-13).
+			"rally": village.rally,
+			"judgment_counters": village.judgment_counters,
+			"judgment_closed": village.judgment_closed,
+			"revolt_warned": village.revolt_warned,
+			"revolt_pending": village.revolt_pending,
+			"chief_hut_lost_day": village.chief_hut_lost_day,
+			"chief_hut_reminded": village.chief_hut_reminded,
+			"chief_election_present_ids": village.chief_election_present_ids,
+			"chief_procession": village.chief_procession,
+			"cohesion_warning_level": village.cohesion_warning_level,
 		})
 	return result

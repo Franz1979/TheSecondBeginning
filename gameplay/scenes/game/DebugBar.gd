@@ -75,6 +75,12 @@ func _ready() -> void:
 		4, "👑", "Anteprima elezione del capo", &"chief_election_preview",
 		"Apre la finestra dell'elezione come se tutti gli adulti fossero al cerchio. Solo per vedere: Eleggi non cambia nulla."
 	)
+	# Coesione −10 (2026-12-12, richiesta utente): per provare avvisi e partenze per coesione bassa (CohesionDepartureService).
+	content_row.configure_slot(
+		5, "💔", "Coesione −10", &"cohesion_minus_10",
+		"Toglie 10 di coesione a ogni villaggio. Sotto 25 e sotto 15 arrivano gli avvisi; sotto 15, al cambio di stagione, parte un nucleo."
+	)
+	# +500 influenza (🚩, 2026-12-12) tolto lo stesso giorno su richiesta dell'utente.
 	# Bottone "+1" (advance_year) e bottone del malato tolti (2026-10-25, richiesta utente — non servono più; per il malato
 	# c'è l'evento della malattia nel menu degli eventi): le azioni restano in GameScene._on_debug_action_pressed.
 	content_row.action_pressed.connect(func(action_id: StringName) -> void: action_pressed.emit(action_id))

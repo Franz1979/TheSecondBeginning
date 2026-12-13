@@ -9,3 +9,6 @@ var rock_centers: Dictionary = {}
 var pebble_quantities: Dictionary = {}
 # Centro di OGNI roccia, esaurite comprese: i sassi restano attorno anche a una roccia esaurita.
 var all_centers: Dictionary = {}
+# Rocce dipinte (2026-12-13, Roccia dipinta): microcella della roccia -> [fase, opacità]. Fase 0 = cantiere, 1 = finita;
+# opacità = quanto è viva la pittura (scende con l'Integrità, a gradini: PaintedRock3D.fade_of). Solo rocce in rock_centers.
+var painted: Dictionary = {}

@@ -223,6 +223,10 @@ static func take_due_events(game_data: GameData) -> Array[Dictionary]:
 	return due
 
 
+# Lanciato dalla barra di debug (2026-12-13, GameTimeService.trigger_random_event_now): true in context.params.
+const PARAM_FROM_DEBUG := "from_debug"
+
+
 # Applica l'evento: istanza nuova del suo script, effetti, poi il testo del popup ("" = nessun popup).
 static func apply_event(context: RandomEventContext) -> String:
 	if context == null or context.rules == null or context.rules.event_script == null:

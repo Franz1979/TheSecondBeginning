@@ -10,4 +10,4 @@ summary = "idea_role_assignment_summary"
 description = "idea_role_assignment_description"
 thoughts_cost = 80
 prerequisites = Array[String](["village_chief", "warehouse_management"])
-era = "paleolithic"
+era = "neolithic"

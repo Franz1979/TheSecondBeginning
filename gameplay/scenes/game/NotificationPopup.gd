@@ -36,6 +36,7 @@ const VISIT_TYPES: Array[NotificationTypes.NotificationPopupType] = [
 	NotificationTypes.NotificationPopupType.BAND_RAID_NOTHING,
 	NotificationTypes.NotificationPopupType.BAND_REPELLED,
 	NotificationTypes.NotificationPopupType.MERCHANT_DEAL_EXPIRED,
+	NotificationTypes.NotificationPopupType.MERCHANT_DEAL_DONE,
 	# Mercanti o famiglia stanchi di aspettare davanti al cancello chiuso (2026-12-05).
 	NotificationTypes.NotificationPopupType.VISITORS_GAVE_UP,
 ]
@@ -53,6 +54,8 @@ const DANGER_TYPES: Array[NotificationTypes.NotificationPopupType] = [
 	NotificationTypes.NotificationPopupType.WILD_ANIMAL_ATTACK,
 	NotificationTypes.NotificationPopupType.BAND_ATTACK,
 	NotificationTypes.NotificationPopupType.BAND_BREACH,
+	NotificationTypes.NotificationPopupType.CHIEF_EXPELLED,
+	NotificationTypes.NotificationPopupType.FAMILY_LEFT_VILLAGE,
 ]
 const DANGER_TEXT_COLOR := Color(1.0, 0.9, 0.86)
 
@@ -191,6 +194,9 @@ func _show_next() -> void:
 		NotificationTypes.NotificationPopupType.THOUGHT_BUILDING_FAR_FROM_WATER,
 		NotificationTypes.NotificationPopupType.VISITORS_BLOCKED,
 		NotificationTypes.NotificationPopupType.CHIEF_GONE,
+		NotificationTypes.NotificationPopupType.CHIEF_DISCONTENT,
+		NotificationTypes.NotificationPopupType.STAR_VIGIL_SKIPPED,
+		NotificationTypes.NotificationPopupType.COHESION_LOW,
 	].has(entry["type"])
 	var is_visit: bool = VISIT_TYPES.has(entry["type"])
 	var is_danger: bool = DANGER_TYPES.has(entry["type"])

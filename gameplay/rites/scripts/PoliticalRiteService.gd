@@ -49,9 +49,42 @@ static func get_quarrel_chance(
 	var chance := rules.quarrel_base_chance + rules.quarrel_unhappy_weight * get_unhappy_share(present)
 	if village != null and village.cohesion < rules.quarrel_low_cohesion_threshold:
 		chance += rules.quarrel_low_cohesion_chance
+	chance += get_trust_factor(rules, present, village)
 	if leader != null:
-		chance -= rules.quarrel_leadership_reduction * leader.skill_leadership / HumanIndividual.SKILL_MAX
+		chance -= get_leadership_factor(rules, leader.skill_leadership)
+		if village != null and leader.id == village.chief_individual_id:
+			chance -= rules.quarrel_chief_leads_reduction
 	return clampf(chance, 0.0, rules.quarrel_max_chance)
+
+
+# Fattore fiducia della lite (2026-12-12): fiducia media dei presenti, capo escluso; nessuno con la fiducia attiva = 0.
+static func get_trust_factor(rules: PoliticalRiteRules, present: Array[HumanIndividual], village: Village) -> float:
+	var total := 0.0
+	var count := 0
+	for member in present:
+		if village != null and member.id == village.chief_individual_id:
+			continue
+		if not VillageService.is_loyalty_active(member) or member.max_loyalty <= 0.0:
+			continue
+		total += clampf(member.current_loyalty / member.max_loyalty, 0.0, 1.0)
+		count += 1
+	if count == 0:
+		return 0.0
+	var average := total / float(count)
+	if average < rules.quarrel_trust_low and rules.quarrel_trust_low > 0.0:
+		return rules.quarrel_trust_low_max * (rules.quarrel_trust_low - average) / rules.quarrel_trust_low
+	if average > rules.quarrel_trust_high and rules.quarrel_trust_high < 1.0:
+		return -rules.quarrel_trust_high_max * (average - rules.quarrel_trust_high) / (1.0 - rules.quarrel_trust_high)
+	return 0.0
+
+
+# Fattore leadership della lite (2026-12-12): −30% a 500, −40% a 1000 (valori del .tres).
+static func get_leadership_factor(rules: PoliticalRiteRules, leadership: float) -> float:
+	var mid := rules.quarrel_leadership_mid_skill
+	if leadership <= mid:
+		return rules.quarrel_leadership_mid_reduction * maxf(leadership, 0.0) / mid if mid > 0.0 else 0.0
+	var extra := (minf(leadership, HumanIndividual.SKILL_MAX) - mid) / maxf(HumanIndividual.SKILL_MAX - mid, 1.0)
+	return rules.quarrel_leadership_mid_reduction + (rules.quarrel_leadership_max_reduction - rules.quarrel_leadership_mid_reduction) * extra
 
 
 static func get_unhappy_share(present: Array[HumanIndividual]) -> float:
@@ -85,6 +118,11 @@ static func apply_skip(building: Building, rules: PoliticalRiteRules, village: V
 	SocialRiteService.log_event("'%s' all'edificio #%d saltato: coesione -%.2f, lealtà -%.0f a %d abitanti." % [
 		rules.id, building.id, rules.skip_cohesion_loss, rules.skip_loyalty_loss, losers,
 	])
+	if rules.id == ChiefCalendarService.ASSEMBLY_ID:
+		ChiefCalendarService.on_assembly_ended(village, ChiefCalendarService.OUTCOME_SKIPPED)
+	# Gran consiglio convocato (2026-12-13): la proposta cade, i 90 giorni ripartono.
+	if rules.id == CouncilMotiveService.CONVOKED_ID:
+		CouncilMotiveService.on_convoked_ended(village, ChiefCalendarService.OUTCOME_SKIPPED, building)
 
 
 # Effetti propri della riunione a fine durata (felicità, socialità e coesione li dà SocialRiteService._finish): tiro della
@@ -113,17 +151,38 @@ static func apply_meeting(
 		SocialRiteService.log_event("'%s' all'edificio #%d finisce in LITE (probabilità %.0f%%): %d scontenti su %d perdono %.0f di lealtà." % [
 			rules.id, building.id, quarrel_chance * 100.0, losers, present.size(), rules.quarrel_loyalty_loss_unhappy,
 		])
+		# Gran consiglio convocato (2026-12-13): proposta bocciata, fiducia persa da tutti (capo escluso).
+		if rules.quarrel_loyalty_loss_all > 0.0 and village != null:
+			var all_losers := 0
+			for raw in GameSettings.active_human_individuals:
+				var member := raw as HumanIndividual
+				if member == null or member.village_ref != village or member.id == village.chief_individual_id \
+						or not VillageService.is_loyalty_active(member):
+					continue
+				member.current_loyalty = clampf(member.current_loyalty - rules.quarrel_loyalty_loss_all, 0.0, member.max_loyalty)
+				all_losers += 1
+			SocialRiteService.log_event("  fiducia -%.0f a tutti (%d abitanti)." % [rules.quarrel_loyalty_loss_all, all_losers])
+		if rules.id == ChiefCalendarService.ASSEMBLY_ID:
+			ChiefCalendarService.on_assembly_ended(village, ChiefCalendarService.OUTCOME_QUARREL)
+		if rules.id == CouncilMotiveService.CONVOKED_ID:
+			CouncilMotiveService.on_convoked_ended(village, ChiefCalendarService.OUTCOME_QUARREL, building)
 		return true
 	if leader != null:
 		leader.skill_leadership = minf(leader.skill_leadership + rules.leadership_gain_organizer, HumanIndividual.SKILL_MAX)
 	for participant in participants:
 		participant.skill_leadership = minf(participant.skill_leadership + rules.leadership_gain_participant, HumanIndividual.SKILL_MAX)
 	var leader_factor := SkillEffectService.get_factor(SKILL_EFFECT_KEY, leader) if leader != null else 1.0
-	if rules.loyalty_gain > 0.0:
-		for member in present:
-			if not VillageService.is_loyalty_active(member):
+	# Fiducia fissa (2026-12-12, Gran consiglio annuale): ai presenti e, se previsto, a chi non c'era; il capo escluso.
+	if rules.loyalty_gain > 0.0 or rules.loyalty_gain_absent > 0.0:
+		var chief_id := village.chief_individual_id if village != null else -1
+		for raw in GameSettings.active_human_individuals:
+			var member := raw as HumanIndividual
+			if member == null or member.id == chief_id or not VillageService.is_loyalty_active(member):
 				continue
-			member.current_loyalty = clampf(member.current_loyalty + rules.loyalty_gain * leader_factor, 0.0, member.max_loyalty)
+			var gain := rules.loyalty_gain if present.has(member) else rules.loyalty_gain_absent
+			if gain <= 0.0 or (not present.has(member) and member.village_ref != village):
+				continue
+			member.current_loyalty = clampf(member.current_loyalty + gain, 0.0, member.max_loyalty)
 	var points := (rules.influence_points_base + rules.influence_points_per_participant * float(participants.size())) * leader_factor
 	var authority_before := InfluenceService.get_points(building, InfluenceService.InfluenceType.POLITICAL)
 	InfluenceService.add_points(building, InfluenceService.InfluenceType.POLITICAL, points, game_data)
@@ -139,4 +198,28 @@ static func apply_meeting(
 		rules.id, building.id, "#%d %s" % [leader.id, leader.name] if leader != null else "nessuno", leader_factor,
 		quarrel_chance * 100.0, participants.size(), authority_before, authority_after, points,
 	])
+	if rules.id == ChiefCalendarService.ASSEMBLY_ID:
+		ChiefCalendarService.on_assembly_ended(village, ChiefCalendarService.OUTCOME_SUCCESS)
+	# Gran consiglio convocato (2026-12-13): proposta approvata, Leadership al capo.
+	if rules.leadership_gain_chief > 0.0 and village != null:
+		var chief := ChiefCalendarService._find(GameSettings.active_human_individuals, village.chief_individual_id)
+		if chief != null:
+			chief.skill_leadership = minf(chief.skill_leadership + rules.leadership_gain_chief, HumanIndividual.SKILL_MAX)
+	if rules.id == CouncilMotiveService.CONVOKED_ID:
+		CouncilMotiveService.on_convoked_ended(village, ChiefCalendarService.OUTCOME_SUCCESS, building)
 	return false
+
+
+# Assenza per sfiducia (2026-12-13, Gran consiglio convocato): `member` non risponde alla convocazione? Sotto la soglia di
+# fiducia nel capo la probabilità sale in modo lineare fino a distrust_absence_max a fiducia zero. Il capo viene sempre.
+static func skips_for_distrust(rules: PoliticalRiteRules, member: HumanIndividual) -> bool:
+	if rules.distrust_absence_max <= 0.0 or rules.distrust_absence_threshold <= 0.0 or member.max_loyalty <= 0.0:
+		return false
+	var village := member.village_ref
+	if village == null or member.id == village.chief_individual_id or not VillageService.is_loyalty_active(member):
+		return false
+	var ratio := clampf(member.current_loyalty / member.max_loyalty, 0.0, 1.0)
+	if ratio >= rules.distrust_absence_threshold:
+		return false
+	var chance := rules.distrust_absence_max * (rules.distrust_absence_threshold - ratio) / rules.distrust_absence_threshold
+	return randf() < chance

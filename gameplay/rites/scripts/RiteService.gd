@@ -69,7 +69,10 @@ static func get_rites_for_building(building: Building) -> Array[RiteRules]:
 # né pulsante "ordina subito"; il pannello li mostra a parte.
 static func is_scheduled_only(rules: RiteRules) -> bool:
 	# Elezione del capo (2026-12-09): parte da sola a Capanna del capo finita (ChiefElectionService).
-	return rules is StarVigilRiteRules or rules is ChiefElectionRiteRules
+	# Rivolta (2026-12-12): parte da sola con i delusi (ChiefRevoltService).
+	# Acclamazione del capo (2026-12-13): parte da sola all'arrivo del corteo (ChiefProcessionService).
+	return rules is StarVigilRiteRules or rules is ChiefElectionRiteRules or rules is ChiefRevoltRiteRules \
+		or rules is ChiefAcclaimRiteRules
 
 
 # Riti che il TIPO di `building` ammette per il comando manuale (2026-10-04): in building_types e non riservati alla task
@@ -85,6 +88,30 @@ static func get_type_rites(building: Building) -> Array[RiteRules]:
 	return rites
 
 
+# true se almeno un rito del tipo d'edificio `building_type_name` dà punti di copertura `influence_type` (2026-12-12,
+# richiesta utente — pannello edificio: senza un rito che la faccia crescere la riga mostra solo "raggio N", senza
+# "→ N+1 (punti/soglia)"; es. il Cerchio di sassi, dove non si tiene nessun rito).
+static func can_grow_coverage(building_type_name: String, influence_type: InfluenceService.InfluenceType) -> bool:
+	for rules in list_rules():
+		if not rules.building_types.has(building_type_name):
+			continue
+		match influence_type:
+			InfluenceService.InfluenceType.POLITICAL:
+				var political := rules as PoliticalRiteRules
+				if political != null and (political.influence_points_base > 0.0 or political.influence_points_per_participant > 0.0):
+					return true
+			InfluenceService.InfluenceType.CULTURAL:
+				var teaching := rules as TeachingRiteRules
+				if teaching != null and (teaching.influence_points_base > 0.0 or teaching.influence_points_per_student > 0.0):
+					return true
+			InfluenceService.InfluenceType.RELIGIOUS:
+				var religious := rules as ReligiousRiteRules
+				var vigil := rules as StarVigilRiteRules
+				if (religious != null and religious.influence_gain > 0.0) or (vigil != null and vigil.influence_gain > 0.0):
+					return true
+	return false
+
+
 # Motivo per cui il pannello di `building` non può ordinare `rite_id` adesso (2026-10-14, avvio dal pannello), chiave
 # tr(); "" = si può. `busy_building_ids` = get_active_rite_buildings dei vivi.
 static func get_order_rejection_key(building: Building, rite_id: String, busy_building_ids: Dictionary) -> String:
@@ -95,6 +122,17 @@ static func get_order_rejection_key(building: Building, rite_id: String, busy_bu
 		return "rite_reject_no_buried"
 	if building.requested_rite_id != "" or busy_building_ids.has(building.id):
 		return "rite_reject_building_busy"
+	# Gran consiglio (2026-12-12, passo 3): solo l'annuale al giorno 30; il "Convoca adesso" verrà dopo.
+	if rite_id == ChiefCalendarService.ASSEMBLY_ID:
+		return "rite_reject_assembly_annual"
+	# Gran consiglio convocato (2026-12-13): lo convoca il capo dalla sua capanna ("Convoca adesso").
+	if rite_id == CouncilMotiveService.CONVOKED_ID:
+		return "rite_reject_convoked_assembly"
+	# Calendario del capo (2026-12-12, passo 2): con un capo il Consiglio degli anziani lo indice lui.
+	if rite_id == ChiefCalendarService.COUNCIL_ID and GameSettings.active_human_folk != null:
+		var village: Village = GameSettings.active_human_folk.find_village(building.village_id)
+		if village != null and village.has_chief():
+			return "rite_reject_chief_convenes"
 	# Nessuno che possa celebrarlo (2026-10-14, richiesta utente): pulsante spento invece di un mirino a vuoto.
 	if not has_possible_celebrant(building, rules, GameSettings.active_human_individuals, GameSettings.active_game_data):
 		return "rite_reject_no_celebrant"

@@ -16,6 +16,7 @@ extends RefCounted
 #   - punti di influenza RELIGIOUS dell'edificio + influence_gain × fattore skill (InfluenceService.add_points,
 #     2026-10-03 punti e soglie), aggiunti DOPO aver contato i presenti, quindi con il raggio di prima del rito;
 #   - giorno del rito sull'edificio (Building.last_rite_absolute_day), letto dalla regola giornaliera della fede;
+#   - presenti (2026-12-12): anche skill_ritual + ritual_gain_present;
 #   - parenti del defunto (2026-10-04, funerale — `relative_ids`, id -> "partner"/"parent"/"child"): un presente che è
 #     parente riceve faith_relatives al posto di faith_present (se il rito ne ha uno, > 0); fuori dal raggio resta
 #     faith_population.
@@ -35,6 +36,8 @@ static func apply_completion(
 	var game_data: GameData = GameSettings.active_game_data
 	if game_data != null:
 		building.last_rite_absolute_day = game_data.get_absolute_day()
+	# Storia della partita (G11, 2026-12-12): primo rito finito di ogni tipo.
+	ChronicleService.on_rite_finished(game_data, rules.id, rules.display_name, celebrant.name, deceased_name, building)
 	var skill_factor := SkillEffectService.get_factor(RiteAction.SKILL_EFFECT_KEY, celebrant)
 	if log_enabled:
 		print("[RITE] '%s' presso %s #%d — celebra #%d %s (ritualità %.1f, moltiplicatore x%.2f)%s." % [
@@ -58,6 +61,8 @@ static func apply_completion(
 			# Un solo valore per pipottino, il più alto che gli spetta (2026-10-04).
 			var present_faith := maxf(rules.faith_relatives, rules.faith_present) if is_relative else rules.faith_present
 			member.current_faith = _clamp_faith(member, member.current_faith + present_faith * skill_factor)
+			# Rito ai presenti (2026-12-12, richiesta utente).
+			member.skill_ritual = minf(member.skill_ritual + rules.ritual_gain_present, maxf(HumanIndividual.SKILL_MAX, member.skill_ritual))
 			if log_enabled:
 				_log_faith(member, before, "parente presente (%s)" % _relative_kind_text(relative_ids[member.id]) if is_relative else "presente nel raggio")
 		elif celebrant.folk_ref != null and member.folk_ref == celebrant.folk_ref:

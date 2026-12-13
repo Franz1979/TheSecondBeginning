@@ -132,6 +132,7 @@ cooldown_ms = 800
 script = ExtResource("1_def")
 id = &"rabbit"
 streams = Array[AudioStream]([ExtResource("20_rabbit")])
+volume_db = 5.0
 spatial = true
 max_voices = 1
 cooldown_ms = 800

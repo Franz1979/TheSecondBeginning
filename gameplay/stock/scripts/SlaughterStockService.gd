@@ -35,7 +35,8 @@ static func plan(world: World, game_data: GameData, individuals: Array) -> bool:
 			shelters[building.id] = building
 			free_by_building[building.id] = []
 	for animal in game_data.domestic_animals:
-		if animal.building_id >= 0 and free_by_building.has(animal.building_id) and not animal.slaughter_requested:
+		if animal.building_id >= 0 and free_by_building.has(animal.building_id) and not animal.slaughter_requested \
+				and not _waiting_transfer(animal, shelters[animal.building_id]):
 			(free_by_building[animal.building_id] as Array).append(animal)
 	var today := game_data.get_absolute_day()
 	# Soglie delle tettoie.
@@ -66,8 +67,18 @@ static func plan(world: World, game_data: GameData, individuals: Array) -> bool:
 	for animal in game_data.domestic_animals:
 		if animal.slaughter_by_wm != before.has(animal.id):
 			changed = true
-			break
+			# Log [NASCITE] (2026-12-10): solo i segni nuovi.
+			if animal.slaughter_by_wm:
+				DebugLogging.print_birth("[NASCITE] WM: %s #%d da macellare oltre la soglia (%s, età %d, edificio %d)" % [animal.species,
+					animal.id, "selvatico" if animal.is_wild else "domestico", animal.get_age_years(today), animal.building_id])
 	return changed
+
+
+# Domestico in tettoia o recinto in attesa del trasporto all'edificio d'allevamento (2026-12-10, richiesta utente): sta per
+# andarsene, quindi non conta nelle soglie (prima l'Inventario poteva segnare i piccoli con posto in conigliera). Quelli
+# senza posto hanno già il segno da DomesticTransferService.plan_no_room_slaughter e qui non arrivano.
+static func _waiting_transfer(animal: DomesticAnimal, building: Building) -> bool:
+	return not animal.is_wild and not KeptAnimalService.is_breeding(building)
 
 
 # Chiave dei liberi (non in un edificio) in free_by_building.

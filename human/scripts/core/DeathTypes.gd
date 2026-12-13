@@ -33,4 +33,18 @@ enum DeathCause {
 	KIDNAPPED,
 	# Ucciso in combattimento (2026-12-07, richiesta utente — CombatService.kill_villager): salute a 0 per un colpo.
 	KILLED_IN_COMBAT,
+	# Sbranato dai lupi (2026-12-12, richiesta utente — Storia della partita M7): morto di sole ferite con almeno un morso
+	# (WildAnimalVisitService.BITE_CONDITION_ID, solo i lupi mordono), vedi HealthConditionService.death_cause.
+	KILLED_BY_WOLF,
+	# Cacciato dal villaggio (2026-12-12, richiesta utente — rivolta contro il capo, ChiefRevoltService): il capo lascia il
+	# villaggio vivo, come un rapito (nessun corpo, nessun popup di morte: l'avviso è della rivolta). Aggiunto IN CODA.
+	EXILED,
+	# Partito (2026-12-12, richiesta utente — coesione bassa, CohesionDepartureService): un nucleo lascia il villaggio vivo,
+	# con quello che ha addosso (nessun corpo, nessun popup di morte, attrezzi della cintura con sé). Aggiunto IN CODA.
+	LEFT_VILLAGE,
 }
+
+
+# true se la persona lascia il villaggio viva (rapita, cacciata, partita): nessun corpo e nessun popup di morte.
+static func leaves_alive(cause: int) -> bool:
+	return cause == DeathCause.KIDNAPPED or cause == DeathCause.EXILED or cause == DeathCause.LEFT_VILLAGE

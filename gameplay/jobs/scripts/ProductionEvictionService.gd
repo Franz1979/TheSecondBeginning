@@ -199,7 +199,9 @@ static func _refresh_auto_frame(world: World) -> void:
 	_auto_totals.clear()
 	_fuel_total_cache = 0.0
 	for other in world.buildings:
-		if other.is_demolished:
+		# Semi riservati al campo (2026-12-12, bugfix — ordini di semola d'orzo che scattavano senza orzo): il capanno dei
+		# semi non è una sorgente di prelievo (FieldSeedStoreService.is_seed_reserved, come WarehouseSelectionService).
+		if other.is_demolished or FieldSeedStoreService.is_seed_reserved(other, ""):
 			continue
 		for stored_name in other.stored_resources.keys():
 			var res_name := String(stored_name)
@@ -222,7 +224,7 @@ static func _auto_total(world: World, resource_name: String) -> float:
 
 
 static func _own_auto(building: Building, resource_name: String) -> float:
-	return 0.0 if building.is_demolished else float(BuildingStorageService.get_auto_available_quantity(building, resource_name))
+	return 0.0 if building.is_demolished or FieldSeedStoreService.is_seed_reserved(building, "") else float(BuildingStorageService.get_auto_available_quantity(building, resource_name))
 
 
 static func _fuel_total(world: World) -> float:

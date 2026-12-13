@@ -18,6 +18,9 @@ extends RiteRules
 # dal raggio ricevono faith_population come tutti. Per un rito senza defunto (ricordo dei defunti) i parenti sono quelli
 # dei sepolti nell'edificio (BodyBurialService.get_buried_relative_ids). 0 = nessun trattamento dei parenti.
 @export var faith_relatives: float = 0.0
+# skill_ritual guadagnata da ogni presente nel raggio religioso, di qualunque età, a fine rito (2026-12-12, richiesta
+# utente: si impara stando vicino a chi celebra). Chi celebra cresce invece con task_completion_effects.tres.
+@export var ritual_gain_present: float = 1.0
 # Corteo dei parenti (2026-10-04, funerale): distanza massima in microcelle, in linea d'aria dal portatore, entro cui i
 # parenti vivi del defunto vengono convocati quando il corpo viene preso (PickUpBodyAction, ProcessionService). 0 =
 # nessun corteo.

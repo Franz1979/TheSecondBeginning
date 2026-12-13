@@ -14,4 +14,4 @@ summary = "idea_fermentation_summary"
 description = "idea_fermentation_description"
 thoughts_cost = 70
 prerequisites = Array[String](["agriculture"])
-era = "paleolithic"
+era = "neolithic"

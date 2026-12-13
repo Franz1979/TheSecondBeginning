@@ -46,7 +46,7 @@ static func print_event(text: String) -> void:
 		print(text)
 
 # Righe [FIRE] dell'incendio negli edifici (2026-11-28, richiesta utente): accensione, fasi, allarme, crollo.
-const SHOW_FIRE_LOGS := true
+const SHOW_FIRE_LOGS := false
 
 static func print_fire(text: String) -> void:
 	if SHOW_FIRE_LOGS:
@@ -86,11 +86,36 @@ static func print_wm_food(text: String) -> void:
 	if SHOW_WM_FOOD_LOGS:
 		print(text)
 
+# Righe [TERRITORIO] del territorio dei villaggi (2026-12-12, richiesta utente — VillageTerritoryService): edifici e
+# strisce di sentiero contati per villaggio e tipo, a ogni ricalcolo. Accese per la prova del passo 1; da spegnere dopo.
+const SHOW_TERRITORY_LOGS := true
+
+static func print_territory(text: String) -> void:
+	if SHOW_TERRITORY_LOGS:
+		print(text)
+
+# Righe [TRIBUTO] della consegna a banda e mercanti (2026-12-12, richiesta utente: i "Porta alla banda" restavano in
+# coda): stato periodico (cosa manca, quanto c'è nei magazzini, chi porta) e motivi di rifiuto per persona
+# (MerchantTradeJobProvider). Accese per la prova; da spegnere dopo.
+const SHOW_TRIBUTE_LOGS := true
+
+static func print_tribute(text: String) -> void:
+	if SHOW_TRIBUTE_LOGS:
+		print(text)
+
 # Righe [MERCHANT] della visita del mercante (2026-11-29, richiesta utente): arrivo, permanenza, partenza.
-const SHOW_MERCHANT_LOGS := true
+const SHOW_MERCHANT_LOGS := false
 
 static func print_merchant(text: String) -> void:
 	if SHOW_MERCHANT_LOGS:
+		print(text)
+
+# Righe [NASCITE] delle cucciolate in cattività (2026-12-10, richiesta utente): chi partorisce e chi no (e perché), quanti
+# piccoli, morti per la lettiera, scappati, e che fine fanno i domestici (trasporto o macellati senza posto).
+const SHOW_BIRTH_LOGS := false
+
+static func print_birth(text: String) -> void:
+	if SHOW_BIRTH_LOGS:
 		print(text)
 
 # Filtro dedicato per [VEG REFRESH TIMING]/[VEG REFRESH TRIGGER]/[DEBUG INDIVIDUI]/[DEBUG SPAZIO]/
@@ -261,6 +286,14 @@ const SHOW_THIRST_LOGS := false
 const SHOW_WATER_LOGS := false
 # COLTIVAZIONE (2026-11-16): [COLTIVAZIONE] semina, mietitura, semi del capanno (CultivationService.log_line).
 const SHOW_CULTIVATION_LOGS := false
+# RIZOLLATURA (2026-12-12, richiesta utente — la rizollatura non partiva prima della semina): [RIZOLLATURA] decisione
+# d'inizio raccolto (anche quando non si rizolla, col perché), lavoro di un lotto bloccato (al cambio di motivo), inizio,
+# fine, mietitura del lotto (FieldFertilityService.retill_log). TEMPORANEO: spegnere a indagine chiusa.
+const SHOW_RETILL_LOGS := true
+# SEMINA ALLA FOSSA (2026-12-12, richiesta utente: vedere quando arriva la prima semina dopo la correzione dei lotti
+# seminati che sparivano): [SEMINA] contatore delle once verso la prossima nascita, nascite e avena infestante
+# (PitSowingService._log). Spento il 2026-12-12 dopo la prova (richiesta utente).
+const SHOW_PIT_SOWING_LOGS := false
 const RESTOCK_LOG_INDIVIDUAL_ID: int = -1
 
 # true se il log RESTOCK e' attivo per questo individuo (flag acceso e id configurato uguale, oppure -1).
@@ -339,7 +372,7 @@ const SHOW_FEEDER_LOGS := false
 # [DOMESTICATION POINTS] (2026-11-17, richiesta utente — i punti della gallina scendono): ogni cambio dei punti
 # addomesticazione di un animale, con giorno, prima -> dopo e motivo (cattura, macellazione, fame, fuga, nascite, debug).
 # Scritto da DomesticationPointsService.add_points. Temporaneo: da spegnere a causa trovata.
-const SHOW_DOMESTICATION_POINTS_LOGS := true
+const SHOW_DOMESTICATION_POINTS_LOGS := false
 
 
 static func print_feeder(text: String) -> void:
@@ -530,14 +563,24 @@ const SHOW_INSPIRATION_LOGS := false
 # Coesione (2026-10-14, VillageCohesionService): una riga [COESIONE] a ogni variazione — talk, idea, nuovi arrivati,
 # calo annuale — con valore prima e dopo. Acceso per le prime prove.
 const SHOW_COHESION_LOGS := false
+# Partenze per coesione bassa (2026-12-12, CohesionDepartureService): avvisi, nucleo scelto, partenza. Provato ok 2026-12-13, spento.
+const SHOW_COHESION_DEPARTURE_LOGS := false
 
 # Riti sociali (2026-10-14, SocialRiteService — es. il banchetto): una riga [RITO SOCIALE] per organizzazione, arrivi,
 # inizio, cottura, fine o annullo. Acceso per le prime prove.
 const SHOW_SOCIAL_RITE_LOGS := false
 
+# Veglia delle stelle (2026-12-12, StarVigilService): una riga [VEGLIA] per annuncio, chiamata, inizio, fine con il tiro
+# sul cielo e gli effetti, o il motivo per cui salta (anche cerchio assente o non in servizio). Acceso per le prove.
+const SHOW_STAR_VIGIL_LOGS := true
+
 # Elezione del capo (2026-12-09, ChiefElectionService): una riga [ELEZIONE] per chiamata, inizio, fine e candidati. Acceso
 # per le prime prove.
-const SHOW_CHIEF_ELECTION_LOGS := true
+const SHOW_CHIEF_ELECTION_LOGS := false
+
+# Consiglio "Specie da addomesticare ferme" (2026-12-12, StrategicHintService): una riga [CONSIGLIO ANIMALI] al giorno con
+# l'esito della cascata per specie e l'attesa prima dell'avviso. Provato in test3d e spento il 2026-12-12.
+const SHOW_CAPTURABLE_HINT_LOGS := false
 
 # Trappole (2026-11-07, TrapService — rete per uccelli): una riga [TRAP] quando cambia il posto scelto in una zona (o non
 # ce n'è), alla presa della trappola all'edificio e al montaggio (dove, usi, indice). Acceso per le prime prove.

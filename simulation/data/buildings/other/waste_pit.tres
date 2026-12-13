@@ -16,3 +16,5 @@ required_space = 1
 has_door = false
 visibility_radius = 2
 non_flammable = true
+territory_cultural = false
+territory_religious = false

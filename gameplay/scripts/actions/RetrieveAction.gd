@@ -102,9 +102,18 @@ var material_supply: bool = false
 # Cantiere rifornito da questo prelievo: a prelievo riuscito (almeno un'unità) il suo is_awaiting_material torna
 # false, così il pannello non mostra "in attesa" mentre il pipottino porta il materiale. Persistito per id.
 var supply_target_building: Building = null
+# Carico misto (2026-12-12, richiesta utente — consegna a mercanti e banda, MerchantTradeJobProvider): lo zaino può già
+# contenere altro; basta che la varietà entri (MAX_CARRIED_VARIETIES) e lo spazio libero. Persistito.
+var mixed_load: bool = false
+# Ultimo prelievo di un carico da consegnare (2026-12-12, richiesta utente — log [TRIBUTO]: portatori partiti a mani vuote
+# verso la banda): se dopo il prelievo addosso non c'è nessuna delle voci di context[CONTEXT_LOAD_NAMES], la Task finisce
+# (CONTEXT_PENDING_TASK_ABORT) invece di proseguire. Persistito.
+var abort_if_load_empty: bool = false
+const CONTEXT_LOAD_NAMES := "retrieve_load_names"
 
 
-func _init(p_target_building: Building, p_resource_name: String, p_quantity_requested: int, p_equip_slot_index: int = -1, p_deliver_to_warehouse: bool = false, p_material_supply: bool = false, p_supply_target_building: Building = null) -> void:
+func _init(p_target_building: Building, p_resource_name: String, p_quantity_requested: int, p_equip_slot_index: int = -1, p_deliver_to_warehouse: bool = false, p_material_supply: bool = false, p_supply_target_building: Building = null, p_mixed_load: bool = false) -> void:
+	mixed_load = p_mixed_load
 	target_building = p_target_building
 	resource_name = p_resource_name
 	quantity_requested = p_quantity_requested
@@ -135,6 +144,15 @@ func activate(individual: Variant, context: Dictionary) -> void:
 	if _restored_from_save:
 		return
 
+	# Consegna a mercanti e banda (mixed_load: solo MerchantTradeJobProvider): la merce promessa è la sua.
+	if mixed_load:
+		PromisedGoodsService.begin_bypass()
+	_activate_body(individual, context)
+	if mixed_load:
+		PromisedGoodsService.end_bypass()
+
+
+func _activate_body(individual: Variant, context: Dictionary) -> void:
 	var free_space: float = individual.max_carry_capacity - individual.get_carried_space()
 
 	if deliver_to_warehouse:
@@ -156,7 +174,8 @@ func activate(individual: Variant, context: Dictionary) -> void:
 			else BuildingStorageService.get_available_quantity(target_building, resource_name)
 
 	_quantity_to_retrieve = 0
-	if individual.carried_resources.is_empty() and space_per_unit > 0.0:
+	var backpack_ok: bool = individual.can_carry_variety(resource_name) if mixed_load else individual.carried_resources.is_empty()
+	if backpack_ok and space_per_unit > 0.0:
 		_quantity_to_retrieve = max(0, min(quantity_requested, min(int(floor(free_space / space_per_unit + FoodSelectionService.UNIT_FIT_EPSILON)), available)))
 
 	var space_retrieved: float = float(_quantity_to_retrieve) * space_per_unit
@@ -288,7 +307,13 @@ func get_required_position(individual: Variant, context: Dictionary) -> Variant:
 # sincrono step-per-step), ma questa Action non fa mai quell'assunzione.
 func on_complete(individual: Variant, context: Dictionary) -> void:
 	var carried_before: int = individual.get_carried_quantity(resource_name) if material_supply else 0
+	if mixed_load:
+		PromisedGoodsService.begin_bypass()
 	_complete_retrieve(individual, context)
+	if mixed_load:
+		PromisedGoodsService.end_bypass()
+	if abort_if_load_empty and not _carries_any_load(individual, context):
+		context[HumanIndividualActionService.CONTEXT_PENDING_TASK_ABORT] = "nessuna merce del carico prelevata"
 	if not material_supply:
 		return
 	if individual.get_carried_quantity(resource_name) <= carried_before:
@@ -302,6 +327,14 @@ func on_complete(individual: Variant, context: Dictionary) -> void:
 # workstation prende solo dai Prodotti finiti (BuildingStorageService.withdraw_auto); gli altri prelievi (a mano) tutto.
 func _is_automatic() -> bool:
 	return material_supply or deliver_to_warehouse
+
+
+func _carries_any_load(individual: Variant, context: Dictionary) -> bool:
+	var names: Array = context.get(CONTEXT_LOAD_NAMES, [resource_name])
+	for load_name in names:
+		if individual.get_carried_quantity(String(load_name)) > 0:
+			return true
+	return false
 
 
 func _complete_retrieve(individual: Variant, context: Dictionary) -> void:
@@ -444,6 +477,8 @@ func get_save_data() -> Dictionary:
 		"equip_slot_index": equip_slot_index,
 		"deliver_to_warehouse": deliver_to_warehouse,
 		"material_supply": material_supply,
+		"mixed_load": mixed_load,
+		"abort_if_load_empty": abort_if_load_empty,
 	}
 	if target_building != null:
 		data["target_building_id"] = target_building.id

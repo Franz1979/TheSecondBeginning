@@ -54,6 +54,7 @@ static func record_outcome(game_data: GameData, party: VisitorParty, now: float 
 	var entry := _find_entry(game_data, party)
 	if entry.is_empty():
 		return
+	var first_outcome := int(entry.get("outcome", VisitorTypes.BandOutcome.NONE)) == VisitorTypes.BandOutcome.NONE
 	entry["outcome"] = party.band_outcome
 	entry["loot"] = party.band_loot.duplicate()
 	entry["burned"] = party.band_burned.duplicate()
@@ -63,6 +64,59 @@ static func record_outcome(game_data: GameData, party: VisitorParty, now: float 
 	entry["response"] = RESPONSE_SPONTANEOUS if BandFightService.fought(party.band_combat) else RESPONSE_NONE
 	if now >= 0.0 and entry.has("raid_start"):
 		entry["raid_end"] = now
+	# Giudizio del capo (2026-12-12): esito finale della banda nell'anno (ogni volta, conta l'ultimo).
+	ChiefJudgmentService.on_band_outcome(party, ChiefTrustService.village_of_band(party, GameSettings.active_human_individuals), game_data)
+	if first_outcome:
+		_record_chronicle(game_data, party, entry)
+	# Fiducia nel capo (2026-12-12, eventi puntuali): razzia respinta, tributo pagato o razzia subita. A ogni esito
+	# (2026-12-13): conta la differenza, se la banda attaccata mentre se ne va cambia esito.
+	ChiefTrustService.on_band_outcome(party, GameSettings.active_human_individuals)
+
+
+# Storia della partita (2026-12-12, tabella G12/M2-M4): una riga per banda, al suo esito. La prima razzia (subita o
+# respinta) è macro, le razzie dopo micro; la banda che se ne va senza razziare (in pace, pagata, niente da prendere) micro.
+# Dettagli già scritti nella riga: bottino o tributo, edifici incendiati, rapiti, uccisi.
+const RAID_OUTCOMES := [VisitorTypes.BandOutcome.RAID_SUCCESS, VisitorTypes.BandOutcome.RAID_EMPTY,
+	VisitorTypes.BandOutcome.REPELLED_BY_WALLS, VisitorTypes.BandOutcome.REPELLED_BY_FIGHT, VisitorTypes.BandOutcome.REPELLED_BY_SHOW]
+
+
+static func _record_chronicle(game_data: GameData, party: VisitorParty, entry: Dictionary) -> void:
+	var outcome := int(entry.get("outcome", 0))
+	if outcome <= 0 or outcome >= BandVisitService.OUTCOME_KEYS.size():
+		return
+	var params := {
+		"members": int(entry.get("members", party.members.size())),
+		"outcome": GameContext.tr_text(BandVisitService.OUTCOME_KEYS[outcome]),
+		"details": _chronicle_details(entry, outcome),
+	}
+	var category := ChronicleService.CATEGORY_WAR
+	if not RAID_OUTCOMES.has(outcome):
+		ChronicleService.record(game_data, ChronicleService.SIZE_MICRO, category, "chronicle_band_left", params,
+			party.macro_coords, party.position, -1, party.id)
+	elif not ChronicleService.record_first(game_data, "raid", ChronicleService.SIZE_MACRO, category,
+			"chronicle_band_first_raid", params, party.macro_coords, party.position, -1, party.id):
+		ChronicleService.record(game_data, ChronicleService.SIZE_MICRO, category, "chronicle_band_raid", params,
+			party.macro_coords, party.position, -1, party.id)
+
+
+static func _chronicle_details(entry: Dictionary, outcome: int) -> String:
+	var parts: Array[String] = []
+	var loot: Variant = entry.get("loot", {})
+	if loot is Dictionary and not (loot as Dictionary).is_empty():
+		var label := "chronicle_detail_tribute" if outcome == VisitorTypes.BandOutcome.PAID else "chronicle_detail_loot"
+		parts.append(GameContext.tr_text(label).format({"list": BandRaidService.loot_text(loot)}))
+	var burned := BandRaidService.burned_text(entry.get("burned", []))
+	if burned != "":
+		parts.append(GameContext.tr_text("chronicle_detail_burned").format({"list": burned}))
+	var kidnapped := BandRaidService.kidnapped_text(entry.get("kidnapped", []))
+	if kidnapped != "":
+		parts.append(GameContext.tr_text("chronicle_detail_kidnapped").format({"list": kidnapped}))
+	var combat: Variant = entry.get("combat", {})
+	if combat is Dictionary:
+		var killed: Variant = (combat as Dictionary).get(BandFightService.REPORT_KILLED, [])
+		if killed is Array and not (killed as Array).is_empty():
+			parts.append(GameContext.tr_text("chronicle_detail_killed").format({"list": BandRaidService.kidnapped_text(killed)}))
+	return (" " + " ".join(parts)) if not parts.is_empty() else ""
 
 
 # Durata della razzia in ore (-1 se non c'è stata o la voce è di prima, 2026-12-04).

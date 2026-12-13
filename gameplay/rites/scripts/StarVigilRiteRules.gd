@@ -53,11 +53,15 @@ extends SocialRiteRules
 @export var cloudy_cohesion_loss: float = 0.1
 
 @export_group("Skipped")
-# Veglia saltata (non programmata, nessuno che guidi, troppo pochi presenti): fede persa da tutti gli abitanti del
-# villaggio e coesione persa dal villaggio.
-@export var skip_faith_loss_population: float = 30.0
-@export var skip_cohesion_loss: float = 0.3
+# Veglia saltata (2026-12-12, passo 2c.2 — StarVigilService._skip_with_penalty): stagione spuntata con un cerchio in servizio, ma
+# nessuno che guidi, chiamata non partita, troppo pochi presenti o guida assente, cerchio occupato. Fede persa da tutti gli
+# abitanti del villaggio del cerchio, coesione persa dal villaggio; avviso giallo. Stagione non spuntata o nessun cerchio in
+# servizio: nessuna penalità (si rinuncia solo ai benefici).
+@export var skip_faith_loss_population: float = 20.0
+@export var skip_cohesion_loss: float = 0.2
 
 @export_group("Skill")
 # skill_ritual guadagnata da chi guida a fine veglia, sereno o coperto (interi, regola delle skill).
-@export var ritual_gain_organizer: float = 1.0
+@export var ritual_gain_organizer: float = 3.0
+# skill_ritual guadagnata da ogni altro presente a fine veglia, sereno o coperto (2026-12-12, richiesta utente).
+@export var ritual_gain_present: float = 1.0

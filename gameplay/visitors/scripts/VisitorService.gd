@@ -1157,6 +1157,52 @@ static func dismiss(party: VisitorParty, world: World) -> bool:
 	return true
 
 
+# Nucleo che lascia il villaggio per la coesione bassa (2026-12-12, CohesionDepartureService, passo 2): un gruppo di
+# migranti già in LEAVING che parte da `from_point` (dov'è il capofamiglia) verso il bordo più vicino e lì sparisce, come
+# una famiglia respinta. Membri dalle persone vere (aspetto, età, adulto o bambino), senza parentele: non torneranno.
+# null se `leavers` è vuoto.
+static func spawn_leaving_party(
+	game_data: GameData, world: World, macro_coords: Vector2i, from_point: Vector2, leavers: Array
+) -> VisitorParty:
+	if leavers.is_empty():
+		return null
+	var today := game_data.get_absolute_day()
+	var members: Array[Dictionary] = []
+	for raw in leavers:
+		var individual := raw as HumanIndividual
+		members.append({
+			"sex": individual.sex,
+			"age": individual.get_age_years(today),
+			"role": VisitorTypes.MemberRole.ADULT if FamilyNucleusService.is_adult(individual, today) else VisitorTypes.MemberRole.CHILD,
+			"hair_color": individual.hair_color,
+			"skin_color": individual.skin_color,
+			"clothing_color": individual.clothing_color,
+			"partner_index": -1,
+			"mother_index": -1,
+			"father_index": -1,
+		})
+	var party := VisitorParty.new()
+	party.id = game_data.allocate_visitor_party_id()
+	party.party_type = VisitorTypes.PartyType.MIGRANTS
+	party.phase = VisitorTypes.Phase.LEAVING
+	party.macro_coords = macro_coords
+	party.position = from_point
+	party.entry_point = from_point
+	var exit: Variant = find_border_point(world, macro_coords, from_point, Vector2i(from_point.floor()))
+	party.exit_point = exit if exit != null else from_point
+	party.target_point = party.exit_point
+	var heading: Vector2 = party.target_point - from_point
+	party.facing_direction = heading.normalized() if heading.length() > 0.0 else Vector2.RIGHT
+	party.queue_formed = true
+	party.members = members
+	for i in range(party.members.size()):
+		party.members[i]["offset"] = _formation_offset(i, party.members.size())
+	game_data.visitor_parties.append(party)
+	if DebugLogging.ENABLED:
+		print("[VISITORS] Gruppo #%d (%d persone) lascia il villaggio verso %s." % [party.id, members.size(), str(party.exit_point)])
+	return party
+
+
 # Accoglienza: crea gli HumanIndividual veri dei membri (id nuovi, anno di nascita dall'età fissa, nome non
 # già in uso, tratti d'aspetto della descrizione, skill iniziali, relazioni dagli indici), nella posizione
 # attuale di ciascun membro. NON li aggiunge a nulla: vitali, viste e casa sono del chiamante
@@ -1188,6 +1234,8 @@ static func materialize_members(
 		individual.position = get_member_position(party, i)
 		individual.target_position = individual.position
 		individual.facing_direction = party.facing_direction
+		# Partenze per coesione bassa (2026-12-12): i nuovi arrivati sono i primi a ripartire (CohesionDepartureService).
+		individual.arrived_day = game_data.get_absolute_day()
 		created.append(individual)
 	for i in range(created.size()):
 		var member: Dictionary = party.members[i]

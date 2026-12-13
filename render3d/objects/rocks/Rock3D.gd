@@ -31,13 +31,22 @@ static func build(snapshot: StoneSnapshot3D, base_global: Vector2, _material: Ma
 	for i in range(_meshes.size()):
 		buckets.append([])
 	for pos: Vector2i in snapshot.rock_centers:
-		var center: Vector2 = snapshot.rock_centers[pos]
-		var variant: int = posmod(hash(pos), _meshes.size())
-		var angle := float(hash(pos * 13 + Vector2i(31, 17)) % 1000) / 1000.0 * TAU
-		var size := lerpf(SCALE_MIN, SCALE_MAX, float(hash(pos * 19 + Vector2i(3, 41)) % 1000) / 1000.0)
-		var stretch := lerpf(HEIGHT_STRETCH_MIN, HEIGHT_STRETCH_MAX, float(hash(pos * 7 + Vector2i(11, 29)) % 1000) / 1000.0)
-		var width := RADIUS * 2.0 * size
-		var y := GroundHeight3D.land_height(base_global.x + center.x, base_global.y + center.y) - SINK
-		var basis := Basis(Vector3.UP, angle).scaled(Vector3(width, width * stretch, width))
-		buckets[variant].append(Transform3D(basis, Vector3(center.x, y, center.y)))
+		buckets[variant_of(pos)].append(transform_of(pos, snapshot.rock_centers[pos], base_global))
 	return MultiMeshGroup3D.build("Rocks", _meshes, buckets, null)
+
+
+# Forma della roccia in `pos` (indice in MODELS). Usata anche dalla pittura (PaintedRock3D), che va sulla stessa forma.
+static func variant_of(pos: Vector2i) -> int:
+	return posmod(hash(pos), MODELS.size())
+
+
+# Posizione, rotazione e misura della roccia in `pos` (coordinate della cella): la pittura la ricopia uguale, così a video
+# è la stessa roccia che si colora.
+static func transform_of(pos: Vector2i, center: Vector2, base_global: Vector2) -> Transform3D:
+	var angle := float(hash(pos * 13 + Vector2i(31, 17)) % 1000) / 1000.0 * TAU
+	var size := lerpf(SCALE_MIN, SCALE_MAX, float(hash(pos * 19 + Vector2i(3, 41)) % 1000) / 1000.0)
+	var stretch := lerpf(HEIGHT_STRETCH_MIN, HEIGHT_STRETCH_MAX, float(hash(pos * 7 + Vector2i(11, 29)) % 1000) / 1000.0)
+	var width := RADIUS * 2.0 * size
+	var y := GroundHeight3D.land_height(base_global.x + center.x, base_global.y + center.y) - SINK
+	var basis := Basis(Vector3.UP, angle).scaled(Vector3(width, width * stretch, width))
+	return Transform3D(basis, Vector3(center.x, y, center.y))

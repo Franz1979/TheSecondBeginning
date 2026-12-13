@@ -1,0 +1,9 @@
+[gd_resource type="Resource" script_class="TerritoryRules" format=3]
+
+[ext_resource type="Script" path="res://simulation/scripts/core/TerritoryRules.gd" id="1_territory"]
+
+[resource]
+script = ExtResource("1_territory")
+extension_influence = PackedFloat32Array(0, 100, 500, 1000, 2500, 5000, 10000)
+extension_microcells = PackedFloat32Array(0, 1, 2, 3, 4, 5, 6)
+recent_years = 5

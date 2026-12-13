@@ -18,6 +18,21 @@ const JOB_REAP := "reap"
 # Rizollatura (2026-11-15, Cura del campo passo 2 — FieldFertilityService): lotto per lotto, col piccone, prima della Semina.
 const JOB_RETILL := "retill"
 
+# Log temporaneo della rizollatura (2026-12-12, DebugLogging.SHOW_RETILL_LOGS): ultimo stato scritto per lotto.
+static var _retill_logged: Dictionary = {}
+
+
+static func _log_retill_state(building: Building, lot: CropLot, is_assigned: bool, blocked: String) -> void:
+	if not (DebugLogging.ENABLED and DebugLogging.SHOW_RETILL_LOGS):
+		return
+	var state := "preso da qualcuno" if is_assigned else ("BLOCCATO: %s" % blocked if blocked != "" else "in lista, libero")
+	var key := "%d:%s" % [building.id, lot.microcell]
+	if _retill_logged.get(key, "") == state:
+		return
+	_retill_logged[key] = state
+	FieldFertilityService.retill_log("%s #%d lotto %s: lavoro di rizollatura %s" % [building.building_type_name, building.id,
+		lot.microcell, state])
+
 
 static func collect(ctx: GameContext, provider: Dictionary, _assigned: Dictionary) -> Array[Dictionary]:
 	var jobs: Array[Dictionary] = []
@@ -48,6 +63,8 @@ static func collect(ctx: GameContext, provider: Dictionary, _assigned: Dictionar
 					blocked = GameContext.tr_text("sow_blocked_no_seeds").format({"seeds": IconRegistry.get_resource_display_name(seed_name)})
 				elif not shed_covers(ctx, building, job_type, null):
 					blocked = ToolFetchService.blocked_reason(ctx, job_tools(job_type), AGE_KIND)
+			if job_type == JOB_RETILL:
+				_log_retill_state(building, lot, is_assigned, blocked)
 			var species_name := CultivationService.species_display_name(ctx.game_data, building.crop_species, building)
 			var building_name := GameContext.tr_text(building.rules.building_name) if building.rules != null else building.building_type_name
 			var text_format := {"species": species_name, "building": building_name}

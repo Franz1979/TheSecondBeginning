@@ -1,0 +1,32 @@
+[gd_resource type="Resource" script_class="ChiefRevoltRiteRules" format=3]
+
+[ext_resource type="Script" path="res://gameplay/rites/scripts/ChiefRevoltRiteRules.gd" id="1_revolt"]
+
+[resource]
+script = ExtResource("1_revolt")
+id = "chief_revolt"
+rite_type = 1
+display_name = "rite_chief_revolt_name"
+building_types = Array[String](["chief_hut"])
+min_skill = 0.0
+allowed_age_bands = Array[int]([2, 3, 4, 5])
+spontaneous = false
+convoked_age_bands = Array[int]([2, 3, 4, 5])
+counted_age_bands = Array[int]([3, 4, 5])
+max_participants = 0
+min_village_adults = 1
+min_participants = 1
+wait_days = 0.5
+feast_days = 0.25
+organizer_stamina_per_day = 150.0
+idle_cooldown_days = 0.0
+happiness_gain = 0.0
+social_gain_participant = 0.0
+social_gain_organizer = 0.0
+cohesion_gain = 0.0
+command_icon_key = "council_quarrel"
+task_label_key = "task_chief_revolt_name"
+start_sound_id = &"riot"
+wound_chance = 0.2
+wound_condition_id = "laceration"
+cohesion_loss = 3.0

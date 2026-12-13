@@ -3,17 +3,20 @@ extends RefCounted
 
 # Semina alla Fossa (2026-11-13, richiesta utente): i semi raccolti finiscono anche per terra vicino ai rifiuti. Ogni
 # UNITS_PER_SOWN_LOT once di semi raccolte da terra (contatore in GameData.pit_sowing_units, col resto), una microcella
-# libera entro SOWING_RADIUS dalla Fossa diventa erba per sempre, col massimo di semi (patch_capacity_max di
+# libera entro SOWING_RADIUS dalla Fossa diventa erba, col massimo di semi (patch_capacity_max di
 # SEED_RESOURCE, sempre con le stagioni). Si sceglie la Fossa più vicina a un centro di villaggio che ha ancora posto e,
-# attorno, la microcella libera più vicina. Senza Fossa o senza posto il contatore aspetta. Su una microcella seminata
-# poi edificata l'erba si perde (VegetationLayoutService.rebuild_from_function la toglie da MacroCellState.sown_grass_lots).
+# attorno, la microcella libera più vicina. Senza Fossa o senza posto il contatore aspetta. Il lotto seminato resta prato
+# per sempre (2026-12-12, richiesta utente: alberi e arbusti non ci nascono, radura di erbacce attorno alla Fossa); la
+# semina si perde solo se ci si costruisce sopra (VegetationLayoutService._add_sown_grass la toglie da
+# MacroCellState.sown_grass_lots).
 # Stato: MacroCellState.sown_grass_lots (lotto -> anno), salvato con la disposizione della vegetazione.
 # Fossa generica (2026-11-15, richiesta utente): vale per ogni risorsa con SecondaryResourceRules.pit_sowing_units > 0
 # (orzo e grano selvatici 500), ciascuna col suo contatore. Le risorse di un lotto seminato stanno in
 # MacroCellState.sown_lot_resources. Se attorno non c'è una microcella libera, la risorsa si aggiunge a una microcella
 # d'erba vicina che non la ha ancora (prima quelle già seminate, poi l'erba naturale), che da quel momento resta erba.
 
-const SOWING_RADIUS: int = 5
+# Raggio 10 (2026-12-10, richiesta utente; era 5): più posto attorno alla Fossa, ora che conta anche il mietuto.
+const SOWING_RADIUS: int = 10
 
 
 # Once raccolte da terra: contano per la semina se la risorsa nasce alla Fossa. Chiamata da PickUpAction.
@@ -194,9 +197,10 @@ static func _find_grass_lot(macro_state: MacroCellState, pit: Building, blocked:
 
 # Righe [SEMINA] del contatore e delle nascite (2026-11-15, richiesta utente): sempre nel log col debug acceso, non nel
 # canale degli eventi (DebugLogging.SHOW_GAME_EVENT_LOGS, spento).
-# Spento il 2026-11-16 (richiesta utente, prove dell'acqua): riaccendere con DebugLogging.SHOW_CULTIVATION_LOGS.
+# Spento il 2026-11-16 (richiesta utente, prove dell'acqua); dal 2026-12-12 interruttore suo,
+# DebugLogging.SHOW_PIT_SOWING_LOGS (riacceso per provare la correzione dei lotti seminati).
 static func _log(text: String) -> void:
-	if DebugLogging.ENABLED and DebugLogging.SHOW_CULTIVATION_LOGS:
+	if DebugLogging.ENABLED and DebugLogging.SHOW_PIT_SOWING_LOGS:
 		print(text)
 
 

@@ -49,7 +49,10 @@ static func cells(anchor: Vector2i, rect_size: Vector2i) -> Array[Vector2i]:
 # Appezzamenti (2026-11-15): un campo allargato occupa anche le sue microcelle in più (FieldShape.field_cells); il
 # rettangolo (size_of, ancora, centro) resta il 3×3 di base.
 # Guado sul gradino diagonale (2026-11-28): anche la microcella compagna (Building.ford_partner).
+# Roccia dipinta (2026-12-13): le rocce dell'affioramento (Building.rock_cells), forma irregolare.
 static func cells_of(building: Building) -> Array[Vector2i]:
+	if not building.rock_cells.is_empty():
+		return building.rock_cells.duplicate()
 	if not building.field_extra_cells.is_empty():
 		return FieldShape.field_cells(building)
 	var result := cells(Vector2i(building.micro_x, building.micro_y), size_of(building))
@@ -83,7 +86,7 @@ static func count_cells_in(building: Building, positions: Variant) -> int:
 static func covers(building: Building, macro: Vector2i, micro: Vector2i) -> bool:
 	if building.macro_x != macro.x or building.macro_y != macro.y:
 		return false
-	if not building.field_extra_cells.is_empty():
+	if not building.field_extra_cells.is_empty() or not building.rock_cells.is_empty():
 		return cells_of(building).has(micro)
 	if building.ford_partner != Building.NO_FORD_PARTNER and micro == building.ford_partner:
 		return true

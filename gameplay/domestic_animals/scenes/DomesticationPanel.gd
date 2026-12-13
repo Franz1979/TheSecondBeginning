@@ -4,14 +4,11 @@ extends CanvasLayer
 # Pannello delle Addomesticazioni (addomesticazione passo 3b, 2026-10-26, richiesta utente): overlay a tutto schermo
 # come TechTreePanel, con due schede (Animali, Piante). Nessuno stato proprio: ad ogni refresh_content() rilegge
 # GameData (punti, specie addomesticate e incontrate) e Folk (idee). Le addomesticazioni avanzano con le azioni, non con
-# i pensieri: qui si guarda soltanto (salvo il "+100" di debug).
+# i pensieri: qui si guarda soltanto, salvo la spunta "Tieni i semi per l'orto" sulle carte delle piante (2026-12-10).
 #
 # Pausa della simulazione: come TechTreePanel, GameScene collega visibility_changed a
 # _on_blocking_dialog_visibility_changed. Root/Background fermano i click verso la mappa, _input assorbe la tastiera.
 
-# "+100" di debug su una specie: GameScene aggiunge i punti con i propri GameEffects (eventuale scoperta) e
-# richiama refresh_content.
-signal debug_add_points_requested(species: String)
 # "+1" di debug su una specie con animali veri (cane passo 1): GameScene crea l'animale e aggiorna la scheda 🦌.
 signal debug_add_animal_requested(species: String)
 
@@ -25,7 +22,6 @@ const DOMESTICATION_IDEA_ID := "animal_domestication"
 # Idea delle piante (2026-11-13, punto 2): regalata dal primo orzo; prima la scheda Piante mostra solo la carta dell'orzo.
 const PLANT_DOMESTICATION_IDEA_ID := "plant_domestication"
 const CARD_SIZE := Vector2(260, 150)
-const DEBUG_POINTS := 100
 # Stessi colori degli stati di TechTreePanel (completata/disponibile/bloccata).
 const STATE_BG_COLORS := {
 	CardState.DOMESTICATED: Color(0.14, 0.32, 0.18),
@@ -212,13 +208,52 @@ func _build_plant_card(rules: DomesticPlantRules) -> PanelContainer:
 		var hint_label := _plain_label(_plant_hint(rules))
 		hint_label.add_theme_color_override("font_color", Color(0.7, 0.72, 0.78))
 		box.add_child(hint_label)
-	if DebugLogging.ENABLED:
-		var debug_button := Button.new()
-		debug_button.text = "+%d" % DEBUG_POINTS
-		debug_button.size_flags_horizontal = Control.SIZE_SHRINK_END
-		debug_button.pressed.connect(func() -> void: debug_add_points_requested.emit(rules.species_name))
-		box.add_child(debug_button)
+		# Zuppa e tetto (2026-12-10): fin dove la zuppa con il seme selvatico fa ancora avanzare la specie.
+		if rules.points_per_meal > 0 and rules.wild_points_cap > 0:
+			var seed_label := IconRegistry.get_resource_display_name(rules.harvest_resource_name).to_lower()
+			var soup_state := _plain_label(
+				tr("domestication_soup_points_left").format({"seed": seed_label, "points": mini(points, rules.wild_points_cap), "cap": rules.wild_points_cap})
+				if points < rules.wild_points_cap else tr("domestication_soup_cap_reached").format({"seed": seed_label}))
+			soup_state.add_theme_color_override("font_color", Color(0.7, 0.72, 0.78))
+			box.add_child(soup_state)
+	_add_kept_seeds_toggle(box, rules)
 	return card
+
+
+# Spunta "Tieni i semi per l'orto" (2026-12-10, richiesta utente): la zuppa non usa il seme selvatico della specie
+# (GameData.soup_kept_seeds, letto da HomeSoupService.soup_seed_names). Sempre presente, anche dopo l'addomesticazione,
+# per ogni specie il cui seme selvatico va nella zuppa.
+func _add_kept_seeds_toggle(box: VBoxContainer, rules: DomesticPlantRules) -> void:
+	var seed_name := rules.harvest_resource_name
+	if seed_name == "" or not HomeSoupService.grain_names().has(seed_name):
+		return
+	var toggle := CheckBox.new()
+	toggle.text = tr("domestication_keep_seeds")
+	toggle.button_pressed = _game_data.soup_kept_seeds.has(seed_name)
+	# Tooltip a righe (2026-12-10, richiesta utente: cosa fa, quando conviene, cosa perdi), generico: niente nome del seme
+	# né numeri, la carta dice già di quale specie si parla. Casi: specie già domestica; seme che nella zuppa fa avanzare
+	# l'addomesticazione; seme che nella zuppa è solo cibo (lino).
+	var line_keys: Array[String] = []
+	if _game_data.domesticated_species.has(rules.species_name):
+		line_keys = ["domestication_keep_seeds_tip_what_done", "domestication_keep_seeds_tip_done", "domestication_keep_seeds_tip_cost"]
+	elif rules.points_per_meal <= 0:
+		line_keys = ["domestication_keep_seeds_tip_what", "domestication_keep_seeds_tip_no_points"]
+	else:
+		line_keys = ["domestication_keep_seeds_tip_what", "domestication_keep_seeds_tip_when", "domestication_keep_seeds_tip_cost"]
+	var tip_lines: PackedStringArray = []
+	for key in line_keys:
+		tip_lines.append(tr(key))
+	toggle.tooltip_text = "\n".join(tip_lines)
+	# In fondo alla carta, allineata tra carte addomesticate e in corso (2026-12-10, richiesta utente).
+	var spacer := Control.new()
+	spacer.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	box.add_child(spacer)
+	toggle.toggled.connect(func(pressed: bool) -> void:
+		if pressed:
+			_game_data.soup_kept_seeds[seed_name] = true
+		else:
+			_game_data.soup_kept_seeds.erase(seed_name))
+	box.add_child(toggle)
 
 
 func _state_of(rules: DomesticAnimalRules) -> CardState:
@@ -257,13 +292,8 @@ func _build_card(rules: DomesticAnimalRules) -> PanelContainer:
 	else:
 		_add_in_progress_rows(box, rules)
 
-	# Debug, come il "+pensieri" di TechTreePanel: mai visibile in una build pulita.
+	# Debug: solo il "+1" animale (il "+100" punti tolto il 2026-12-10, richiesta utente). Mai visibile in una build pulita.
 	if DebugLogging.ENABLED:
-		var debug_button := Button.new()
-		debug_button.text = "+%d" % DEBUG_POINTS
-		debug_button.size_flags_horizontal = Control.SIZE_SHRINK_END
-		debug_button.pressed.connect(func() -> void: debug_add_points_requested.emit(rules.species_name))
-		box.add_child(debug_button)
 		if rules.individuals_enabled:
 			var add_animal_button := Button.new()
 			add_animal_button.text = "+1 %s" % tr(rules.display_name)

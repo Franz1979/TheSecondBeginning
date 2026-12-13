@@ -183,6 +183,10 @@ enum ActionType {
 	CAPTIVE,
 	# COMBAT_DUEL (2026-12-07, scontro uno contro uno con un razziatore — CombatDuelAction, combat_duel.tres) — IN CODA (64).
 	COMBAT_DUEL,
+	# SHOW_FORCE (2026-12-12, schierati davanti alla banda — ShowForceAction, show_force.tres) — IN CODA (65).
+	SHOW_FORCE,
+	# RALLY (2026-12-13, raduno degli abitanti armati alla bandierina — RallyAction, rally.tres) — IN CODA (66).
+	RALLY,
 }
 
 # Categorie di tool richiedibili da un'Action (2026-09-08, richiesta utente — SOLO struttura dati,

@@ -278,6 +278,12 @@ static func _action_type_for_step(step: Action) -> int:
 	# COMBAT_DUEL (2026-12-07, CombatDuelAction, combat_duel.tres).
 	if step is CombatDuelAction:
 		return TaskTypes.ActionType.COMBAT_DUEL
+	# RALLY (2026-12-13, RallyAction, rally.tres).
+	if step is RallyAction:
+		return TaskTypes.ActionType.RALLY
+	# SHOW_FORCE (2026-12-12, ShowForceAction, show_force.tres).
+	if step is ShowForceAction:
+		return TaskTypes.ActionType.SHOW_FORCE
 	# DRINK (2026-10-30, DrinkAction, drink.tres/emergency_drink.tres), aggiunta insieme al proprio case in _build_step.
 	if step is DrinkAction:
 		return TaskTypes.ActionType.DRINK
@@ -524,8 +530,11 @@ static func _build_step(action_type: int, step_data: Dictionary, macro_state: Ma
 				bool(step_data.get("deliver_to_warehouse", false)),
 				# Rifornimento di un cantiere (2026-09-29, MaterialSupplyService): false per i save precedenti.
 				bool(step_data.get("material_supply", false)),
-				_find_building_by_id(world, int(step_data.get("supply_target_building_id", -1)))
+				_find_building_by_id(world, int(step_data.get("supply_target_building_id", -1))),
+				# Carico misto (2026-12-12): false per i save precedenti.
+				bool(step_data.get("mixed_load", false))
 			)
+			(step as RetrieveAction).abort_if_load_empty = bool(step_data.get("abort_if_load_empty", false))
 		TaskTypes.ActionType.RESTOCK_POUCH:
 			# 1 argomento (target_building), risolto per id come per RETRIEVE/UNLOAD. Il progresso (scelta,
 			# durata, trascorso) arriva da RestockPouchAction.load_save_data, chiamato dal chiamante SOLO se
@@ -712,6 +721,12 @@ static func _build_step(action_type: int, step_data: Dictionary, macro_state: Ma
 		TaskTypes.ActionType.COMBAT_DUEL:
 			# Nessun argomento: il razziatore si ritrova dalla banda salvata (context del compito).
 			step = CombatDuelAction.new()
+		TaskTypes.ActionType.RALLY:
+			# Niente argomenti: villaggio e posto dal context della Task.
+			step = RallyAction.new()
+		TaskTypes.ActionType.SHOW_FORCE:
+			# Tetto nel costruttore; tempo trascorso da load_save_data. La banda è nel context della Task.
+			step = ShowForceAction.new(float(step_data.get("max_days", BandShowForceService.MAX_DAYS)))
 		TaskTypes.ActionType.WAIT_FOR_SAFETY:
 			# Tetto dell'attesa; il tempo trascorso da load_save_data. Dopo un caricamento il pericolo non c'è più (le visite
 			# non si salvano): l'attesa finisce al tetto.

@@ -12,6 +12,9 @@ extends RefCounted
 #     offerte vanno portate. Ogni lavoro è un carico: una risorsa, quanto entra nello zaino (vuoto) di chi lo prende, dal
 #     magazzino più vicino (trade_deliver.tres: Walk -> Retrieve -> Walk ai mercanti -> MerchantDeliverAction). Si
 #     mostrano tanti posti liberi quanti carichi restano da assegnare (stima a LOAD_SPACE_ESTIMATE per carico).
+#     Carico misto (2026-12-12, richiesta utente: un viaggio per ogni voce era lento): dallo STESSO magazzino si prendono
+#     anche le altre voci che mancano, finché c'è spazio e varietà nello zaino (CONTEXT_LOAD_EXTRA, un Retrieve in più
+#     ciascuna, tutti con RetrieveAction.mixed_load).
 # Assegnazione e Rimetti in coda restano alla scena.
 
 const TASK_NAME := "task_trade_negotiate_name"
@@ -25,6 +28,9 @@ const ROLE_NEGOTIATE := "negotiate"
 const ROLE_DELIVER := "deliver"
 # Spazio stimato di un carico per contare i posti da mostrare (carico base di un adulto, HumanRules.base_carry_capacity).
 const LOAD_SPACE_ESTIMATE: float = 40.0
+# Voci in più del carico misto nel contesto della task: nome -> quantità (oltre a CONTEXT_LOAD_RESOURCE/QUANTITY).
+const CONTEXT_LOAD_EXTRA := "trade_load_extra"
+const RETRIEVE_STEP_DESCRIPTION := "task_transport_step_retrieve"
 # Log [MERCHANT] dello stato del lavoro (2026-11-29, prima prova: nessuno arrivava e non si capiva perché): al più una
 # riga per carovana ogni STATUS_LOG_HOURS ore di gioco, e ogni motivo di rifiuto nuovo una volta sola per carovana.
 const STATUS_LOG_HOURS: int = 2
@@ -33,6 +39,12 @@ const STATUS_LOG_HOURS: int = 2
 static var _last_status_hour: Dictionary = {}
 # "id carovana|motivo" -> true: motivi di rifiuto già scritti.
 static var _logged_rejections: Dictionary = {}
+# [TRIBUTO]: id -> ultima ora con la riga di stato; "id|persona|motivo" -> true.
+static var _last_tribute_hour: Dictionary = {}
+static var _logged_tribute: Dictionary = {}
+# [TRIBUTO] portatori seguiti: id banda/carovana -> {id persona: ultima riga scritta}. Restano seguiti anche dopo aver
+# smesso di portare, finché nello zaino hanno merce promessa (_watch_carriers).
+static var _watched_carriers: Dictionary = {}
 
 
 static func collect(ctx: GameContext, provider: Dictionary, _assigned: Dictionary, now: float = -1.0) -> Array[Dictionary]:
@@ -55,6 +67,10 @@ static func collect(ctx: GameContext, provider: Dictionary, _assigned: Dictionar
 				left_space += float(left[resource_name]) * maxf(1.0, MerchantVisitService.unit_space(resource_name))
 			var open_loads := ceili(left_space / LOAD_SPACE_ESTIMATE)
 			var band := party.party_type == VisitorTypes.PartyType.BAND
+			if now >= 0.0:
+				_log_delivery_status(ctx, party, carriers, left, open_loads, now)
+			if DebugLogging.SHOW_TRIBUTE_LOGS:
+				_watch_carriers(ctx, party, carriers)
 			for slot in range(MerchantVisitService.MAX_CARRIERS):
 				var assigned := carriers.has(slot)
 				if not assigned:
@@ -102,6 +118,14 @@ static func rejection(ctx: GameContext, worker: HumanIndividual, job: Dictionary
 				LeadAnimalJobProvider.TOOL_AGE_KIND)
 			if tool_rejection != "":
 				reason = tool_rejection
+	# [TRIBUTO] (2026-12-12): motivo di rifiuto di un carico, una volta per persona e motivo; anche chi può prenderlo.
+	if String(job.get("role", "")) == ROLE_DELIVER:
+		var tribute_key := "%d|%d|%s" % [int(job["id"]), worker.id, reason]
+		if not _logged_tribute.has(tribute_key):
+			_logged_tribute[tribute_key] = true
+			DebugLogging.print_tribute("[TRIBUTO] #%d: #%d %s %s \"%s\"%s." % [int(job["id"]), worker.id, worker.name,
+				"può prendere" if reason == HumanIndividual.ASSIGN_OK else "non può prendere", String(job.get("name", "")),
+				"" if reason == HumanIndividual.ASSIGN_OK else ": " + reason])
 	if reason != HumanIndividual.ASSIGN_OK:
 		var log_key := "%d|%s" % [int(job["id"]), reason]
 		if not _logged_rejections.has(log_key):
@@ -122,7 +146,11 @@ static func build_task(ctx: GameContext, worker: HumanIndividual, job: Dictionar
 	if party == null:
 		return null
 	if String(job.get("role", ROLE_NEGOTIATE)) == ROLE_DELIVER:
-		return _build_deliver_task(ctx, worker, party, int(job.get("slot", 0)))
+		# La merce promessa è sua (2026-12-12, PromisedGoodsService): la ricerca del magazzino la vede tutta.
+		PromisedGoodsService.begin_bypass()
+		var deliver_task := _build_deliver_task(ctx, worker, party, int(job.get("slot", 0)))
+		PromisedGoodsService.end_bypass()
+		return deliver_task
 	var definition := TaskDefinitionCache.get_definition(TaskBuilderService.TRADE_NEGOTIATE_TASK_DEFINITION_PATH)
 	if definition == null:
 		return null
@@ -169,7 +197,9 @@ static func _build_deliver_task(ctx: GameContext, worker: HumanIndividual, party
 		)
 		if source == null:
 			continue
-		return TaskFactory.build_task(definition, {
+		var free_space := worker.max_carry_capacity - float(units) * maxf(0.0, space)
+		var extra := _extra_load(left, names, String(resource_name), source, free_space)
+		var task := TaskFactory.build_task(definition, {
 			"transport_source_position": TaskBuilderService.building_arrival_point(worker, source),
 			"transport_source_building": source,
 			"transport_resource_name": resource_name,
@@ -180,8 +210,57 @@ static func _build_deliver_task(ctx: GameContext, worker: HumanIndividual, party
 			MerchantVisitService.CONTEXT_SLOT: slot,
 			MerchantVisitService.CONTEXT_LOAD_RESOURCE: resource_name,
 			MerchantVisitService.CONTEXT_LOAD_QUANTITY: units,
+			CONTEXT_LOAD_EXTRA: extra,
 		})
+		if task != null:
+			_add_mixed_retrieves(task, source, extra, String(resource_name))
+		return task
 	return null
+
+
+# Carico misto: le altre voci di `left` (in ordine di `names`, animali esclusi) che `source` ha, quanto ne entra in
+# `free_space`, al più HumanIndividual.MAX_CARRIED_VARIETIES - 1 voci oltre a `first_name`. nome -> quantità.
+static func _extra_load(left: Dictionary, names: Array, first_name: String, source: Building, free_space: float) -> Dictionary:
+	var extra: Dictionary = {}
+	for resource_name in names:
+		if extra.size() >= HumanIndividual.MAX_CARRIED_VARIETIES - 1 or free_space <= 0.0:
+			break
+		var load_name := String(resource_name)
+		if load_name == first_name or MerchantVisitService.is_animal_key(load_name):
+			continue
+		var space := MerchantVisitService.unit_space(load_name)
+		if space <= 0.0:
+			continue
+		var units := mini(mini(int(left[resource_name]), BuildingStorageService.get_available_quantity(source, load_name)),
+			floori(free_space / space + FoodSelectionService.UNIT_FIT_EPSILON))
+		if units <= 0:
+			continue
+		extra[load_name] = units
+		free_space -= float(units) * space
+	return extra
+
+
+# Un Retrieve in più per ogni voce di `extra`, subito dopo il cammino al magazzino; tutti i Retrieve del carico accettano
+# lo zaino già occupato (RetrieveAction.mixed_load). Il Retrieve della definizione resta l'ultimo prelievo: se dopo di lui
+# addosso non c'è niente del carico, la Task finisce (2026-12-12, RetrieveAction.abort_if_load_empty) invece di andare a
+# mani vuote dai visitatori; le voci tornano da assegnare.
+static func _add_mixed_retrieves(task: Task, source: Building, extra: Dictionary, first_name: String) -> void:
+	var load_names: Array = [first_name]
+	load_names.append_array(extra.keys())
+	task.context[RetrieveAction.CONTEXT_LOAD_NAMES] = load_names
+	for step in task.steps:
+		if step is RetrieveAction:
+			(step as RetrieveAction).mixed_load = true
+			(step as RetrieveAction).abort_if_load_empty = true
+	if extra.is_empty():
+		return
+	var new_steps: Array[Action] = []
+	var descriptions: Array[String] = []
+	for resource_name in extra:
+		new_steps.append(RetrieveAction.new(source, String(resource_name), int(extra[resource_name]), -1, false, false, null, true))
+		descriptions.append(RETRIEVE_STEP_DESCRIPTION)
+	# A costruzione lo step corrente è il cammino al magazzino: i Retrieve in più vanno subito dopo.
+	task.insert_steps_after_current(new_steps, descriptions)
 
 
 # Viaggio per un animale venduto: cammino all'edificio, presa (MerchantTakeAnimalAction), cammino ai mercanti, consegna.
@@ -217,6 +296,13 @@ static func _left_to_assign(party: VisitorParty, carriers: Array) -> Dictionary:
 			left[resource_name] = int(left[resource_name]) - int(task.context.get(MerchantVisitService.CONTEXT_LOAD_QUANTITY, 0))
 			if int(left[resource_name]) <= 0:
 				left.erase(resource_name)
+		# Carico misto: anche le voci in più sono già in viaggio.
+		var extra: Dictionary = task.context.get(CONTEXT_LOAD_EXTRA, {})
+		for extra_name in extra:
+			if left.has(extra_name):
+				left[extra_name] = int(left[extra_name]) - int(extra[extra_name])
+				if int(left[extra_name]) <= 0:
+					left.erase(extra_name)
 	return left
 
 
@@ -258,6 +344,111 @@ static func _log_status(party: VisitorParty, current_workers: Array[HumanIndivid
 		state = "in cammino" if worker.is_moving else "fermo (passo %d)" % worker.current_task.current_step_index
 	DebugLogging.print_merchant("[MERCHANT] Carovana #%d: #%d %s ha \"Tratta coi mercanti\", %s, a %.1f microcelle dai mercanti (scade tra %.1f ore)." % [
 		party.id, worker.id, worker.name, state, worker.position.distance_to(meeting), hours_left])
+
+
+# [TRIBUTO] (2026-12-12, richiesta utente): al più ogni STATUS_LOG_HOURS ore per banda/carovana in consegna: cosa manca,
+# quanto ce n'è nei magazzini (nella cella e in tutto il mondo: se cala, lo stanno consumando), chi porta cosa e a che
+# passo, quanti posti aperti in lista e quante persone senza lavoro in questo momento.
+static func _log_delivery_status(ctx: GameContext, party: VisitorParty, carriers: Dictionary, left: Dictionary, open_loads: int, now: float) -> void:
+	if not DebugLogging.SHOW_TRIBUTE_LOGS:
+		return
+	var hour := floori(now * 24.0)
+	if hour - int(_last_tribute_hour.get(party.id, -STATUS_LOG_HOURS)) < STATUS_LOG_HOURS:
+		return
+	_last_tribute_hour[party.id] = hour
+	var remaining := MerchantVisitService.remaining_to_deliver(party)
+	var cell_stock := BandTalkService.village_stock(party, ctx.world)
+	var stock_parts: Array[String] = []
+	for resource_name in remaining:
+		var world_total := 0
+		if ctx.world != null:
+			PromisedGoodsService.begin_bypass()
+			for building in ctx.world.buildings:
+				world_total += BuildingStorageService.get_available_quantity(building, String(resource_name))
+			PromisedGoodsService.end_bypass()
+		stock_parts.append("%s: mancano %d, scorte del villaggio %d / in tutti gli edifici %d" % [resource_name, int(remaining[resource_name]),
+			int(cell_stock.get(resource_name, 0)), world_total])
+	var carrier_parts: Array[String] = []
+	for slot in carriers:
+		var member := carriers[slot] as HumanIndividual
+		var task := _deliver_task_of(member, party.id)
+		var state := "in coda"
+		if task != null and member.current_task == task:
+			state = "passo %d/%d" % [task.current_step_index + 1, task.steps.size()]
+		carrier_parts.append("#%d %s (%s + %s, %s)" % [member.id, member.name,
+			String(task.context.get(MerchantVisitService.CONTEXT_LOAD_RESOURCE, "?")) if task != null else "?",
+			str(task.context.get(CONTEXT_LOAD_EXTRA, {})) if task != null else "{}", state])
+	var idle := 0
+	for member in ctx.individuals:
+		if member.current_task == null and member.task_queue.is_empty():
+			idle += 1
+	var deadline := float(party.deal.get(MerchantVisitService.DEAL_DEADLINE_DAY, now))
+	DebugLogging.print_tribute("[TRIBUTO] %s #%d (scade tra %.1f giorni): %s. Da assegnare: %s, posti aperti %d. Portatori: %s. Senza lavoro adesso: %d." % [
+		"Banda" if party.party_type == VisitorTypes.PartyType.BAND else "Carovana", party.id, deadline - now,
+		"; ".join(stock_parts) if not stock_parts.is_empty() else "niente da portare", str(left), open_loads,
+		", ".join(carrier_parts) if not carrier_parts.is_empty() else "nessuno", idle])
+
+
+# [TRIBUTO] (2026-12-12, richiesta utente: la merce presa dai portatori spariva senza arrivare alla banda): ogni portatore
+# viene seguito, e a ogni cambio si scrive una riga: lavoro corrente (nome, passo e tipo di passo), lavori in coda e merce
+# promessa nello zaino. Chi smette di portare resta seguito finché ha merce promessa nello zaino: si vede se la mangia,
+# la riporta al magazzino o la lascia a terra.
+static func _watch_carriers(ctx: GameContext, party: VisitorParty, carriers: Dictionary) -> void:
+	var watched: Dictionary = _watched_carriers.get(party.id, {})
+	for slot in carriers:
+		var carrier := carriers[slot] as HumanIndividual
+		if not watched.has(carrier.id):
+			watched[carrier.id] = ""
+	if watched.is_empty():
+		return
+	var offered: Dictionary = party.deal.get(MerchantVisitService.DEAL_OFFERED, {})
+	var carrier_ids: Dictionary = {}
+	for slot in carriers:
+		carrier_ids[(carriers[slot] as HumanIndividual).id] = true
+	for member_id in watched.keys():
+		var member: HumanIndividual = null
+		for individual in ctx.individuals:
+			if individual.id == int(member_id):
+				member = individual
+				break
+		if member == null:
+			DebugLogging.print_tribute("[TRIBUTO] #%d: portatore #%d non c'è più (morto o andato via)." % [party.id, int(member_id)])
+			watched.erase(member_id)
+			continue
+		var bag: Dictionary = {}
+		for resource_name in member.carried_resources:
+			if offered.has(resource_name):
+				bag[resource_name] = int((member.carried_resources[resource_name] as Dictionary).get("quantity", 0))
+		var is_carrier := carrier_ids.has(member.id)
+		var line := "%s; lavoro %s; coda [%s]; merce promessa nello zaino %s" % [
+			"porta" if is_carrier else "NON porta più", _task_trace(member.current_task), _queue_trace(member), str(bag)]
+		if line != String(watched[member_id]):
+			watched[member_id] = line
+			DebugLogging.print_tribute("[TRIBUTO] #%d: #%d %s %s." % [party.id, member.id, member.name, line])
+		if not is_carrier and bag.is_empty():
+			DebugLogging.print_tribute("[TRIBUTO] #%d: #%d %s senza più merce promessa nello zaino, non lo seguo più." % [
+				party.id, member.id, member.name])
+			watched.erase(member_id)
+	_watched_carriers[party.id] = watched
+
+
+# "'nome' passo i/n (TipoPasso)" o "nessuno".
+static func _task_trace(task: Task) -> String:
+	if task == null or task.is_finished():
+		return "nessuno"
+	var action := task.get_current_action()
+	var action_name := "?"
+	if action != null and action.get_script() != null:
+		action_name = String((action.get_script() as Script).get_global_name())
+	return "'%s' passo %d/%d (%s)" % [task.task_name, task.current_step_index + 1, task.steps.size(), action_name]
+
+
+static func _queue_trace(member: HumanIndividual) -> String:
+	var names: Array[String] = []
+	for task in member.task_queue:
+		if task != null:
+			names.append(String((task as Task).task_name))
+	return ", ".join(names)
 
 
 # Lavoratori del lavoro `job`: chi ha (in corso o in coda) la trattativa con la carovana, o il carico di quel posto.

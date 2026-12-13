@@ -56,13 +56,22 @@ static func get_base_radius(building: Building, influence_type: InfluenceType) -
 		InfluenceType.POLITICAL:
 			return maxi(building.rules.political_radius, 0)
 		InfluenceType.CULTURAL:
-			return maxi(building.rules.cultural_radius, 0)
+			return maxi(building.rules.cultural_radius, 0) + _radius_from_rocks(building, building.rules.cultural_radius_per_rock)
 		InfluenceType.RELIGIOUS:
 			# Danneggiato (2026-10-10, effetti passo 4): raggio religioso a metà (per difetto, mai sotto 1).
-			return building.get_effective_capacity(maxi(building.rules.religious_radius, 0))
+			return building.get_effective_capacity(maxi(building.rules.religious_radius, 0)
+				+ _radius_from_rocks(building, building.rules.religious_radius_per_rock))
 		InfluenceType.DISCOMFORT:
 			return WasteDisposalService.discomfort_radius(building)
 	return 0
+
+
+# Raggio in più dalle rocce dell'affioramento (2026-12-13, Roccia dipinta: più è grande, più conta), solo con un raggio
+# base > 0 nelle regole.
+static func _radius_from_rocks(building: Building, per_rock: float) -> int:
+	if per_rock <= 0.0 or building.rock_cells.is_empty():
+		return 0
+	return floori(float(building.rock_cells.size()) * per_rock + 0.000001)
 
 
 # Raggio massimo: base × BuildingRules.influence_max_multiplier (mai sotto la base).

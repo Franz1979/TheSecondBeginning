@@ -404,6 +404,11 @@ static func finish_raid(party: VisitorParty, world: World) -> Dictionary:
 				head = pos
 		party.position = head
 	party.band_loot = loot
+	# Parte del bottino che si portano via (2026-12-13): sul valore, contro quello caduto coi razziatori uccisi.
+	var dropped := float(party.band_combat.get(LOOT_DROPPED_VALUE, 0.0))
+	if dropped > 0.0:
+		var kept := loot_value(loot)
+		party.band_combat[LOOT_KEPT_SHARE] = kept / (kept + dropped) if kept + dropped > 0.0 else 0.0
 	BandBreachService.clear(party)
 	party.band_outcome = VisitorTypes.BandOutcome.RAID_SUCCESS if not loot.is_empty() else VisitorTypes.BandOutcome.RAID_EMPTY
 	party.band_fleeing = true
@@ -704,6 +709,30 @@ static func burned_text(types: Array) -> String:
 	return ", ".join(parts)
 
 
+# Bottino caduto e parte portata via (2026-12-13, attacco del capo — ChiefTrustService.on_band_outcome): valore di
+# scambio (MerchantVisitService.trade_value) del bottino lasciato a terra da chi cade, e quota del valore che la banda
+# si porta via a fine razzia (1 = tutto, assente = nessuno è caduto col bottino).
+const LOOT_DROPPED_VALUE := "loot_dropped_value"
+const LOOT_KEPT_SHARE := "loot_kept_share"
+
+
+static func note_loot_dropped(party: VisitorParty, loot: Dictionary) -> void:
+	var value := loot_value(loot)
+	if value > 0.0:
+		party.band_combat[LOOT_DROPPED_VALUE] = float(party.band_combat.get(LOOT_DROPPED_VALUE, 0.0)) + value
+
+
+static func loot_value(loot: Dictionary) -> float:
+	var total := 0.0
+	for resource_name in loot:
+		total += float(MerchantVisitService.trade_value(String(resource_name))) * float(loot[resource_name])
+	return total
+
+
+static func loot_kept_share(party: VisitorParty) -> float:
+	return clampf(float(party.band_combat.get(LOOT_KEPT_SHARE, 1.0)), 0.0, 1.0)
+
+
 # Resoconto per edificio (VisitorParty.band_loot_by_building).
 static func _record_building_loot(party: VisitorParty, building: Building, carried: Dictionary) -> void:
 	if carried.is_empty():
@@ -733,21 +762,69 @@ static func _load_fraction(hunger: int) -> float:
 	return LOAD_FRACTION_BY_HUNGER[hunger] if hunger >= 0 and hunger < LOAD_FRACTION_BY_HUNGER.size() 		else LOAD_FRACTION_BY_HUNGER[VisitorTypes.BandHunger.HUNGRY]
 
 
-# Passo della fuga rispetto alla marcia (vedi LOADED_FLEE_FACTOR): media dei carichi degli uomini, ognuno da 0 (mani
-# vuote) a 1 (RAID_LOAD_SPACE pieno).
+# Passo della banda che se ne va dopo la razzia, rispetto alla marcia (2026-12-13, raduno passo 3, decisione utente): la
+# banda va al passo del più lento: 1 a mani vuote, CARRY_LOOT_FACTOR col bottino, CARRY_CAPTIVE_FACTOR con un rapito.
+# In rotta (BandFightService.is_routed, tutto mollato) scappa a RAID_FLEE_FACTOR × ROUTED_FLEE_FACTOR.
+const CARRY_LOOT_FACTOR: float = 0.7
+const CARRY_CAPTIVE_FACTOR: float = 0.5
+const ROUTED_FLEE_FACTOR: float = 0.8
+
+
 static func flee_factor(party: VisitorParty) -> float:
-	if party.members.is_empty():
-		return RAID_FLEE_FACTOR
-	var total := 0.0
+	if BandFightService.is_routed(party):
+		return RAID_FLEE_FACTOR * ROUTED_FLEE_FACTOR
+	var slowest := 1.0
 	for member in party.members:
-		var space := 0.0
-		var carried: Dictionary = member.get("loot", {})
-		for resource_name in carried:
-			var rules := CaloricCalculator.get_caloric_source_rules(String(resource_name))
-			if rules != null:
-				space += float(carried[resource_name]) * rules.space_per_unit
-		total += clampf(space / RAID_LOAD_SPACE, 0.0, 1.0)
-	return lerpf(RAID_FLEE_FACTOR, LOADED_FLEE_FACTOR, total / float(party.members.size()))
+		slowest = minf(slowest, member_pace(member))
+	return slowest
+
+
+static func member_pace(member: Dictionary) -> float:
+	if member.has("captive"):
+		return CARRY_CAPTIVE_FACTOR
+	for resource_name in (member.get("loot", {}) as Dictionary):
+		if int(member["loot"][resource_name]) > 0:
+			return CARRY_LOOT_FACTOR
+	return 1.0
+
+
+# Bottino lasciato a terra da un razziatore vivo (2026-12-13, raduno passo 3: ferito grave o banda in rotta): un mucchio
+# dove si trova, contato tra il bottino caduto (LOOT_DROPPED_VALUE); il rapito che teneva torna libero. L'arma la tiene.
+static func drop_loot(party: VisitorParty, member: Dictionary, world: World, game_data: GameData, individuals: Array) -> void:
+	if member.has("captive"):
+		release_captive(party, member, individuals)
+	var loot: Dictionary = member.get("loot", {})
+	var entries: Dictionary = {}
+	for resource_name in loot:
+		if int(loot[resource_name]) > 0:
+			entries[resource_name] = {"quantity": int(loot[resource_name]), "decay_fraction": 0.0}
+	member["loot"] = {}
+	if entries.is_empty() or game_data == null:
+		return
+	note_loot_dropped(party, loot)
+	GroundPileService.drop_entries(game_data, party.macro_coords, member.get("pos", party.position), entries, world)
+
+
+# La banda che se ne va si volta a combattere (2026-12-13, raduno passo 3 — RallyService): gli uomini del capo sono a
+# portata. Torna in razzia (il motore dello scontro gira lì), tutti col carico preso e fermi; RECALLED evita di rifare a
+# fine scontro ciò che è già successo alla prima partenza (incendio, varco, rapimenti).
+const RECALLED := "recalled"
+
+
+static func recall(party: VisitorParty) -> void:
+	party.phase = VisitorTypes.Phase.RAIDING
+	party.band_fleeing = false
+	party.band_combat[RECALLED] = true
+	party.path.clear()
+	for member in party.members:
+		member["raid_done"] = true
+		member.erase("raid_path")
+	if DebugLogging.ENABLED:
+		print("[BAND] Banda #%d: si volta a combattere gli uomini del capo." % party.id)
+
+
+static func is_recalled(party: VisitorParty) -> bool:
+	return bool(party.band_combat.get(RECALLED, false))
 
 
 # Carico di un uomo da `building`: preleva davvero (BuildingStorageService.withdraw) e ritorna nome -> quantità.

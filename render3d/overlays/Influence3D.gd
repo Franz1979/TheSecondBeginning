@@ -27,7 +27,7 @@ static func build(snapshot: InfluenceSnapshot3D, base_global: Vector2) -> Node3D
 	var colors := PackedColorArray()
 	var segments: int = InfluenceFootprintOverlay.CIRCLE_POINTS
 	var width := InfluenceFootprintOverlay.BORDER_WIDTH / float(MicroCellRenderer.CELL_SIZE) * BORDER_SCALE
-	for g in range(snapshot.size()):
+	for g in range(snapshot.colors.size()):
 		var base_color := snapshot.colors[g]
 		var fill_color := Color(base_color.r, base_color.g, base_color.b, snapshot.fill_alphas[g])
 		var border_color := Color(base_color.r, base_color.g, base_color.b, snapshot.border_alphas[g])
@@ -38,6 +38,17 @@ static func build(snapshot: InfluenceSnapshot3D, base_global: Vector2) -> Node3D
 			var previous := group.slice(0, i) if union else PackedVector3Array()
 			_add_fill(vertices, colors, group[i], previous, segments, fill_color, base_global)
 			_add_border(vertices, colors, group, i, union, segments, width, border_color, base_global)
+	for t in range(snapshot.territory_colors.size()):
+		var base_color := snapshot.territory_colors[t]
+		# Tutto il territorio chiaro, poi sopra il consolidato con l'alfa che sovrapposta dà FILL_ALPHA (come il 2D).
+		_add_territory_fill(vertices, colors, snapshot.territory_polygons[t],
+			Color(base_color.r, base_color.g, base_color.b, InfluenceLayerOverlay.RECENT_FILL_ALPHA), base_global)
+		_add_territory_fill(vertices, colors, snapshot.territory_consolidated[t],
+			Color(base_color.r, base_color.g, base_color.b,
+				(InfluenceFootprintOverlay.FILL_ALPHA - InfluenceLayerOverlay.RECENT_FILL_ALPHA) / (1.0 - InfluenceLayerOverlay.RECENT_FILL_ALPHA)),
+			base_global)
+		_add_territory_border(vertices, colors, snapshot.territory_outlines[t], width,
+			Color(base_color.r, base_color.g, base_color.b, 1.0), base_global)
 	if vertices.is_empty():
 		return null
 	var arrays := []
@@ -100,6 +111,87 @@ static func _add_border(vertices: PackedVector3Array, colors: PackedColorArray, 
 			var d := center + dir0 * inner
 			_add_triangle(vertices, colors, a, c, b, color, base_global)
 			_add_triangle(vertices, colors, a, d, c, color, base_global)
+
+
+# Territorio (2026-12-12, passo 3): riempimento a quadratini di una microcella, così segue il terreno. Si guarda la
+# griglia degli angoli: microcella con i 4 angoli dentro l'unione = quadratino intero; sul bordo (angoli misti, o centro
+# dentro) = il quadratino ritagliato contro ogni poligono che lo tocca (pezzi convessi: quadrato ∩ elastico o striscia).
+# Solo dentro la cella [0, World.WIDTH] × [0, World.HEIGHT]: il resto lo disegnano le celle vicine.
+static func _add_territory_fill(vertices: PackedVector3Array, colors: PackedColorArray, polygons: Array, color: Color,
+		base_global: Vector2) -> void:
+	if polygons.is_empty():
+		return
+	var bounds: Array[Rect2] = []
+	var area := Rect2()
+	for i in range(polygons.size()):
+		var polygon: PackedVector2Array = polygons[i]
+		var rect := Rect2(polygon[0], Vector2.ZERO)
+		for point in polygon:
+			rect = rect.expand(point)
+		bounds.append(rect)
+		area = rect if i == 0 else area.merge(rect)
+	var x0 := clampi(floori(area.position.x), 0, World.WIDTH)
+	var y0 := clampi(floori(area.position.y), 0, World.HEIGHT)
+	var x1 := clampi(ceili(area.end.x), 0, World.WIDTH)
+	var y1 := clampi(ceili(area.end.y), 0, World.HEIGHT)
+	if x1 <= x0 or y1 <= y0:
+		return
+	var columns := x1 - x0 + 1
+	var corners := PackedByteArray()
+	corners.resize(columns * (y1 - y0 + 1))
+	for y in range(y0, y1 + 1):
+		for x in range(x0, x1 + 1):
+			corners[(y - y0) * columns + (x - x0)] = 1 if _inside_any(Vector2(x, y), polygons, bounds) else 0
+	for y in range(y0, y1):
+		for x in range(x0, x1):
+			var row := (y - y0) * columns + (x - x0)
+			var inside := corners[row] + corners[row + 1] + corners[row + columns] + corners[row + columns + 1]
+			var a := Vector2(x, y)
+			var b := Vector2(x + 1, y)
+			var c := Vector2(x + 1, y + 1)
+			var d := Vector2(x, y + 1)
+			if inside == 4:
+				_add_triangle(vertices, colors, a, b, c, color, base_global)
+				_add_triangle(vertices, colors, a, c, d, color, base_global)
+				continue
+			if inside == 0 and not _inside_any(Vector2(x + 0.5, y + 0.5), polygons, bounds):
+				continue
+			var square := PackedVector2Array([a, b, c, d])
+			var square_rect := Rect2(a, Vector2.ONE)
+			for i in range(polygons.size()):
+				if not bounds[i].intersects(square_rect):
+					continue
+				for piece in Geometry2D.intersect_polygons(square, polygons[i]):
+					# Quadrato ∩ poligono convesso: nessun buco possibile.
+					if piece.size() < 3:
+						continue
+					for k in range(1, piece.size() - 1):
+						_add_triangle(vertices, colors, piece[0], piece[k], piece[k + 1], color, base_global)
+
+
+static func _inside_any(point: Vector2, polygons: Array, bounds: Array[Rect2]) -> bool:
+	for i in range(polygons.size()):
+		if bounds[i].has_point(point) and Geometry2D.is_point_in_polygon(point, polygons[i]):
+			return true
+	return false
+
+
+# Bordo esterno del territorio: una striscia centrata su ogni tratto (già lungo al più una microcella, segue il terreno).
+# Solo i tratti col punto medio dentro la cella: quelli fuori li disegna la cella vicina.
+static func _add_territory_border(vertices: PackedVector3Array, colors: PackedColorArray, outlines: Array, width: float,
+		color: Color, base_global: Vector2) -> void:
+	var cell_rect := Rect2(0.0, 0.0, World.WIDTH, World.HEIGHT)
+	var half := width * 0.5
+	for polyline in outlines:
+		var points: PackedVector2Array = polyline
+		for k in range(points.size() - 1):
+			var p0 := points[k]
+			var p1 := points[k + 1]
+			if not cell_rect.has_point((p0 + p1) * 0.5) or p0.is_equal_approx(p1):
+				continue
+			var normal := (p1 - p0).normalized().orthogonal() * half
+			_add_triangle(vertices, colors, p0 - normal, p1 - normal, p1 + normal, color, base_global)
+			_add_triangle(vertices, colors, p0 - normal, p1 + normal, p0 + normal, color, base_global)
 
 
 static func _is_inside_other(point: Vector2, group: PackedVector3Array, own_index: int) -> bool:

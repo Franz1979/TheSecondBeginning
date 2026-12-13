@@ -114,6 +114,8 @@ static func start(
 	if rules is BanquetRiteRules:
 		record[CALORIE_THRESHOLD_KEY] = calorie_threshold if calorie_threshold > 0 \
 			else get_calorie_threshold(building, rules as BanquetRiteRules)
+	# Presenti che servono (2026-12-12, Gran consiglio annuale): quota degli adulti, fissata adesso.
+	record[MIN_PARTICIPANTS_KEY] = _min_participants_for(building, rules, individuals, game_data)
 	game_data.active_social_rites.append(record)
 	# Prima solo l'organizzatore (2026-10-16): se manca materiale lo porta lui (preparazione), poi la convocazione.
 	var task := build_attend_task(organizer, building, true, rules.task_label_key, rite_uid)
@@ -368,6 +370,17 @@ static func _convoke(
 			continue
 		if rules.max_participants > 0 and called.size() - 1 >= rules.max_participants:
 			break
+		# Rivolta (2026-12-12): solo i delusi e i fedeli del capo.
+		if rules is ChiefRevoltRiteRules and not ChiefRevoltService.is_convoked(member):
+			continue
+		# Acclamazione del capo (2026-12-13): solo i presenti all'elezione.
+		if rules is ChiefAcclaimRiteRules and not ChiefProcessionService.is_convoked(member):
+			continue
+		# Gran consiglio convocato (2026-12-13): chi non si fida del capo può non venire.
+		if rules is PoliticalRiteRules and PoliticalRiteService.skips_for_distrust(rules as PoliticalRiteRules, member):
+			log_event("  #%d %s non viene: non si fida del capo (%.0f%%)." % [
+				member.id, member.name, 100.0 * member.current_loyalty / maxf(member.max_loyalty, 1.0)])
+			continue
 		var skip := _skip_reason(member, game_data)
 		# Veglia delle stelle (2026-10-29, richiesta utente): chi ha un bisogno urgente è convocato lo stesso, con la task
 		# in coda dietro il bisogno; finito il bisogno va al cerchio, se non arriva entro l'alba è assente.
@@ -395,14 +408,14 @@ static func _convoke(
 	# Chi era già arrivato (l'organizzatore) può bastare a far cominciare un rito con pochi partecipanti. Non la Veglia
 	# delle stelle (2026-10-29), che comincia a un'ora fissa (StarVigilService.tick), né l'elezione del capo (2026-12-09,
 	# ChiefElectionService.tick).
-	if not is_scheduled(rules) and _count_counting(record) >= rules.min_participants:
+	if not is_scheduled(rules) and _count_counting(record) >= get_min_participants(record, rules):
 		_begin(record, building, rules)
 
 
 # Raduni che cominciano e finiscono dal giro al secondo del loro servizio, non con gli arrivi né con l'attesa contata dalle
 # SocialRiteAttendAction: Veglia delle stelle (StarVigilService.tick) ed elezione del capo (ChiefElectionService.tick).
 static func is_scheduled(rules: SocialRiteRules) -> bool:
-	return rules is StarVigilRiteRules or rules is ChiefElectionRiteRules
+	return rules is StarVigilRiteRules or rules is ChiefElectionRiteRules or rules is ChiefRevoltRiteRules
 
 
 # Inizio del raduno (prima dentro on_arrival).
@@ -488,7 +501,7 @@ static func on_arrival(building: Building, individual: HumanIndividual, game_dat
 	# elezione del capo (2026-12-09): con la quota di adulti (ChiefElectionService.tick).
 	if is_scheduled(rules):
 		return false
-	if String(record["phase"]) != PHASE_WAITING or _count_counting(record) < rules.min_participants:
+	if String(record["phase"]) != PHASE_WAITING or _count_counting(record) < get_min_participants(record, rules):
 		return false
 	# Senza l'organizzatore non si comincia (2026-10-17, bugfix: la lezione partiva con due bambini e l'insegnante per strada).
 	if not participants.has(str(int(record["organizer_id"]))):
@@ -608,12 +621,24 @@ static func _finish(record: Dictionary, building: Building, rules: SocialRiteRul
 		if individual != null and is_attending(individual, building.id):
 			present.append(individual)
 	game_data.active_social_rites.erase(record)
+	# Storia della partita (G11, 2026-12-12): primo rito finito di ogni tipo.
+	var organizer := _find(individuals, int(record.get("organizer_id", -1)))
+	ChronicleService.on_rite_finished(game_data, rules.id, rules.display_name, organizer.name if organizer != null else "", "", building)
 	# Contagio (2026-10-25, ContagionService): ogni presente tira per ogni contagioso presente.
 	ContagionService.expose_group(present, game_data, "rito '%s' all'edificio #%d" % [rules.id, building.id])
 	# Veglia delle stelle (2026-10-29): effetti tutti suoi (StarVigilService.on_finished), niente di quelli generici.
 	if rules is StarVigilRiteRules:
 		game_data.building_runtime.last_social_rite_end_day[building.id] = game_data.get_absolute_day()
 		StarVigilService.on_finished(record, building, rules as StarVigilRiteRules, present, individuals, game_data)
+		return
+	# Rivolta (2026-12-12): rissa e cacciata (ChiefRevoltService.on_finished), niente effetti generici.
+	if rules is ChiefRevoltRiteRules:
+		game_data.building_runtime.last_social_rite_end_day[building.id] = game_data.get_absolute_day()
+		ChiefRevoltService.on_finished(building, rules as ChiefRevoltRiteRules, present, individuals, game_data)
+		return
+	# Acclamazione del capo (2026-12-13): solo scena, nessun effetto.
+	if rules is ChiefAcclaimRiteRules:
+		ChiefProcessionService.on_acclaim_finished(building)
 		return
 	# Elezione del capo (2026-12-09): effetti del raduno e candidati (ChiefElectionService.on_finished).
 	if rules is ChiefElectionRiteRules:
@@ -775,6 +800,25 @@ static func _age_band(individual: HumanIndividual, game_data: GameData) -> int:
 		game_data.era_effective_age_band_durations_male, game_data.era_effective_age_band_durations_female,
 		individual.sex, individual.get_age(game_data.get_absolute_day())
 	)
+
+
+const MIN_PARTICIPANTS_KEY := "min_participants"
+
+
+# Presenti che servono al rito `record` (2026-12-12): fissati all'avvio, altrimenti quelli delle regole.
+static func get_min_participants(record: Dictionary, rules: SocialRiteRules) -> int:
+	return int(record.get(MIN_PARTICIPANTS_KEY, rules.min_participants))
+
+
+static func _min_participants_for(building: Building, rules: SocialRiteRules, individuals: Array, game_data: GameData) -> int:
+	var political := rules as PoliticalRiteRules
+	if political == null or political.min_participants_adult_share <= 0.0:
+		return rules.min_participants
+	var adults := 0
+	for member in _village_members(building, individuals):
+		if _counts_as_adult(member, game_data):
+			adults += 1
+	return maxi(rules.min_participants, ceili(float(adults) * political.min_participants_adult_share))
 
 
 static func _count_counting(record: Dictionary) -> int:

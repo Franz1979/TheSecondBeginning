@@ -563,4 +563,6 @@ static func notification_key(party: VisitorParty) -> String:
 			return "notification_band_breach_earthwork"
 		"gate":
 			return "notification_band_breach_gate"
+		"stream_barrier":
+			return "notification_band_breach_stream_barrier"
 	return "notification_band_breach_palisade"

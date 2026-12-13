@@ -126,6 +126,23 @@ enum NotificationPopupType {
 	# Il capo del villaggio non c'è più: niente capo, fiducia ferma, nuova elezione (2026-12-09, passo 3d —
 	# ChiefElectionService._check_chief_gone). Stile "problema" giallo. Aggiunto IN CODA.
 	CHIEF_GONE,
+	# Scambio coi mercanti concluso: tutto consegnato, le merci comprate sono del villaggio, i mercanti ripartono
+	# (2026-12-12, richiesta utente — MerchantVisitService._complete_trade). Stile "arrivi". Aggiunto IN CODA.
+	MERCHANT_DEAL_DONE,
+	# Il villaggio è scontento del capo: un terzo dei delusi, la rivolta si avvicina (2026-12-12, richiesta utente —
+	# ChiefRevoltService). Stile "problema" giallo. Aggiunto IN CODA.
+	CHIEF_DISCONTENT,
+	# Il popolo ha cacciato il capo (2026-12-12, rivolta passo R2 — ChiefRevoltService._expel). Stile "pericolo" rosso.
+	# Aggiunto IN CODA.
+	CHIEF_EXPELLED,
+	# Veglia delle stelle saltata con la stagione spuntata (2026-12-12, passo 2c.2 — StarVigilService._skip_with_penalty): il
+	# villaggio perde fede e coesione. Stile "problema" giallo. Aggiunto IN CODA.
+	STAR_VIGIL_SKIPPED,
+	# Coesione bassa (2026-12-12, CohesionDepartureService): il villaggio si sta sfaldando (sotto 25) o qualcuno partirà al
+	# cambio di stagione (sotto 15). Stile "problema" giallo. Aggiunto IN CODA.
+	COHESION_LOW,
+	# Un nucleo ha lasciato il villaggio per la coesione bassa (2026-12-12). Stile "pericolo" rosso. Aggiunto IN CODA.
+	FAMILY_LEFT_VILLAGE,
 }
 
 # Bersaglio di un avviso (2026-12-04, richiesta utente): cliccando l'avviso mentre è a schermo la telecamera ci va

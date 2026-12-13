@@ -145,6 +145,9 @@ func _make_body_label(text: String) -> Label:
 func _process(delta: float) -> void:
 	if not visible or _total <= 0.0:
 		return
+	# Mouse sopra il riquadro (2026-12-10, richiesta utente): il conto si ferma, così un consiglio lungo si legge con calma.
+	if get_global_rect().has_point(get_global_mouse_position()):
+		return
 	_remaining -= delta
 	_time_bar.value = clampf(_remaining / _total, 0.0, 1.0)
 	if _remaining <= 0.0:

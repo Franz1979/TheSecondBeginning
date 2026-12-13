@@ -174,16 +174,17 @@ const SCOPE_ALL := 0
 @onready var influence_pies_container: VBoxContainer = $MarginContainer/VBoxContainer/TabContainer/InfluenceTab/InfluenceContent/PiesContainer
 @onready var influence_pies_caption: Label = $MarginContainer/VBoxContainer/TabContainer/InfluenceTab/InfluenceContent/PiesContainer/PiesCaption
 @onready var influence_pie_captions: Array[Label] = [
-	$MarginContainer/VBoxContainer/TabContainer/InfluenceTab/InfluenceContent/PiesContainer/PoliticalPieCaption,
-	$MarginContainer/VBoxContainer/TabContainer/InfluenceTab/InfluenceContent/PiesContainer/CulturalPieCaption,
-	$MarginContainer/VBoxContainer/TabContainer/InfluenceTab/InfluenceContent/PiesContainer/ReligiousPieCaption,
-	$MarginContainer/VBoxContainer/TabContainer/InfluenceTab/InfluenceContent/PiesContainer/MilitaryPieCaption,
+	$MarginContainer/VBoxContainer/TabContainer/InfluenceTab/InfluenceContent/PiesContainer/PiesRow/PoliticalColumn/PoliticalPieCaption,
+	$MarginContainer/VBoxContainer/TabContainer/InfluenceTab/InfluenceContent/PiesContainer/PiesRow/CulturalColumn/CulturalPieCaption,
+	$MarginContainer/VBoxContainer/TabContainer/InfluenceTab/InfluenceContent/PiesContainer/PiesRow/ReligiousColumn/ReligiousPieCaption,
+	$MarginContainer/VBoxContainer/TabContainer/InfluenceTab/InfluenceContent/PiesContainer/PiesRow/MilitaryColumn/MilitaryPieCaption,
 ]
+# Torte affiancate in una riga (2026-12-12), una colonna per tipo con la legenda sotto (PieChart.legend_below).
 @onready var influence_pie_charts: Array[PieChart] = [
-	$MarginContainer/VBoxContainer/TabContainer/InfluenceTab/InfluenceContent/PiesContainer/PoliticalPieChart,
-	$MarginContainer/VBoxContainer/TabContainer/InfluenceTab/InfluenceContent/PiesContainer/CulturalPieChart,
-	$MarginContainer/VBoxContainer/TabContainer/InfluenceTab/InfluenceContent/PiesContainer/ReligiousPieChart,
-	$MarginContainer/VBoxContainer/TabContainer/InfluenceTab/InfluenceContent/PiesContainer/MilitaryPieChart,
+	$MarginContainer/VBoxContainer/TabContainer/InfluenceTab/InfluenceContent/PiesContainer/PiesRow/PoliticalColumn/PoliticalPieChart,
+	$MarginContainer/VBoxContainer/TabContainer/InfluenceTab/InfluenceContent/PiesContainer/PiesRow/CulturalColumn/CulturalPieChart,
+	$MarginContainer/VBoxContainer/TabContainer/InfluenceTab/InfluenceContent/PiesContainer/PiesRow/ReligiousColumn/ReligiousPieChart,
+	$MarginContainer/VBoxContainer/TabContainer/InfluenceTab/InfluenceContent/PiesContainer/PiesRow/MilitaryColumn/MilitaryPieChart,
 ]
 
 const _WEALTH_PATH := "MarginContainer/VBoxContainer/TabContainer/WealthTab/WealthContent/"
@@ -262,6 +263,8 @@ func _ready() -> void:
 		chart.set_axis_labels(tr("statistics_axis_year"), tr("statistics_axis_people"))
 	for caption in CHART_CAPTIONS:
 		(get_node(String(caption[0])) as Label).text = tr(String(caption[1]))
+	# Dopo le didascalie: le ℹ spostano le etichette in una riga nuova, i percorsi della scena non valgono più.
+	_build_info_rows()
 	cohesion_per_year_chart.min_axis_max = VillageCohesionService.MAX_COHESION
 	parameters_per_year_chart.set_axis_labels(tr("statistics_axis_year"), tr("statistics_axis_percent"))
 	parameters_per_year_chart.min_axis_max = 100.0
@@ -411,10 +414,10 @@ func _refresh_mortality_tab(death_events: Array[Dictionary]) -> void:
 	# testo — stesso PieChart riusabile già usato per la distribuzione età nel tab Popolazione,
 	# nessun lavoro aggiuntivo sul componente.
 	var cause_counts := {}
-	for cause_name in DeathTypes.DeathCause.keys():
-		cause_counts[String(cause_name).capitalize()] = 0
+	for cause in DeathTypes.DeathCause.values():
+		cause_counts[_cause_name(cause)] = 0
 	for event in death_events:
-		cause_counts[String(_cause_name(int(event["cause"]))).capitalize()] += 1
+		cause_counts[_cause_name(int(event["cause"]))] += 1
 	cause_distribution_chart.set_data(cause_counts)
 
 	# Step 4 piano statistiche (2026-09-06): non più un Label di testo riga-per-anno — la stessa
@@ -437,14 +440,17 @@ func _refresh_mortality_tab(death_events: Array[Dictionary]) -> void:
 		var label := Label.new()
 		label.add_theme_font_size_override("font_size", 10)
 		label.text = tr("statistics_death_row").format({
-			"name": event["name"], "age": int(event["age_at_death"]), "cause": String(_cause_name(int(event["cause"]))).capitalize(),
+			"name": event["name"], "age": int(event["age_at_death"]), "cause": _cause_name(int(event["cause"])),
 			"year": int(event["year"]), "day": int(event["day"]),
 		})
 		death_list_container.add_child(label)
 
 
+# Causa tradotta (2026-12-12, richiesta utente: "Partito" invece di "Left Village"), stessa chiave del popup di morte
+# (death_cause_<nome minuscolo>), con l'iniziale maiuscola.
 func _cause_name(cause: int) -> String:
-	return DeathTypes.DeathCause.keys()[cause]
+	var text := tr("death_cause_%s" % String(DeathTypes.DeathCause.keys()[cause]).to_lower())
+	return text.substr(0, 1).to_upper() + text.substr(1)
 
 
 # Step 5 piano statistiche (2026-09-06) — stesso principio del tab Mortalità: tutto ricalcolato al
@@ -1052,12 +1058,7 @@ func _build_wealth_rows() -> void:
 	for row_key in WEALTH_ROWS:
 		var indent_width := WEALTH_PART_INDENT if WealthService.PARTS.has(row_key) else 0.0
 		var row := HBoxContainer.new()
-		var button := Button.new()
-		button.text = WEALTH_INFO_BUTTON_TEXT
-		button.flat = true
-		button.toggle_mode = true
-		button.focus_mode = Control.FOCUS_NONE
-		button.tooltip_text = tr("statistics_wealth_info_tooltip")
+		var button := _make_info_button()
 		row.add_child(button)
 		if indent_width > 0.0:
 			var indent := Control.new()
@@ -1077,19 +1078,121 @@ func _build_wealth_rows() -> void:
 		var delta_label := Label.new()
 		delta_label.modulate = Color(1.0, 1.0, 1.0, 0.75)
 		row.add_child(delta_label)
-		var info := Label.new()
-		info.text = tr("statistics_wealth_info_" + row_key)
-		info.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		info.modulate = Color(1.0, 1.0, 1.0, 0.75)
-		var info_margin := MarginContainer.new()
-		info_margin.add_theme_constant_override("margin_left", int(button.get_combined_minimum_size().x + indent_width))
-		info_margin.add_theme_constant_override("margin_bottom", 6)
-		info_margin.add_child(info)
-		info_margin.visible = false
-		button.toggled.connect(func(pressed: bool) -> void: info_margin.visible = pressed)
+		var info_margin := _make_info_box(button, "statistics_wealth_info_" + row_key, indent_width)
 		box.add_child(row)
 		box.add_child(info_margin)
 		_wealth_rows[row_key] = {"value": value_label, "delta": delta_label}
+
+
+# Pulsante ℹ delle spiegazioni (schede Ricchezza e Influenza): piatto, a interruttore, tooltip "Come si calcola".
+func _make_info_button() -> Button:
+	var button := Button.new()
+	button.text = WEALTH_INFO_BUTTON_TEXT
+	button.flat = true
+	button.toggle_mode = true
+	button.focus_mode = Control.FOCUS_NONE
+	button.tooltip_text = tr("statistics_wealth_info_tooltip")
+	return button
+
+
+# Spiegazione sotto una riga col pulsante ℹ `button`: chiusa di base, a capo sulle parole, più tenue, allineata dopo il
+# pulsante (più `extra_indent`); si apre e chiude col pulsante.
+func _make_info_box(button: Button, info_key: String, extra_indent: float = 0.0) -> MarginContainer:
+	var info := Label.new()
+	info.text = tr(info_key)
+	info.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	info.modulate = Color(1.0, 1.0, 1.0, 0.75)
+	var info_margin := MarginContainer.new()
+	info_margin.add_theme_constant_override("margin_left", int(button.get_combined_minimum_size().x + extra_indent))
+	info_margin.add_theme_constant_override("margin_bottom", 6)
+	info_margin.add_child(info)
+	info_margin.visible = false
+	button.toggled.connect(func(pressed: bool) -> void: info_margin.visible = pressed)
+	return info_margin
+
+
+# ℹ nelle schede (2026-12-12, richiesta utente — come la Ricchezza): un pulsante davanti alle righe e ai titoli dei
+# grafici, con sotto la spiegazione del calcolo (chiave tr "statistics_info_<chiave>"). Percorsi relativi a TabContainer;
+# le etichette della scena vengono spostate in una riga col pulsante, allo stesso posto.
+const INFO_ROWS := [
+	["PopulationTab/PopulationContent/TotalPopulationLabel", "population_total"],
+	["PopulationTab/PopulationContent/PopulationAverageAgeLabel", "population_average_age"],
+	["PopulationTab/PopulationContent/AgeBandDistributionCaption", "population_age_bands"],
+	["PopulationTab/PopulationContent/PopulationPerYearCaption", "population_per_year"],
+	["PopulationTab/PopulationContent/HousingCaption", "population_housing"],
+	["ParametersTab/ParametersContent/CurrentParametersCaption", "parameters_current"],
+	["ParametersTab/ParametersContent/ParametersPerYearCaption", "parameters_per_year"],
+	["ParametersTab/ParametersContent/SickListCaption", "parameters_sick"],
+	["SkillsTab/SkillsContent/CurrentSkillsCaption", "skills_current"],
+	["SkillsTab/SkillsContent/SkillsPerYearCaption", "skills_per_year"],
+	["SkillsTab/SkillsContent/BestSkillsCaption", "skills_best"],
+	["InfluenceTab/InfluenceContent/PoliticalValueLabel", "influence_political"],
+	["InfluenceTab/InfluenceContent/CulturalValueLabel", "influence_cultural"],
+	["InfluenceTab/InfluenceContent/ReligiousValueLabel", "influence_religious"],
+	["InfluenceTab/InfluenceContent/MilitaryValueLabel", "influence_military"],
+	["InfluenceTab/InfluenceContent/CohesionValueLabel", "influence_cohesion"],
+	["BirthsTab/BirthsContent/TotalBirthsLabel", "births_total"],
+	["BirthsTab/BirthsContent/AverageChildrenLabel", "births_average_children"],
+	["BirthsTab/BirthsContent/FertileWomenListCaption", "births_fertile_women"],
+	["BirthsTab/BirthsContent/PregnantWomenLabel", "births_pregnant"],
+	["MortalityTab/MortalityContent/TotalLabel", "deaths_total"],
+	["MortalityTab/MortalityContent/AverageAgeLabel", "deaths_average_age"],
+	["MortalityTab/MortalityContent/CauseDistributionCaption", "deaths_causes"],
+	["MortalityTab/MortalityContent/DeathsPerYearCaption", "deaths_per_year"],
+	["BuildingsTab/BuildingsContent/TotalBuildingsLabel", "buildings_total"],
+	["BuildingsTab/BuildingsContent/BuildingsPerYearCaption", "buildings_per_year"],
+	["BuildingsTab/BuildingsContent/BuildingTypeDistributionCaption", "buildings_categories"],
+]
+
+
+func _build_info_rows() -> void:
+	var contents: Array[Node] = []
+	for entry in INFO_ROWS:
+		var label := tab_container.get_node(String(entry[0])) as Label
+		if not contents.has(label.get_parent()):
+			contents.append(label.get_parent())
+		_attach_info_toggle(label, "statistics_info_" + String(entry[1]))
+	_indent_rows_without_info(contents)
+
+
+# Righe senza ℹ allineate al testo di quelle col pulsante (2026-12-12, richiesta utente — "Maschi", "Femmine" tutte a
+# sinistra): ogni etichetta diretta delle schede va in un margine largo quanto pulsante + spazio della riga.
+func _indent_rows_without_info(contents: Array[Node]) -> void:
+	var probe := _make_info_button()
+	var row := HBoxContainer.new()
+	var indent := int(probe.get_combined_minimum_size().x) + row.get_theme_constant("separation")
+	probe.free()
+	row.free()
+	for content in contents:
+		for child in content.get_children():
+			var label := child as Label
+			if label == null:
+				continue
+			var index := label.get_index()
+			var margin := MarginContainer.new()
+			margin.add_theme_constant_override("margin_left", indent)
+			content.remove_child(label)
+			margin.add_child(label)
+			content.add_child(margin)
+			content.move_child(margin, index)
+			# L'etichetta nascosta nasconde anche il suo margine.
+			margin.visible = label.visible
+			label.visibility_changed.connect(func() -> void: margin.visible = label.visible)
+
+
+func _attach_info_toggle(label: Label, info_key: String) -> void:
+	var parent := label.get_parent()
+	var index := label.get_index()
+	var row := HBoxContainer.new()
+	var button := _make_info_button()
+	row.add_child(button)
+	parent.remove_child(label)
+	row.add_child(label)
+	parent.add_child(row)
+	parent.move_child(row, index)
+	var info_margin := _make_info_box(button, info_key)
+	parent.add_child(info_margin)
+	parent.move_child(info_margin, index + 1)
 
 
 func _set_wealth_row(row_key: String, value: float, delta_text: String) -> void:

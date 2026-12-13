@@ -276,12 +276,17 @@ static func _give_birth_in_building(ctx: GameContext, building_id: int, animals:
 	if rules == null or wild_rules == null or rules.litter_size_max <= 0 \
 			or game_data.current_day != SeasonCalculator.get_season_day_range(wild_rules.birth_season).x:
 		return
+	# Log [NASCITE] (2026-12-10, richiesta utente): il giorno delle nascite, edificio per edificio.
+	DebugLogging.print_birth("[NASCITE] giorno %d, edificio %d: %s, %d animali, %s" % [game_data.current_day + 1, building_id,
+		species, animals.size(), "specie addomesticata" if DomesticAnimalService.is_domesticated(game_data, species)
+		else "specie selvatica (progresso %.2f)" % DomesticationPointsService.get_progress(game_data, species)])
 	var has_father := false
 	for animal: DomesticAnimal in animals:
 		if animal.is_male and animal.get_age_band(today, wild_rules) == GameTypes.AgeBand.ADULT:
 			has_father = true
 			break
 	if not has_father:
+		DebugLogging.print_birth("[NASCITE]   nessun maschio adulto: niente cucciolate")
 		return
 	var building := WarehouseManagerService.find_building(ctx.world, building_id)
 	var room := KeptAnimalService.capacity(building) - animals.size()
@@ -296,7 +301,11 @@ static func _give_birth_in_building(ctx: GameContext, building_id: int, animals:
 	var bedding_dead := 0
 	var reserved := KeptAnimalService.reservations(ctx.individuals)
 	for mother: DomesticAnimal in animals:
-		if mother.is_male or mother.get_age_band(today, wild_rules) != GameTypes.AgeBand.ADULT:
+		if mother.is_male:
+			continue
+		if mother.get_age_band(today, wild_rules) != GameTypes.AgeBand.ADULT:
+			DebugLogging.print_birth("[NASCITE]   femmina #%d (%s): età %d, non adulta, saltata" % [mother.id,
+				"selvatica" if mother.is_wild else "domestica", mother.get_age_years(today)])
 			continue
 		var litter := 0
 		# Tetto della madre selvatica in cattività (2026-11-16, richiesta utente).
@@ -305,6 +314,7 @@ static func _give_birth_in_building(ctx: GameContext, building_id: int, animals:
 			wild_max = mini(rules.captive_wild_litter_max, rules.litter_size_max)
 		if is_wild:
 			if randf() >= progress:
+				DebugLogging.print_birth("[NASCITE]   femmina #%d: adulta, ma non partorisce (probabilità %.2f)" % [mother.id, progress])
 				continue
 			litter = 1
 			for i in range(wild_max - 1):
@@ -314,6 +324,8 @@ static func _give_birth_in_building(ctx: GameContext, building_id: int, animals:
 			litter = randi_range(1, maxi(wild_max, 1))
 		else:
 			litter = randi_range(maxi(rules.litter_size_min, 1), rules.litter_size_max)
+		DebugLogging.print_birth("[NASCITE]   femmina #%d (%s, età %d): cucciolata di %d" % [mother.id,
+			"selvatica" if mother.is_wild else "domestica", mother.get_age_years(today), litter])
 		for i in range(litter):
 			# Morto appena nato per la lettiera: conta tra i nati e i morti, non occupa posto, nessuna carcassa.
 			if bedding_death_chance > 0.0 and randf() < bedding_death_chance:
@@ -341,6 +353,10 @@ static func _give_birth_in_building(ctx: GameContext, building_id: int, animals:
 				room -= 1
 			born += 1
 			KeptAnimalService.count_stat(game_data, species, "born")
+			DebugLogging.print_birth("[NASCITE]     nato #%d (%s, %s) nell'edificio %d" % [young.id,
+				"selvatico" if young.is_wild else "domestico", "maschio" if young.is_male else "femmina", target_id])
+	DebugLogging.print_birth("[NASCITE]   totale edificio %d: nati vivi %d, morti per la lettiera %d (rischio %.2f), scappati %d (pieno)" % [
+		building_id, born, bedding_dead, bedding_death_chance, escaped])
 	if BeddingService.capacity(building) > 0:
 		if bedding_dead > 0 and effects != null:
 			effects.notify(NotificationTypes.NotificationPopupType.WILD_ANIMAL_GROUP_NEWS,

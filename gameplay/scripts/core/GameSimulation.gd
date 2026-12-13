@@ -333,6 +333,8 @@ func welcome_visitor_party(party: VisitorParty, effects: GameEffects) -> void:
 		if GameContext.age_band_for(newcomer, game_data) >= HumanTypes.AgeBand.FERTILE_ADULT:
 			adult_count += 1
 	VillageInfluenceService.add_accepted_adults(folk, village, adult_count)
+	if party.party_type == VisitorTypes.PartyType.MIGRANTS:
+		ChronicleService.on_family_joined(game_data, newcomers, party, village)  # Storia della partita (M9).
 	AssignHouseService.assign_pending_residents(world, individuals, game_data.get_absolute_day(), {}, "visitatori accolti (%d)" % newcomers.size())
 	# newcomers è nello stesso ordine di party.members (VisitorService.materialize_members): l'indice serve alla dote.
 	for i in range(newcomers.size()):
@@ -446,6 +448,16 @@ static func tick_second(ctx: GameContext, now: float, effects: GameEffects) -> v
 	StarVigilService.tick(ctx.world, ctx.game_data, ctx.individuals, now)
 	# Elezione del capo (2026-12-09): parte da sola a Capanna del capo finita, inizio con 3 adulti su 4 o a fine attesa.
 	ChiefElectionService.tick(ctx.world, ctx.game_data, ctx.individuals, now)
+	# Corteo del capo (2026-12-13): arrivo alla Capanna, casi storti, trasloco della famiglia.
+	ChiefProcessionService.tick(ctx, now)
+	# Calendario del capo (2026-12-12, passo 2): Consiglio degli anziani indetto dal capo.
+	ChiefCalendarService.tick(ctx.world, ctx.game_data, ctx.individuals, now)
+	# Rivolta (2026-12-12, passo R2): raduno sotto la Capanna del capo, rissa e cacciata.
+	ChiefRevoltService.tick(ctx.world, ctx.game_data, ctx.individuals, now)
+	# Mostrati in forze (2026-12-12, passo 2): attesa del raduno, schieramento, decisione della banda.
+	BandShowForceService.tick(ctx.game_data, ctx.individuals, now)
+	# Raduno degli abitanti armati (2026-12-13, passo 2): attacco, chi raggiungere, fine dell'attacco.
+	RallyService.tick(ctx.world, ctx.game_data, ctx.individuals, now)
 	# Fumo degli affumicatoi (2026-10-23): ridisegno solo delle celle il cui affumicatoio ha iniziato o smesso di lavorare.
 	for building in ProductionService.refresh_smoking(ctx.world, ctx.individuals):
 		effects.refresh_building_cell(building)

@@ -25,3 +25,5 @@ required_space = 1
 has_door = false
 breachable = true
 visibility_radius = 2
+territory_cultural = false
+territory_religious = false
