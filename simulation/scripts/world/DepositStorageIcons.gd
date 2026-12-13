@@ -65,6 +65,7 @@ const DEPOSIT_STORAGE_ICON_DRAW_METHODS := {
 	"arrow_bundle": "_draw_deposit_storage_arrow_bundle_icon",
 	"stone_knife": "_draw_deposit_storage_stone_knife_icon",
 	"bone_awl": "_draw_deposit_storage_bone_awl_icon",
+	"spindle": "_draw_deposit_storage_spindle_icon",
 	"hide_bag": "_draw_deposit_storage_hide_bag_icon",
 	"travois": "_draw_deposit_storage_travois_icon",
 	"dried_hide_bag": "_draw_deposit_storage_dried_hide_bag_icon",
@@ -554,6 +555,11 @@ static func _draw_deposit_storage_stone_knife_icon(canvas: CanvasItem, top_left:
 # Punteruolo d'osso (2026-09-27): stessa geometria dell'icona del pannello (BoneAwlIcon.draw_into).
 static func _draw_deposit_storage_bone_awl_icon(canvas: CanvasItem, top_left: Vector2, side: float) -> void:
 	BoneAwlIcon.draw_into(canvas, top_left, Vector2(side, side))
+
+
+# Fuso (2026-12-13): stessa geometria dell'icona del pannello (SpindleIcon.draw_into).
+static func _draw_deposit_storage_spindle_icon(canvas: CanvasItem, top_left: Vector2, side: float) -> void:
+	SpindleIcon.draw_into(canvas, top_left, Vector2(side, side))
 
 
 # Sacca di pelle (2026-09-27): stessa geometria dell'icona del pannello (HideBagIcon.draw_into).

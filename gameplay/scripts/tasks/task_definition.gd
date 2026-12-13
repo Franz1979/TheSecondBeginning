@@ -75,6 +75,10 @@ extends Resource
 # bloccata come oggi. Copiato su Task.is_idle_activity da TaskFactory.build_task, stesso schema di
 # is_suspendable sopra.
 @export var is_idle_activity: bool = false
+# Lavoro urgente (2026-12-13, richiesta utente — lavori a scadenza): chi ne ha uno aperto (in corso o in coda) riposa solo
+# fino a RestAction.URGENT_STAMINA_RATIO invece che a stamina piena. Oggi: Porta alla banda, Porta ai mercanti.
+# Copiato su Task.is_urgent da TaskFactory.build_task.
+@export var is_urgent: bool = false
 
 # Peso del tiro random tra le task perditempo IDONEE (2026-09-16, richiesta utente — SOSTITUISCE
 # IdleTaskAssignmentService.IDLE_FALLBACK_TASK_WEIGHTS, un Dictionary separato chiave=path che

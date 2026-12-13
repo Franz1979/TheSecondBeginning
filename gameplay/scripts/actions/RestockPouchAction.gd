@@ -121,7 +121,7 @@ func activate(individual: Variant, context: Dictionary) -> void:
 		return
 	if source_kind == SourceKind.BACKPACK:
 		_selection = FoodSelectionService.select_food_from_entries(
-			individual.carried_resources, free_space, body_deficit, "zaino di #%d" % individual.id, pouch_calorie_room
+			PromisedGoodsService.edible_carried(individual), free_space, body_deficit, "zaino di #%d" % individual.id, pouch_calorie_room
 		)
 	else:
 		_selection = FoodSelectionService.select_food(target_building, free_space, body_deficit, pouch_calorie_room)
@@ -188,40 +188,34 @@ func on_complete(individual: Variant, context: Dictionary) -> void:
 	if not has_source or (pouch_quantities.is_empty() and body_quantities.is_empty()):
 		_log_completion(individual, {}, space_before, calories_before, body_before, 0.0, 0.0)
 		return
-	var resource_names: Array = []
-	for resource_name in body_quantities.keys():
-		resource_names.append(String(resource_name))
-	for resource_name in pouch_quantities.keys():
-		if not resource_names.has(String(resource_name)):
-			resource_names.append(String(resource_name))
-	var withdrawn_quantities: Dictionary = {}
-	var body_calories_taken: float = 0.0
-	var body_space_taken: float = 0.0
-	var pouch_calories_added: float = 0.0
-	var pouch_space_added: float = 0.0
-	# Effetto del cibo su felicità e salute (2026-10-03, SecondaryResourceRules.eat_*_per_100_calories): sulle calorie
-	# caricate di ogni risorsa, riserva e provviste insieme, per entrambe le sorgenti.
-	var happiness_gain: float = 0.0
-	var health_gain: float = 0.0
-	for resource_name in resource_names:
-		var requested_body: int = int(body_quantities.get(resource_name, 0))
-		var requested_pouch: int = int(pouch_quantities.get(resource_name, 0))
-		var withdrawn: int = _withdraw_from_source(individual, resource_name, requested_body + requested_pouch)
-		if withdrawn <= 0:
-			continue
-		var rules := CaloricCalculator.get_caloric_source_rules(resource_name)
-		if rules == null:
-			continue
-		withdrawn_quantities[resource_name] = withdrawn
-		var body_units: int = mini(requested_body, withdrawn)
-		var pouch_units: int = mini(requested_pouch, withdrawn - body_units)
-		body_calories_taken += float(body_units) * rules.calories_per_unit
-		body_space_taken += float(body_units) * rules.space_per_unit
-		pouch_calories_added += float(pouch_units) * rules.calories_per_unit
-		pouch_space_added += float(pouch_units) * rules.space_per_unit
-		var loaded_calories: float = float(body_units + pouch_units) * rules.calories_per_unit
-		happiness_gain += loaded_calories * rules.eat_happiness_per_100_calories / 100.0
-		health_gain += loaded_calories * rules.eat_health_per_100_calories / 100.0
+	var acc: Dictionary = {
+		"withdrawn": {}, "body_calories": 0.0, "body_space": 0.0, "pouch_calories": 0.0, "pouch_space": 0.0,
+		"happiness": 0.0, "health": 0.0,
+	}
+	var short := _take_selection(individual, _selection, acc)
+	# Ripiego (2026-12-13, richiesta utente — "se qualcuno te lo mangia sotto gli occhi, prendi altro"): la scelta è fatta
+	# all'arrivo e il prelievo alla fine; se nel frattempo qualcuno ha preso una parte del cibo scelto, solo quello che manca
+	# (calorie per la riserva e per le provviste, spazio rimasto) si copre con altro cibo dello stesso magazzino, scelto con
+	# la stessa FoodSelectionService.select_food. Se il prelievo è completo non cambia niente.
+	if short and source_kind == SourceKind.BUILDING and target_building != null:
+		var free_space: float = maxf(individual.food_space_capacity - individual.food_space_used - float(acc["pouch_space"]), 0.0)
+		var body_deficit: float = maxf(individual.body_calories_capacity - individual.body_calories - float(acc["body_calories"]), 0.0)
+		var cap := HumanIndividualActionService.get_restock_pouch_calorie_cap(individual, -1.0)
+		var pouch_room: float = INF if is_inf(cap) else maxf(cap - individual.food_calories_held - float(acc["pouch_calories"]), 0.0)
+		var fallback := FoodSelectionService.select_food(target_building, free_space, body_deficit, pouch_room)
+		if not (fallback.get("quantities", {}) as Dictionary).is_empty() or not (fallback.get("body_quantities", {}) as Dictionary).is_empty():
+			if DebugLogging.should_log_restock(int(individual.id)):
+				print("[RIFORNIMENTO] #%d %s: in %s #%d manca parte di quello scelto (presi %s), ripiego su %s + riserva %s." % [
+					individual.id, individual.name, target_building.building_type_name, target_building.id, str(acc["withdrawn"]),
+					str(fallback.get("quantities", {})), str(fallback.get("body_quantities", {}))])
+			_take_selection(individual, fallback, acc)
+	var withdrawn_quantities: Dictionary = acc["withdrawn"]
+	var body_calories_taken: float = acc["body_calories"]
+	var body_space_taken: float = acc["body_space"]
+	var pouch_calories_added: float = acc["pouch_calories"]
+	var pouch_space_added: float = acc["pouch_space"]
+	var happiness_gain: float = acc["happiness"]
+	var health_gain: float = acc["health"]
 	if withdrawn_quantities.is_empty():
 		_log_completion(individual, {}, space_before, calories_before, body_before, 0.0, 0.0)
 		return
@@ -244,6 +238,44 @@ func on_complete(individual: Variant, context: Dictionary) -> void:
 	_log_completion(individual, withdrawn_quantities, space_before, calories_before, body_before, body_gain, pouch_calories_added, happiness_before, health_before)
 	if source_kind == SourceKind.BUILDING:
 		pouch_restocked.emit(target_building, withdrawn_quantities)
+
+
+# Preleva le quantità di `selection` (riserva + provviste, sommate per risorsa) e le somma in `acc`. true se almeno una
+# risorsa è uscita meno del richiesto (lo stock è cambiato dopo la scelta).
+func _take_selection(individual: Variant, selection: Dictionary, acc: Dictionary) -> bool:
+	var pouch_quantities: Dictionary = selection.get("quantities", {})
+	var body_quantities: Dictionary = selection.get("body_quantities", {})
+	var resource_names: Array = []
+	for resource_name in body_quantities.keys():
+		resource_names.append(String(resource_name))
+	for resource_name in pouch_quantities.keys():
+		if not resource_names.has(String(resource_name)):
+			resource_names.append(String(resource_name))
+	var short := false
+	var withdrawn_quantities: Dictionary = acc["withdrawn"]
+	for resource_name in resource_names:
+		var requested_body: int = int(body_quantities.get(resource_name, 0))
+		var requested_pouch: int = int(pouch_quantities.get(resource_name, 0))
+		var withdrawn: int = _withdraw_from_source(individual, resource_name, requested_body + requested_pouch)
+		if withdrawn < requested_body + requested_pouch:
+			short = true
+		if withdrawn <= 0:
+			continue
+		var rules := CaloricCalculator.get_caloric_source_rules(resource_name)
+		if rules == null:
+			continue
+		withdrawn_quantities[resource_name] = int(withdrawn_quantities.get(resource_name, 0)) + withdrawn
+		var body_units: int = mini(requested_body, withdrawn)
+		var pouch_units: int = mini(requested_pouch, withdrawn - body_units)
+		acc["body_calories"] = float(acc["body_calories"]) + float(body_units) * rules.calories_per_unit
+		acc["body_space"] = float(acc["body_space"]) + float(body_units) * rules.space_per_unit
+		acc["pouch_calories"] = float(acc["pouch_calories"]) + float(pouch_units) * rules.calories_per_unit
+		acc["pouch_space"] = float(acc["pouch_space"]) + float(pouch_units) * rules.space_per_unit
+		# Effetto del cibo su felicità e salute (2026-10-03, SecondaryResourceRules.eat_*_per_100_calories).
+		var loaded_calories: float = float(body_units + pouch_units) * rules.calories_per_unit
+		acc["happiness"] = float(acc["happiness"]) + loaded_calories * rules.eat_happiness_per_100_calories / 100.0
+		acc["health"] = float(acc["health"]) + loaded_calories * rules.eat_health_per_100_calories / 100.0
+	return short
 
 
 # Preleva dalla sorgente: dallo zaino (remove_carried_resource) o dal magazzino (BuildingStorageService.withdraw).

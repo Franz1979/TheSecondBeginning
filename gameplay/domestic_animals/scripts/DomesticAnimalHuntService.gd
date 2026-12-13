@@ -112,6 +112,8 @@ static func _update_chase(animal: DomesticAnimal, person: HumanIndividual, rules
 	if animal.hunt_hold_hours_left > 0.0:
 		if prey.flee_timer > 0.0:
 			animal.hunt_hold_hours_left = 0.0
+			# Finita la fuga vaga di nuovo, invece di tornare a girare sul punto della presa.
+			_release_held_prey(prey)
 			animal.hunt_chase_point = Vector2(-1.0, -1.0)
 			log_line("[DOMESTIC HUNT] %s #%d: %s #%d scappa di nuovo" % [animal.species, animal.id, prey.species_name, prey.id])
 		else:
@@ -152,14 +154,19 @@ static func _hold(animal: DomesticAnimal, prey: AnimalVisualGroup, rules: Domest
 		animal.species, animal.id, prey.species_name, prey.id, rules.hunt_hold_hours])
 
 
+# Preda tenuta a bada (gira sul posto, _hold) di nuovo libera di vagare. La fuga in corso, se c'è, resta sopra.
+static func _release_held_prey(prey: AnimalVisualGroup) -> void:
+	if prey != null and prey.behavior == AnimalVisualGroup.Behavior.STAND_AROUND:
+		AnimalGroupRenderer.set_live_behavior(prey.id, AnimalVisualGroup.Behavior.WANDER)
+
+
 # Fine dell'inseguimento: la preda tenuta a bada torna libera; l'animale torna dal cacciatore al prossimo fotogramma.
 static func _end_chase(animal: DomesticAnimal, reason: String) -> void:
 	if animal.hunt_chase_prey_id < 0:
 		return
-	if animal.hunt_hold_hours_left > 0.0:
-		var prey := AnimalGroupRenderer.find_live_individual(animal.hunt_chase_prey_id)
-		if prey != null and prey.behavior == AnimalVisualGroup.Behavior.STAND_AROUND:
-			AnimalGroupRenderer.set_live_behavior(prey.id, AnimalVisualGroup.Behavior.WANDER)
+	# Sempre, non solo con ore rimaste (2026-12-13, richiesta utente — conigli che facevano avanti e indietro): a presa
+	# scaduta le ore sono già a zero, e la preda restava a girare sul posto per sempre.
+	_release_held_prey(AnimalGroupRenderer.find_live_individual(animal.hunt_chase_prey_id))
 	log_line("[DOMESTIC HUNT] %s #%d smette di inseguire #%d (%s)" % [animal.species, animal.id, animal.hunt_chase_prey_id, reason])
 	animal.hunt_chase_prey_id = -1
 	animal.hunt_hold_hours_left = 0.0

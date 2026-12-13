@@ -1087,6 +1087,8 @@ func load_game_from_json(file_path: String) -> LoadedGame:
 			for output_name in raw_production_output.keys():
 				production_output[String(output_name)] = int(raw_production_output[output_name])
 			building.production_output = production_output
+			# Casse di spedizione (2026-12-13, ShippingCrateService): vuote per i salvataggi precedenti.
+			building.shipping_crates = ShippingCrateService.load_crates(building_data.get("shipping_crates", {}) as Dictionary)
 			# Materiali della riparazione (2026-10-10): int() per voce come production_output; vuoto per i salvataggi
 			# precedenti.
 			var repair_materials: Dictionary = {}

@@ -96,8 +96,8 @@ static func print_territory(text: String) -> void:
 
 # Righe [TRIBUTO] della consegna a banda e mercanti (2026-12-12, richiesta utente: i "Porta alla banda" restavano in
 # coda): stato periodico (cosa manca, quanto c'è nei magazzini, chi porta) e motivi di rifiuto per persona
-# (MerchantTradeJobProvider). Accese per la prova; da spegnere dopo.
-const SHOW_TRIBUTE_LOGS := true
+# (MerchantTradeJobProvider), casse [CASSA] (ShippingCrateService). Spente il 2026-12-13 dopo le prove.
+const SHOW_TRIBUTE_LOGS := false
 
 static func print_tribute(text: String) -> void:
 	if SHOW_TRIBUTE_LOGS:
@@ -289,7 +289,7 @@ const SHOW_CULTIVATION_LOGS := false
 # RIZOLLATURA (2026-12-12, richiesta utente — la rizollatura non partiva prima della semina): [RIZOLLATURA] decisione
 # d'inizio raccolto (anche quando non si rizolla, col perché), lavoro di un lotto bloccato (al cambio di motivo), inizio,
 # fine, mietitura del lotto (FieldFertilityService.retill_log). TEMPORANEO: spegnere a indagine chiusa.
-const SHOW_RETILL_LOGS := true
+const SHOW_RETILL_LOGS := false
 # SEMINA ALLA FOSSA (2026-12-12, richiesta utente: vedere quando arriva la prima semina dopo la correzione dei lotti
 # seminati che sparivano): [SEMINA] contatore delle once verso la prossima nascita, nascite e avena infestante
 # (PitSowingService._log). Spento il 2026-12-12 dopo la prova (richiesta utente).

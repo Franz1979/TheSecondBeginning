@@ -234,10 +234,38 @@ static func _refresh_body_age_band(animal: DomesticAnimal, today: int) -> void:
 		animal.body_id = 0
 
 
-# Il primo giorno della stagione delle nascite della selvatica ogni femmina adulta, se c'è un maschio adulto, fa una
-# cucciolata. I cuccioli nascono dove si trova la madre.
+# Giorni di parto della specie (2026-12-13): il primo è il primo giorno della stagione delle nascite della selvatica, poi
+# ogni litter_interval_days giorni fino a litters_per_year. wild_mother: solo i primi captive_wild_litters_per_year.
+static func _litters_count(rules: DomesticAnimalRules, wild_mother: bool) -> int:
+	var count := maxi(rules.litters_per_year, 1) if rules.litter_interval_days > 0 else 1
+	if wild_mother and rules.captive_wild_litters_per_year > 0:
+		count = mini(count, rules.captive_wild_litters_per_year)
+	return count
+
+
+# Giorni da oggi al prossimo giorno di parto (0 = oggi). -1 se mancano le regole.
+static func days_until_next_birth(rules: DomesticAnimalRules, wild_rules: AnimalRules, current_day: int,
+		wild_mother := false) -> int:
+	if rules == null or wild_rules == null:
+		return -1
+	var start := SeasonCalculator.get_season_day_range(wild_rules.birth_season).x
+	var best := -1
+	for k in range(_litters_count(rules, wild_mother)):
+		var days := posmod(start + k * rules.litter_interval_days - current_day, GameData.DAYS_PER_YEAR)
+		if best < 0 or days < best:
+			best = days
+	return best
+
+
+static func is_birth_day(rules: DomesticAnimalRules, wild_rules: AnimalRules, current_day: int,
+		wild_mother := false) -> bool:
+	return days_until_next_birth(rules, wild_rules, current_day, wild_mother) == 0
+
+
+# Nei giorni di parto della specie (is_birth_day) ogni femmina adulta, se c'è un maschio adulto, fa una cucciolata. I
+# cuccioli nascono dove si trova la madre.
 static func _give_birth_if_season(game_data: GameData, rules: DomesticAnimalRules, wild_rules: AnimalRules, today: int) -> void:
-	if wild_rules == null or game_data.current_day != SeasonCalculator.get_season_day_range(wild_rules.birth_season).x:
+	if not is_birth_day(rules, wild_rules, game_data.current_day):
 		return
 	var animals := DomesticAnimalService.get_animals(game_data, rules.species_name)
 	var has_father := false
@@ -259,7 +287,7 @@ static func _give_birth_if_season(game_data: GameData, rules: DomesticAnimalRule
 		DebugLogging.print_event("[DOMESTIC] %s %d: nati %d cuccioli" % [rules.species_name, mother.id, litter])
 
 
-# Cucciolate in cattività (2026-11-12, richiesta utente): il primo giorno della stagione delle nascite della selvatica, in
+# Cucciolate in cattività (2026-11-12, richiesta utente): nei giorni di parto della specie (is_birth_day), in
 # ogni edificio con almeno un maschio adulto, ogni femmina adulta partorisce. Una specie per edificio.
 # - Specie non ancora addomesticata: p = punti / soglia. La femmina partorisce con probabilità p; se partorisce fa almeno un
 #   piccolo, e ogni altro fino al tetto della madre selvatica (captive_wild_litter_max, 2026-11-16) arriva con probabilità
@@ -274,7 +302,7 @@ static func _give_birth_in_building(ctx: GameContext, building_id: int, animals:
 	var rules := DomesticAnimalCalculator.get_rules(species)
 	var wild_rules := DomesticAnimalCalculator.get_wild_rules(species)
 	if rules == null or wild_rules == null or rules.litter_size_max <= 0 \
-			or game_data.current_day != SeasonCalculator.get_season_day_range(wild_rules.birth_season).x:
+			or not is_birth_day(rules, wild_rules, game_data.current_day):
 		return
 	# Log [NASCITE] (2026-12-10, richiesta utente): il giorno delle nascite, edificio per edificio.
 	DebugLogging.print_birth("[NASCITE] giorno %d, edificio %d: %s, %d animali, %s" % [game_data.current_day + 1, building_id,
@@ -306,6 +334,10 @@ static func _give_birth_in_building(ctx: GameContext, building_id: int, animals:
 		if mother.get_age_band(today, wild_rules) != GameTypes.AgeBand.ADULT:
 			DebugLogging.print_birth("[NASCITE]   femmina #%d (%s): età %d, non adulta, saltata" % [mother.id,
 				"selvatica" if mother.is_wild else "domestica", mother.get_age_years(today)])
+			continue
+		# Tetto di cucciolate della madre selvatica in cattività (2026-12-13, richiesta utente).
+		if (is_wild or mother.is_wild) and not is_birth_day(rules, wild_rules, game_data.current_day, true):
+			DebugLogging.print_birth("[NASCITE]   femmina #%d: selvatica, oltre le sue cucciolate dell'anno, saltata" % mother.id)
 			continue
 		var litter := 0
 		# Tetto della madre selvatica in cattività (2026-11-16, richiesta utente).

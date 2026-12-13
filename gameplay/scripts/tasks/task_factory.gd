@@ -695,4 +695,5 @@ static func build_task(definition: TaskDefinition, context: Dictionary) -> Task:
 	# is_idle_activity (2026-09-16, richiesta utente, fix bordo macrocella) — copiato da
 	# TaskDefinition, stesso schema di interrupt_priority/is_suspendable sopra.
 	task.is_idle_activity = definition.is_idle_activity
+	task.is_urgent = definition.is_urgent
 	return task

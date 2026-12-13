@@ -144,12 +144,7 @@ func activate(individual: Variant, context: Dictionary) -> void:
 	if _restored_from_save:
 		return
 
-	# Consegna a mercanti e banda (mixed_load: solo MerchantTradeJobProvider): la merce promessa è la sua.
-	if mixed_load:
-		PromisedGoodsService.begin_bypass()
 	_activate_body(individual, context)
-	if mixed_load:
-		PromisedGoodsService.end_bypass()
 
 
 func _activate_body(individual: Variant, context: Dictionary) -> void:
@@ -167,7 +162,10 @@ func _activate_body(individual: Variant, context: Dictionary) -> void:
 	var space_per_unit: float = resource_rules.space_per_unit if resource_rules != null else 0.0
 
 	var available: int = 0
-	if target_building != null:
+	if mixed_load:
+		# Consegna a mercanti e banda (2026-12-13, ShippingCrateService): dalla cassa della carovana in questo edificio.
+		available = ShippingCrateService.quantity_in(target_building, int(context.get(MerchantVisitService.CONTEXT_PARTY_ID, -1)), resource_name)
+	elif target_building != null:
 		# Include il buffer di uscita della produzione (2026-09-23): BuildingStorageService.withdraw
 		# preleva da entrambi. Rifornimento automatico (2026-10-08): da una workstation solo i Prodotti finiti.
 		available = BuildingStorageService.get_auto_available_quantity(target_building, resource_name) if _is_automatic() \
@@ -307,11 +305,7 @@ func get_required_position(individual: Variant, context: Dictionary) -> Variant:
 # sincrono step-per-step), ma questa Action non fa mai quell'assunzione.
 func on_complete(individual: Variant, context: Dictionary) -> void:
 	var carried_before: int = individual.get_carried_quantity(resource_name) if material_supply else 0
-	if mixed_load:
-		PromisedGoodsService.begin_bypass()
 	_complete_retrieve(individual, context)
-	if mixed_load:
-		PromisedGoodsService.end_bypass()
 	if abort_if_load_empty and not _carries_any_load(individual, context):
 		context[HumanIndividualActionService.CONTEXT_PENDING_TASK_ABORT] = "nessuna merce del carico prelevata"
 	if not material_supply:
@@ -339,6 +333,12 @@ func _carries_any_load(individual: Variant, context: Dictionary) -> bool:
 
 func _complete_retrieve(individual: Variant, context: Dictionary) -> void:
 	if _quantity_to_retrieve <= 0 or target_building == null:
+		return
+	if mixed_load:
+		var taken := ShippingCrateService.take_to_backpack(target_building, int(context.get(MerchantVisitService.CONTEXT_PARTY_ID, -1)),
+			resource_name, _quantity_to_retrieve, individual)
+		if taken > 0:
+			resource_retrieved.emit(resource_name, target_building, taken)
 		return
 	if deliver_to_warehouse:
 		_complete_delivery(individual, context)

@@ -97,12 +97,21 @@ func get_age_years(absolute_day: int) -> int:
 	return maxi(absolute_day - birth_day, 0) / GameData.DAYS_PER_YEAR
 
 
-# Fascia d'età dalle durate della specie selvatica, come WildAnimal.get_age_band.
+# Fascia d'età dalle durate della specie selvatica, come WildAnimal.get_age_band. Un domestico (non is_wild) con
+# DomesticAnimalRules.youth_duration_days > 0 (2026-12-13, richiesta utente) è giovane solo per quei giorni; la durata da
+# adulto resta quella della selvatica.
 func get_age_band(absolute_day: int, wild_rules: AnimalRules) -> GameTypes.AgeBand:
-	var age := get_age_years(absolute_day)
-	if wild_rules == null or age < wild_rules.youth_duration_years:
+	if wild_rules == null:
 		return GameTypes.AgeBand.YOUNG
-	if age < wild_rules.youth_duration_years + wild_rules.adult_duration_years:
+	var age_days := maxi(absolute_day - birth_day, 0)
+	var youth_days := wild_rules.youth_duration_years * GameData.DAYS_PER_YEAR
+	if not is_wild:
+		var rules := DomesticAnimalCalculator.get_rules(species)
+		if rules != null and rules.youth_duration_days > 0:
+			youth_days = rules.youth_duration_days
+	if age_days < youth_days:
+		return GameTypes.AgeBand.YOUNG
+	if age_days < youth_days + wild_rules.adult_duration_years * GameData.DAYS_PER_YEAR:
 		return GameTypes.AgeBand.ADULT
 	return GameTypes.AgeBand.OLD
 

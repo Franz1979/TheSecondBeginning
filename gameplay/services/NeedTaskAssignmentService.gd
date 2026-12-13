@@ -356,7 +356,7 @@ static func _release_cargo_before_manual_need(individual: HumanIndividual, world
 static func build_restock_task(individual: HumanIndividual, world: World, definition_path: String) -> Task:
 	# Prima lo zaino (2026-09-26): con cibo commestibile addosso la task parte sul posto, senza cammino e anche se
 	# non esiste nessun magazzino con cibo. Anche il carico di un'altra task viene mangiato.
-	if BACKPACK_RESTOCK_DEFINITION_PATHS.has(definition_path) and FoodSelectionService.has_edible_food(individual.carried_resources):
+	if BACKPACK_RESTOCK_DEFINITION_PATHS.has(definition_path) and FoodSelectionService.has_edible_food(PromisedGoodsService.edible_carried(individual)):
 		if DebugLogging.should_log_restock(individual.id):
 			print("[RESTOCK] #%d %s: cibo nello zaino, rifornimento sul posto (%s)." % [individual.id, individual.name, definition_path.get_file()])
 		return TaskFactory.build_task(TaskDefinitionCache.get_definition(BACKPACK_RESTOCK_DEFINITION_PATHS[definition_path]), {

@@ -2162,6 +2162,9 @@ idea_village_defense_description,"After a band has carried off the fruit of our 
 idea_fortifications,Fortifications
 idea_fortifications_summary,"Unlocks the palisade, the gate and the stream barrier."
 idea_fortifications_description,"Those who have learned to defend themselves understand that an enclosure of sturdy stakes keeps raiders away better than any guard."
+idea_defensive_works,Defensive works
+idea_defensive_works_summary,"Sturdier walls and a high place to defend them from."
+idea_defensive_works_description,"A village that stays in the same place for many seasons learns to reinforce its enclosure with stones and to build platforms from which anyone can strike those trying to break through."
 idea_advanced_traps,Advanced Traps
 idea_advanced_traps_summary,"Pens and traps that catch large animals alive, to be brought to the pen."
 idea_advanced_traps_description,"Those who already know how to keep and raise small animals realize that a large prey, too, can be taken without killing it. With funnel enclosures and sturdy traps, large animals caught alive can be kept and raised."
@@ -2350,7 +2353,7 @@ build_bar_field_plot_tooltip,Field plot
 building_hay_meadow,Hay meadow
 build_bar_hay_meadow_tooltip,Hay meadow
 building_hay_meadow_plot,Meadow plot
-build_bar_field_plot_description,"A microcell of soil to till next to a finished field, to make it bigger: it must touch one side of the field, inside the 5×5 square starting from the shed, and never between two fields. A pick is needed."
+build_bar_field_plot_description,"Makes a field or a hay meadow one microcell bigger. Place it touching one side.\n• Field: within 5×5 of the shed, a pick is needed.\n• Meadow: within 10×10 of the shed, 4 sticks are enough."
 building_farmer_hut,Farm tools hut
 build_bar_farmer_hut_tooltip,Farm tools hut
 build_bar_farmer_hut_description,"A wooden hut with a roof of branches where farming tools are made: the digging stick and the sickle."
@@ -2394,6 +2397,7 @@ carried_resource_tooltip_flax_rope,Flax rope
 carried_resource_tooltip_flax_seeds,Flax seeds
 carried_resource_tooltip_flax_fiber,Flax fibre
 carried_resource_tooltip_flax_thread,Flax thread
+carried_resource_tooltip_spindle,Spindle
 domestic_plant_flax,Flax
 wild_plant_flax,Wild flax
 discovery_first_wild_flax_title,Wild flax
@@ -2411,6 +2415,7 @@ carried_resource_tooltip_saddle_quern,Saddle quern
 tool_category_sowing,sowing
 tool_category_reaping,reaping
 tool_category_leading,leading
+tool_category_spinning,spinning
 building_crop_species,Crop:
 building_crop_species_none,None
 building_crop_species_tooltip,"Species sown here, only one. Choose among plants gathered at least once, even with no seeds in jars: sowing will wait for seeds."
@@ -2894,6 +2899,8 @@ military_status_none,No military ready: the village has no organized forces yet.
 military_events_empty,Nothing has happened yet.
 military_event_year,Year
 military_event_band_title,"Band of {count} men, day {day}"
+military_event_band_name,"""{name}"""
+military_event_band_name_visit,"""{name}"", visit {visit}"
 military_event_band_present,"A band is camped near the village. Click for details."
 military_event_band_peace,"A band left in peace. Click for details."
 military_event_band_raid,"Raid. Click for details."
@@ -3104,11 +3111,14 @@ advice_capturable_species_idle_tip_make_zone,Create a work zone with the {job} j
 advice_capturable_species_idle_tip_set_number,"The {trap} are there, but nobody places them: raise their number in a work zone with {job}, or the general WM rule."
 chronicle_year,Year {year}
 chronicle_day,Day {day}
-chronicle_band_first_raid,First raid: a band of {members} men. {outcome}{details}
-chronicle_band_raid,Raid by a band of {members} men. {outcome}{details}
-chronicle_band_left,Band of {members} men. {outcome}{details}
-chronicle_detail_loot,Loot: {list}.
+chronicle_band_first_raid,First raid: a band of {members} men{name}. {outcome}{details}
+chronicle_band_raid,Raid by a band of {members} men{name}. {outcome}{details}
+chronicle_band_left,Band of {members} men{name}. {outcome}{details}
+chronicle_detail_loot,They took goods.
 chronicle_detail_tribute,Tribute: {list}.
+chronicle_band_returned,"""{name}"" are back (visit {visit})."
+chronicle_detail_band_name,", ""{name}"""
+chronicle_detail_paid_times,Paid for the {count}th time.
 chronicle_detail_burned,Burned: {list}.
 chronicle_detail_kidnapped,Kidnapped: {list}.
 chronicle_detail_killed,Killed: {list}.
@@ -3256,7 +3266,8 @@ band_offer_cancel,Cancel
 band_offer_right_goods,It's what they want: counts in full.
 band_offer_wrong_goods,Not what they are after now: counts for three quarters of its value.
 notification_band_offer_accepted,The band accepted the chief's offer: deliver the goods within {days} days.
-notification_band_offer_refused,The band took offense at the chief's offer. They will attack in {days} days.
+notification_band_refused,"We refused: the band is hostile, they will attack us."
+notification_band_offer_refused,The band took offense at the chief's offer: they will attack us.
 band_show_force_done,You have already lined up in front of this band.
 band_show_force_no_chief,The village has no chief.
 band_show_force_chief_unavailable,"The chief cannot lead the line: they are sick, far away or busy."
@@ -3355,6 +3366,9 @@ notification_chief_hut_rebuilt,{village} has a Chief's hut again.
 advice_chief_hut_lost_title,Chief's hut to rebuild
 advice_chief_hut_lost_p1,"Hut to rebuild: {days} days. If there is no finished Chief's hut when time runs out, the village will be left without a chief."
 advice_chief_hut_lost_tip_build,Place a new Chief's hut and put builders on it.
+advice_band_paid_again_title,The band will return
+advice_band_paid_again_p1,"""{name}"" will come back again, and ask for more. As long as you pay them, they will keep coming back."
+advice_band_paid_again_tip_defend,Improve the village defences so you can drive them off.
 notification_chief_hut_demolished,{village} watches its chief's hut being torn down: trust in the chief and cohesion drop.
 notification_chief_hut_expired,{village} is left without a chief: the Chief's hut was not rebuilt in time and {name} no longer leads the village. Build a new hut to elect a chief.
 chronicle_chief_end_no_hut,stepped down: Chief's hut not rebuilt
@@ -3366,3 +3380,28 @@ task_chief_acclaim_name,Acclaiming the chief
 notification_band_arrived_no_talk,"A warlike, hungry band of {count} armed men has arrived: they will not bargain."
 band_option_talk_no_talk,They are warlike and hungry: they will not listen to anyone.
 band_no_talk_line,They have not come to bargain.
+band_demand_food_days,"If we accept we will have {after} days of food left (now {now})."
+notification_band_returned,"""{name}"" are back: we have already paid them {count} times to go away."
+notification_band_returned_no_talk,They will not bargain.
+band_known_line,We know them: they have already taken something from us {count} times. They are asking for more.
+band_name_crow,The Crow People
+band_name_red_valley,The Red Valley folk
+band_name_boar,The Boar People
+band_name_grey_wolf,The Grey Wolf People
+band_name_ash,The Ash Tree folk
+band_name_black_stone,The Black Stone People
+band_name_falcon,The Falcon People
+band_name_marsh,The Marsh folk
+band_name_bear,The Bear People
+band_name_long_river,The Long River folk
+band_name_deer,The Deer People
+band_name_burnt_hill,The Burnt Hill folk
+help_era_advancement_how,"To enter the Neolithic you need two things: complete every Paleolithic idea, including those that can only be discovered, and have at least 50 inhabitants. Until then the Neolithic ideas stay closed; in the idea tree, selecting one shows what is missing. Once reached, the Era stays even if the population later drops."
+tech_tree_era_locked,Opens with the {era}.
+tech_tree_era_missing_ideas,Ideas still to complete: {ideas}
+tech_tree_era_missing_population,Inhabitants: {count} of {required}
+notification_era_reached_title,The {era} begins
+notification_era_reached_line,Your people enter the {era}.
+notification_era_reached_ideas,The ideas of the new era are open: choose the next one to develop.
+notification_era_reached_longevity,"With better living conditions, mature adults and elders live longer."
+chronicle_era_reached,The {era} begins.

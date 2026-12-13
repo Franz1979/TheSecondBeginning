@@ -77,10 +77,22 @@ static func is_first_done(game_data: GameData, first_key: String) -> bool:
 	return game_data != null and game_data.chronicle_firsts.has(first_key)
 
 
+# Parametri aggiunti dopo a un testo: il valore per le voci scritte prima (2026-12-13: nome della banda).
+const PARAM_DEFAULTS := {
+	"chronicle_band_first_raid": {"name": ""},
+	"chronicle_band_raid": {"name": ""},
+	"chronicle_band_left": {"name": ""},
+}
+
+
 # Testo della voce, nella lingua attuale.
 static func entry_text(entry: Dictionary) -> String:
-	var params: Variant = entry.get("params", {})
-	return TranslationServer.translate(String(entry.get("key", ""))).format(params if params is Dictionary else {})
+	var key := String(entry.get("key", ""))
+	var params: Dictionary = (PARAM_DEFAULTS.get(key, {}) as Dictionary).duplicate()
+	var stored: Variant = entry.get("params", {})
+	if stored is Dictionary:
+		params.merge(stored as Dictionary, true)
+	return TranslationServer.translate(key).format(params)
 
 
 # Bersaglio della voce nel formato degli avvisi cliccabili ({"macro": Vector2i, "micro": Vector2}, vedi
@@ -174,6 +186,15 @@ static func on_idea_completed(game_data: GameData, idea_id: String) -> void:
 		return
 	record_first(_data(game_data), "idea:" + idea_id, SIZE_MACRO, CATEGORY_DISCOVERIES, "chronicle_idea_completed",
 		{"idea": GameContext.tr_text(idea.display_name)})
+
+
+# Nuova Era raggiunta (2026-12-13, EraAdvanceService): una volta per Era.
+static func on_era_reached(game_data: GameData, era_name: String) -> void:
+	var era_rules := EraCalculator.get_era_rules(era_name)
+	if era_rules == null:
+		return
+	record_first(_data(game_data), "era:" + era_name, SIZE_MACRO, CATEGORY_DISCOVERIES, "chronicle_era_reached",
+		{"era": GameContext.tr_text(era_rules.display_name)})
 
 
 # G3: primo edificio finito di un tipo.

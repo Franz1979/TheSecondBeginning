@@ -346,13 +346,26 @@ static func days_left(party: VisitorParty, now: float) -> float:
 	return maxf(0.0, until - now)
 
 
-# Chi parla è arrivato (BandTalkAction.activate): la banda è ancora lì in sosta? false = la chiacchierata salta.
-static func on_talk_started(game_data: GameData, party_id: int) -> bool:
+# Chi parla è arrivato (BandTalkAction): TALK_START la banda è in sosta, si comincia; TALK_WAIT sta ancora arrivando
+# (2026-12-13, richiesta utente — Parlaci mandato prima che si fermi: prima la chiacchierata saltava), chi parla la
+# aspetta lì; TALK_SKIP non c'è più o non è più in sosta, la chiacchierata salta. `log_wait`: scrive anche l'attesa.
+const TALK_START := 1
+const TALK_WAIT := 0
+const TALK_SKIP := -1
+
+
+static func on_talk_started(game_data: GameData, party_id: int, log_wait: bool = true) -> int:
 	var party := _find_party(game_data, party_id)
-	var ok := party != null and party.phase == VisitorTypes.Phase.STAYING
-	if SHOW_TALK_LOGS:
-		print("[BAND TALK] Banda #%d: arrivato a parlare; %s." % [party_id, "comincia" if ok else "banda non più in sosta, salta"])
-	return ok
+	var state := TALK_SKIP
+	if party != null and party.phase == VisitorTypes.Phase.STAYING:
+		state = TALK_START
+	elif party != null and party.phase == VisitorTypes.Phase.ARRIVING:
+		state = TALK_WAIT
+	if SHOW_TALK_LOGS and (state != TALK_WAIT or log_wait):
+		print("[BAND TALK] Banda #%d: arrivato a parlare; %s." % [party_id,
+			{TALK_START: "comincia", TALK_WAIT: "la banda sta ancora arrivando, aspetta che si fermi",
+			TALK_SKIP: "banda non più in sosta, salta"}[state]])
+	return state
 
 
 # Chiacchierata finita (BandTalkAction.on_complete): la richiesta, poi la finestra.
@@ -364,6 +377,8 @@ static func on_talked(game_data: GameData, world: World, party_id: int, individu
 	if party == null or party.phase != VisitorTypes.Phase.STAYING:
 		return
 	party.band_talk[TALKED] = true
+	# Il nome della banda (2026-12-13, BandReturnService): chi ha parlato lo porta indietro.
+	party.band_name_known = true
 	party.band_talk[DEMAND] = compute_demand(party, world)
 	if individual is HumanIndividual and (individual as HumanIndividual).village_ref != null:
 		var village := (individual as HumanIndividual).village_ref
@@ -397,6 +412,12 @@ static func compute_demand(party: VisitorParty, world: World) -> Dictionary:
 	var ratio: float = DEMAND_RATIO_BY_ATTITUDE[attitude if attitude >= 0 else VisitorTypes.BandAttitude.WARY]
 	if party.band_nature == VisitorTypes.BandNature.WARLIKE:
 		ratio += WARLIKE_EXTRA
+	# Disperati (2026-12-13, richiesta utente — razzia non sempre comprabile, passo 2): il carico pieno e solo cibo.
+	var desperate := hunger == VisitorTypes.BandHunger.DESPERATE
+	if desperate:
+		ratio = 1.0
+	# Ritorno (2026-12-13, passo 3a): ogni volta che ha già preso qualcosa da noi chiede di più, fino al carico pieno.
+	ratio = minf(ratio + BandReturnService.DEMAND_STEP * float(party.band_rewarded), 1.0)
 	var space_left := float(party.members.size()) * BandRaidService.RAID_LOAD_SPACE \
 		* float(BandRaidService.LOAD_FRACTION_BY_HUNGER[hunger]) * ratio
 	var stock := village_stock(party, world)
@@ -404,13 +425,20 @@ static func compute_demand(party: VisitorParty, world: World) -> Dictionary:
 		_log_demand_food(party, world, stock, hunger, space_left)
 	var result: Dictionary = {}
 	var food_first := hunger != VisitorTypes.BandHunger.FED
-	for group in ([true, false] if food_first else [false, true]):
+	var groups: Array = [true] if desperate else ([true, false] if food_first else [false, true])
+	for group in groups:
 		var names: Array = []
 		for resource_name in stock.keys():
 			if BandRaidService.is_wanted(String(resource_name), group):
 				names.append(resource_name)
-		names.sort_custom(func(a: String, b: String) -> bool:
-			return BandRaidService.value_per_space(a) > BandRaidService.value_per_space(b))
+		# Disperati (2026-12-13, passo 2): prima il cibo che sfama subito, per calorie per spazio; granaglie e farine
+		# (0 calorie, si mangiano solo cotte) in fondo, se resta posto.
+		if desperate:
+			names.sort_custom(func(a: String, b: String) -> bool:
+				return _calories_per_space(a) > _calories_per_space(b))
+		else:
+			names.sort_custom(func(a: String, b: String) -> bool:
+				return BandRaidService.value_per_space(a) > BandRaidService.value_per_space(b))
 		for resource_name in names:
 			var rules := CaloricCalculator.get_caloric_source_rules(resource_name)
 			var unit_space := maxf(rules.space_per_unit, 0.001)
@@ -449,6 +477,34 @@ static func _log_demand_food(party: VisitorParty, world: World, stock: Dictionar
 				everywhere[resource_name] = per_building
 	print("[BAND] Banda #%d richiesta: fame %d, spazio da riempire %.1f. Cibo nelle scorte del villaggio: %s. Cibo in tutti gli edifici: %s." % [
 		party.id, hunger, space_left, str(seen), str(everywhere)])
+
+
+static func _calories_per_space(resource_name: String) -> float:
+	var rules := CaloricCalculator.get_caloric_source_rules(resource_name)
+	return rules.calories_per_unit / maxf(rules.space_per_unit, 0.001) if rules != null else 0.0
+
+
+# Giorni di cibo (2026-12-13, passo 2): [oggi, se accettiamo] = calorie del cibo nelle scorte del villaggio (village_stock)
+# diviso il consumo giornaliero del villaggio (WarehouseManagerService.village_daily_calorie_need); vuoto se la richiesta
+# non contiene cibo o il consumo è zero.
+const FOOD_DAYS_LOW_BELOW: float = 5.0
+
+
+static func food_days(party: VisitorParty, game_data: GameData, world: World, individuals: Array[HumanIndividual]) -> Array:
+	var asked := demand(party)
+	var asked_kcal := VillageStockService.get_food_calories(asked)
+	if asked_kcal <= 0.0 or world == null or game_data == null:
+		return []
+	var ctx := GameContext.new()
+	ctx.game_data = game_data
+	ctx.world = world
+	ctx.individuals = individuals
+	ctx.folk = GameSettings.active_human_folk
+	var daily := WarehouseManagerService.village_daily_calorie_need(ctx)
+	if daily <= 0.0:
+		return []
+	var stock_kcal := VillageStockService.get_food_calories(village_stock(party, world))
+	return [stock_kcal / daily, maxf(stock_kcal - asked_kcal, 0.0) / daily]
 
 
 # Scorte del villaggio, le stesse dei mercanti (VillageStockService.get_village_stock, 2026-12-12, richiesta utente: prima

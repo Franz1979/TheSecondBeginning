@@ -153,6 +153,8 @@ const RESOURCE_ICON_NODES := {
 	"stone_knife": preload("res://simulation/scripts/ui/StoneKnifeIcon.gd"),
 	# Punteruolo d'osso (2026-09-27, richiesta utente): scheggia d'osso sottile e appuntita — vedi BoneAwlIcon.gd.
 	"bone_awl": preload("res://simulation/scripts/ui/BoneAwlIcon.gd"),
+	# Fuso (2026-12-13, Filatura): asta, filo avvolto e fusaiola d'osso.
+	"spindle": preload("res://simulation/scripts/ui/SpindleIcon.gd"),
 	# Sacca di pelle (2026-09-27, richiesta utente): sacchetto di cuoio chiuso da un laccio — vedi HideBagIcon.gd.
 	"hide_bag": preload("res://simulation/scripts/ui/HideBagIcon.gd"),
 	# Travois (2026-10-23).

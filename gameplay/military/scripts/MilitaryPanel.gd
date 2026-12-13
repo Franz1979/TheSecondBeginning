@@ -316,6 +316,12 @@ func _band_details(entry: Dictionary) -> PanelContainer:
 	panel.add_child(box)
 	box.add_child(_label(tr("military_event_band_title").format({
 		"day": int(entry.get("day", 0)) + 1, "count": int(entry.get("members", 0))}), true))
+	# Nome e visita numero (2026-12-13, passo 3b).
+	var band_name := BandHistoryService.entry_name_text(entry)
+	if band_name != "":
+		var visit := int(entry.get("visit", 1))
+		box.add_child(_label(tr("military_event_band_name_visit" if visit >= 2 else "military_event_band_name").format({
+			"name": band_name, "visit": visit}), true))
 
 	var weapon_icon: Control = null
 	var main_weapon := String(info.get("main_weapon", ""))

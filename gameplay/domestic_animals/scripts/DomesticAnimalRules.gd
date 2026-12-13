@@ -74,6 +74,16 @@ extends Resource
 # (2026-11-16, richiesta utente): sempre, prima e dopo l'addomesticazione; la cucciolata intera è solo delle domestiche.
 # 0 = nessun tetto (litter_size_max).
 @export var captive_wild_litter_max: int = 2
+# Cucciolate all'anno (2026-12-13, richiesta utente): la prima il primo giorno della stagione delle nascite della
+# selvatica, le altre ogni litter_interval_days giorni dopo. 1 = una sola (intervallo non usato).
+@export var litters_per_year: int = 1
+@export var litter_interval_days: int = 0
+# Cucciolate all'anno di una madre SELVATICA in cattività (2026-12-13, richiesta utente): partorisce solo nei primi
+# captive_wild_litters_per_year giorni di parto della serie, salta gli altri. 0 = nessun tetto (litters_per_year).
+@export var captive_wild_litters_per_year: int = 0
+# Giorni da giovane di un animale DOMESTICO (2026-12-13, richiesta utente): cresce prima della selvatica d'origine, che
+# resta a youth_duration_years. 0 = come la selvatica. Vale per resa, macellazione e cucciolate (DomesticAnimal.get_age_band).
+@export var youth_duration_days: int = 0
 
 @export_group("Feeding")
 # Alimentazione (2026-11-13, punto 4, passo 1: solo i dati, nessuno li legge ancora). Calorie di gioco al giorno di un

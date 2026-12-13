@@ -882,6 +882,29 @@ func _update_detail(ideas: Dictionary) -> void:
 			var prerequisite := IdeaCalculator.get_idea(prerequisite_id)
 			prerequisite_names.append(tr(prerequisite.display_name) if prerequisite != null else prerequisite_id)
 		requires_text = tr("tech_tree_requires").format({"ideas": ", ".join(prerequisite_names)})
+	# Passaggio d'Era (2026-12-13, EraAdvanceService): idea di un'Era non ancora raggiunta -> cosa manca per entrarci
+	# (idee dell'Era corrente non completate, abitanti sotto il minimo). Le idee coperte restano "???".
+	if not _human_folk.completed_ideas.has(idea.id) and not EraAdvanceService.is_idea_era_open(idea, _game_data):
+		var era_lines: Array[String] = []
+		var next_rules := EraCalculator.get_era_rules(EraAdvanceService.next_era_name(_game_data))
+		era_lines.append(tr("tech_tree_era_locked").format(
+			{"era": tr(next_rules.display_name) if next_rules != null else idea.era}))
+		var missing_names: Array[String] = []
+		for missing_id in EraAdvanceService.missing_ideas(_human_folk, _game_data):
+			var missing_idea := IdeaCalculator.get_idea(missing_id)
+			if missing_idea == null:
+				continue
+			missing_names.append(ERA_HIDDEN_NAME if _is_idea_hidden(missing_idea) else tr(missing_idea.display_name))
+		if not missing_names.is_empty():
+			era_lines.append(tr("tech_tree_era_missing_ideas").format({"ideas": ", ".join(missing_names)}))
+		var required_population := EraAdvanceService.population_required(_game_data)
+		var population := GameSettings.active_human_individuals.size()
+		if population < required_population:
+			era_lines.append(tr("tech_tree_era_missing_population").format(
+				{"count": population, "required": required_population}))
+		if requires_text != "":
+			era_lines.push_front(requires_text)
+		requires_text = "\n".join(era_lines)
 	_set_optional_text(detail_requires_label, requires_text)
 	_fill_unlocks_box(IdeaUnlocksService.format_lines(idea.id, _is_unlock_hidden))
 

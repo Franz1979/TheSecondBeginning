@@ -41,6 +41,8 @@ extends Action
 # 3.3 in tenda, 2.9 in capanna.
 const STAMINA_REGEN_PERCENT_PER_DAY: float = 0.20
 
+# Riposo di chi ha un lavoro urgente aperto (2026-12-13, Task.is_urgent): finisce a questa frazione della stamina.
+const URGENT_STAMINA_RATIO: float = 0.6
 var max_duration_days: float = -1.0
 var ignore_stamina_cap: bool = false
 
@@ -108,7 +110,23 @@ func is_complete(individual: Variant, context: Dictionary) -> bool:
 	var duration_reached: bool = max_duration_days >= 0.0 and _elapsed >= max_duration_days
 	if ignore_stamina_cap:
 		return duration_reached
-	return individual.current_stamina >= individual.max_stamina or duration_reached
+	if duration_reached or individual.current_stamina >= individual.max_stamina:
+		return true
+	# Lavoro urgente aperto (2026-12-13, richiesta utente — Task.is_urgent): basta il 60%.
+	return individual.current_stamina >= individual.max_stamina * URGENT_STAMINA_RATIO and _has_urgent_task(individual)
+
+
+# true se `individual` ha un lavoro urgente aperto, in corso o in coda (chi riposa ce l'ha in coda).
+static func _has_urgent_task(individual: Variant) -> bool:
+	var human := individual as HumanIndividual
+	if human == null:
+		return false
+	if human.current_task != null and human.current_task.is_urgent and not human.current_task.is_finished():
+		return true
+	for queued_task in human.task_queue:
+		if queued_task != null and queued_task.is_urgent and not queued_task.is_finished():
+			return true
+	return false
 
 
 # rest_multiplier/max_duration_days/ignore_stamina_cap (2026-09-12/16, richiesta utente, Rest Task

@@ -6,6 +6,8 @@
 ; dopo. 3 fibra di lino, alla Capanna del vestiario (dove andranno anche filo e tela), coltello come la corda di fibre.
 ; Dal 2026-11-15 (richiesta utente) solo dalla fibra del lino domestico (flax_fiber), non più dal lino selvatico; niente
 ; più punti al Lino per corda.
+; Dal 2026-12-13 (richiesta utente — Filatura, passo 1) si ritorce dal filo: 2 fili di lino invece di 3 fibre
+; (totale 2 fibre di lino e ~335 di lavoro: il doppio della corda di fibre, ma dura il doppio).
 ; Sostituisce la corda di fibre alla pari (2026-11-15, richiesta utente — MaterialOptionsService): ovunque serve corda di
 ; fibre si può portare anche corda di lino, la più vicina.
 [resource]
@@ -19,7 +21,7 @@ generation_source = 2
 day_durability = 1000
 space_per_unit = 2.0
 recipe_inputs = {
-"flax_fiber": 3
+"flax_thread": 2
 }
 recipe_labor = 150.0
 recipe_workstation_types = Array[String](["clothing_hut"])

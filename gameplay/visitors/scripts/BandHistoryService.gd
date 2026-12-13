@@ -20,6 +20,11 @@ static func record_arrival(game_data: GameData, party: VisitorParty, strength_ti
 		armament_key = "band_armament_well"
 	game_data.band_history.append({
 		"party_id": party.id,
+		# Nome (2026-12-13, BandReturnService): anche per non ridarlo a una banda nuova.
+		"name": party.band_name,
+		"name_known": party.band_name_known,
+		# Visita numero (2026-12-13, passo 3b): 1 = prima volta, poi una in più per ogni tributo pagato prima.
+		"visit": party.band_rewarded + 1,
 		"year": game_data.year,
 		"day": game_data.current_day,
 		"members": party.members.size(),
@@ -32,6 +37,11 @@ static func record_arrival(game_data: GameData, party: VisitorParty, strength_ti
 		"outcome": VisitorTypes.BandOutcome.NONE,
 		"loot": {},
 	})
+	# Banda che torna (2026-12-13, passo 3b): riga nella Storia della partita, col nome (al ritorno lo conosciamo già).
+	if party.band_rewarded > 0:
+		ChronicleService.record(game_data, ChronicleService.SIZE_MICRO, ChronicleService.CATEGORY_WAR, "chronicle_band_returned",
+			{"name": BandReturnService.known_name_text(party), "visit": party.band_rewarded + 1}, party.macro_coords,
+			party.position, -1, party.id)
 
 
 # Nostra risposta (2026-12-04, richiesta utente): per ora sempre "nessun intervento"; verranno Parlaci e Mostrati in forze.
@@ -61,6 +71,7 @@ static func record_outcome(game_data: GameData, party: VisitorParty, now: float 
 	entry["kidnapped"] = party.band_kidnapped.duplicate(true)
 	entry["combat"] = party.band_combat.duplicate(true)
 	entry["attitude"] = party.band_attitude
+	entry["name_known"] = party.band_name_known
 	entry["response"] = RESPONSE_SPONTANEOUS if BandFightService.fought(party.band_combat) else RESPONSE_NONE
 	if now >= 0.0 and entry.has("raid_start"):
 		entry["raid_end"] = now
@@ -88,6 +99,9 @@ static func _record_chronicle(game_data: GameData, party: VisitorParty, entry: D
 		"members": int(entry.get("members", party.members.size())),
 		"outcome": GameContext.tr_text(BandVisitService.OUTCOME_KEYS[outcome]),
 		"details": _chronicle_details(entry, outcome),
+		# Nome subito dopo il numero di uomini (2026-12-13, richiesta utente), "" se non lo conosciamo.
+		"name": GameContext.tr_text("chronicle_detail_band_name").format({"name": entry_name_text(entry)})
+			if entry_name_text(entry) != "" else "",
 	}
 	var category := ChronicleService.CATEGORY_WAR
 	if not RAID_OUTCOMES.has(outcome):
@@ -101,10 +115,14 @@ static func _record_chronicle(game_data: GameData, party: VisitorParty, entry: D
 
 static func _chronicle_details(entry: Dictionary, outcome: int) -> String:
 	var parts: Array[String] = []
+	# Tributi pagati (2026-12-13, passo 3b).
+	if outcome == VisitorTypes.BandOutcome.PAID and int(entry.get("visit", 1)) >= 2:
+		parts.append(GameContext.tr_text("chronicle_detail_paid_times").format({"count": int(entry.get("visit", 1))}))
+	# Senza l'elenco (2026-12-13, richiesta utente: troppo nella Storia; è nel pannello militare): "hanno preso merce" per
+	# il bottino, niente per il tributo (l'esito dice già che le abbiamo dato quello che chiedeva).
 	var loot: Variant = entry.get("loot", {})
-	if loot is Dictionary and not (loot as Dictionary).is_empty():
-		var label := "chronicle_detail_tribute" if outcome == VisitorTypes.BandOutcome.PAID else "chronicle_detail_loot"
-		parts.append(GameContext.tr_text(label).format({"list": BandRaidService.loot_text(loot)}))
+	if loot is Dictionary and not (loot as Dictionary).is_empty() and outcome != VisitorTypes.BandOutcome.PAID:
+		parts.append(GameContext.tr_text("chronicle_detail_loot"))
 	var burned := BandRaidService.burned_text(entry.get("burned", []))
 	if burned != "":
 		parts.append(GameContext.tr_text("chronicle_detail_burned").format({"list": burned}))
@@ -117,6 +135,14 @@ static func _chronicle_details(entry: Dictionary, outcome: int) -> String:
 		if killed is Array and not (killed as Array).is_empty():
 			parts.append(GameContext.tr_text("chronicle_detail_killed").format({"list": BandRaidService.kidnapped_text(killed)}))
 	return (" " + " ".join(parts)) if not parts.is_empty() else ""
+
+
+# Nome a parole della banda di una voce, "" se non lo conosciamo (2026-12-13, passo 3b).
+static func entry_name_text(entry: Dictionary) -> String:
+	var name_key := String(entry.get("name", ""))
+	if name_key == "" or not bool(entry.get("name_known", false)):
+		return ""
+	return GameContext.tr_text(name_key)
 
 
 # Durata della razzia in ore (-1 se non c'è stata o la voce è di prima, 2026-12-04).

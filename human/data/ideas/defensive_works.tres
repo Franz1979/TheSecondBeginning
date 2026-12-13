@@ -1,0 +1,18 @@
+[gd_resource type="Resource" script_class="Idea" format=3]
+
+[ext_resource type="Script" uid="uid://cqx38hirrk3s1" path="res://human/scripts/core/Idea.gd" id="1_defensive_works"]
+
+; Opere di difesa (2026-12-13, richiesta utente — segnaposto, filone militare): per ora non sblocca nulla. Era neolitica
+; (nel paleolitico la palizzata sarebbe stata superata troppo presto). Porterà la palizzata rinforzata con pietre
+; (miglioramento della palizzata) e la piattaforma di tiro, usata da chiunque accorre alla difesa (arco = frecce, senza
+; arco = sassi da una scorta): difese per tutti gli abitanti, quindi dopo Capo villaggio e non dopo i ruoli, che apriranno
+; invece armi e soldati (con le torri di vedetta). Costo provvisorio.
+[resource]
+script = ExtResource("1_defensive_works")
+id = "defensive_works"
+display_name = "idea_defensive_works"
+summary = "idea_defensive_works_summary"
+description = "idea_defensive_works_description"
+thoughts_cost = 90
+prerequisites = Array[String](["fortifications", "village_chief"])
+era = "neolithic"

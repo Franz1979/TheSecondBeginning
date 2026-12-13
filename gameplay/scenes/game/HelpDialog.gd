@@ -309,7 +309,7 @@ func _build_era_advancement_text() -> String:
 		"",
 		tr("help_era_advancement_bands_unaffected"),
 		"",
-		tr("help_era_advancement_not_yet_active"),
+		tr("help_era_advancement_how"),
 	]
 	return "\n".join(lines)
 

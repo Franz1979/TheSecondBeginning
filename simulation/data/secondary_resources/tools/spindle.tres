@@ -1,0 +1,25 @@
+[gd_resource type="Resource" script_class="SecondaryResourceRules" format=3]
+
+[ext_resource type="Script" uid="uid://cu4cyua5y4n1m" path="res://simulation/scripts/core/SecondaryResourceRules.gd" id="1_spindle"]
+
+; Fuso (2026-12-13, richiesta utente — Filatura, passo 1): un bastoncino come asta e un osso come fusaiola (il peso che lo
+; fa girare; le più antiche erano spesso la testa di un femore). Alla capanna dell'attrezzista col coltello, come gli
+; altri attrezzi; dà la categoria SPINNING (20), che serve alla ricetta del filo di lino al Filatoio.
+[resource]
+script = ExtResource("1_spindle")
+secondary_resource_name = "spindle"
+trade_base_value = 12.0
+calories_per_unit = 0.0
+category = 4
+panel_group = "work"
+required_idea_id = "spinning"
+generation_source = 2
+recipe_inputs = {
+"bone": 1,
+"stick": 1
+}
+recipe_labor = 150.0
+recipe_workstation_types = Array[String](["toolmaker_hut"])
+recipe_required_tool_categories = Array[int]([1])
+tool_categories = Array[int]([20])
+max_uses = 60

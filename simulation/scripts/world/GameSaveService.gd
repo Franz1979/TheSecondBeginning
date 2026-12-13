@@ -600,6 +600,8 @@ func save_game_to_json(
 			# Attrezzeria (2026-10-04): stesso formato a istanze del magazzino per gli attrezzi.
 			"toolkit": building.toolkit.duplicate(true),
 			"production_output": building.production_output,
+			# Casse di spedizione (2026-12-13, ShippingCrateService).
+			"shipping_crates": building.shipping_crates.duplicate(true),
 			# Materiali della riparazione (2026-10-10): nome -> quantità, già JSON-nativo.
 			"repair_materials": building.repair_materials,
 			# Piano dei materiali della riparazione (2026-10-10): già JSON-nativo (i numeri tornano float, letti con int()/float()).

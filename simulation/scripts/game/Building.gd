@@ -432,6 +432,13 @@ var last_rite_absolute_day: int = -1
 # depositare.
 var stored_resources: Dictionary = {}
 
+# Casse di spedizione (2026-12-13, richiesta utente — merce promessa a mercanti e banda, ShippingCrateService): la merce
+# promessa esce dal magazzino (stored_resources) ed entra qui, nello stesso edificio. Nessuno la vede più come scorta né la
+# preleva, tranne i portatori di quella carovana. Occupa ancora spazio (BuildingStorageService.get_used_space/
+# get_slots_used). Formato: id carovana (String) -> nome -> {"quantity", "decay_fraction", "instances": Array (solo
+# attrezzi: ogni pezzo come ToolInstance)}. Salvato.
+var shipping_crates: Dictionary = {}
+
 # Progresso di costruzione (2026-09-10, richiesta utente — preparazione Build Task, Step 1: SOLO il
 # campo; PRIMO vero consumatore arrivato il 2026-09-11 con BuildAction, poi ESTESO lo stesso giorno
 # a SetupSiteAction/ClearAction). Untyped oltre Dictionary (stesso principio di stored_resources

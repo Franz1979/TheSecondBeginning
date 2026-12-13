@@ -113,6 +113,9 @@ static func missing_prerequisites(folk: Folk, idea: Idea) -> Array[String]:
 static func is_available(folk: Folk, idea: Idea) -> bool:
 	if folk.completed_ideas.has(idea.id) or idea.discovery_only:
 		return false
+	# Passaggio d'Era (2026-12-13): le idee di un'Era non ancora raggiunta restano chiuse (EraAdvanceService).
+	if not EraAdvanceService.is_idea_era_open(idea, GameSettings.active_game_data):
+		return false
 	for prerequisite_id in idea.prerequisites:
 		if not folk.completed_ideas.has(prerequisite_id):
 			return false

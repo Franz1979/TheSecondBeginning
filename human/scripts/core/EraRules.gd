@@ -26,6 +26,9 @@ extends Resource
 # coincide con quello cronologico).
 @export var era_order: int = 0
 @export var display_name: String = ""
+# Accesso a quest'Era (2026-12-13, richiesta utente — EraAdvanceService): oltre a tutte le idee dell'Era precedente
+# completate, servono almeno questi abitanti nel popolo. 0 = nessun minimo (la prima Era non lo legge mai).
+@export var min_population_to_enter: int = 0
 
 @export_group("Longevity")
 # Moltiplicatore applicato (in una sessione futura) a HumanRules.age_band_durations_male/female —

@@ -960,19 +960,23 @@ static func on_load_delivered(game_data: GameData, world: World, party_id: int, 
 	if entries.is_empty():
 		DebugLogging.print_merchant("[MERCHANT] Carovana #%d: #%d %s è arrivato senza merce da consegnare." % [party.id, human.id, human.name])
 		return
-	var pile := GroundPileService.find_by_id(game_data, int(party.deal.get(DEAL_DELIVERED_PILE_ID, -1)))
-	if pile == null:
-		pile = GroundPileService.drop_locked(game_data, world, party.macro_coords, meeting_point(party), entries, party.id)
-		if pile == null:
-			DebugLogging.print_merchant("[MERCHANT] Carovana #%d: nessun posto per posare il carico di #%d %s." % [party.id, human.id, human.name])
-			return
-		party.deal[DEAL_DELIVERED_PILE_ID] = pile.id
-	else:
-		GroundPileService.drop_at(game_data, pile.macro_coords, pile.microcell, entries)
+	# Merce presa subito (2026-12-13, richiesta utente): banda e mercanti si mettono il carico nelle sacche appena arriva,
+	# invece di lasciarlo a terra fino alla fine (nel mucchio marciva, e la merce marcita contava come consegnata). Banda:
+	# nel tributo (BandTalkService.TRIBUTE, se lo porta via anche se il tempo scade); mercanti: nelle loro merci (goods), da
+	# rendere al villaggio se l'accordo sfuma (cancel_deal). Il mucchio della consegna (DEAL_DELIVERED_PILE_ID) resta solo
+	# per i salvataggi di prima.
 	var delivered: Dictionary = party.deal.get(DEAL_DELIVERED, {})
+	var tribute: Dictionary = party.band_talk.get(BandTalkService.TRIBUTE, {})
 	for resource_name in entries:
+		var quantity := int((entries[resource_name] as Dictionary).get("quantity", 0))
 		human.carried_resources.erase(resource_name)
-		delivered[resource_name] = int(delivered.get(resource_name, 0)) + int((entries[resource_name] as Dictionary).get("quantity", 0))
+		delivered[resource_name] = int(delivered.get(resource_name, 0)) + quantity
+		if party.party_type == VisitorTypes.PartyType.BAND:
+			tribute[resource_name] = int(tribute.get(resource_name, 0)) + quantity
+		else:
+			party.goods[resource_name] = int(party.goods.get(resource_name, 0)) + quantity
+	if party.party_type == VisitorTypes.PartyType.BAND:
+		party.band_talk[BandTalkService.TRIBUTE] = tribute
 	party.deal[DEAL_DELIVERED] = delivered
 	DebugLogging.print_merchant("[MERCHANT] Carovana #%d: #%d %s ha consegnato %s (mancano %s)." % [
 		party.id, human.id, human.name, str(entries.keys()), str(remaining_to_deliver(party))])
@@ -1089,6 +1093,24 @@ static func cancel_deal(game_data: GameData, party: VisitorParty, reason: String
 	for given in party.deal.get(DEAL_DELIVERED_ANIMALS, []):
 		_return_animal(game_data, party, given)
 	# Merci già consegnate: tornano al villaggio come mucchio normale.
-	_unlock_pile(game_data, GroundPileService.find_by_id(game_data, int(party.deal.get(DEAL_DELIVERED_PILE_ID, -1))), party.id)
+	var delivered_pile := GroundPileService.find_by_id(game_data, int(party.deal.get(DEAL_DELIVERED_PILE_ID, -1)))
+	if delivered_pile != null:
+		_unlock_pile(game_data, delivered_pile, party.id)
+	else:
+		# Dal 2026-12-13 sono nelle loro merci (on_load_delivered): escono e tornano a terra al punto d'incontro.
+		var returned: Dictionary = {}
+		var delivered: Dictionary = party.deal.get(DEAL_DELIVERED, {})
+		for resource_name in delivered:
+			if is_animal_key(String(resource_name)):
+				continue
+			var quantity := mini(int(delivered[resource_name]), int(party.goods.get(resource_name, 0)))
+			if quantity <= 0:
+				continue
+			party.goods[resource_name] = int(party.goods[resource_name]) - quantity
+			if int(party.goods[resource_name]) <= 0:
+				party.goods.erase(resource_name)
+			returned[resource_name] = {"quantity": quantity, "decay_fraction": 0.0}
+		if not returned.is_empty() and GameSettings.active_world != null:
+			GroundPileService.drop_entries(game_data, party.macro_coords, meeting_point(party), returned, GameSettings.active_world, [])
 	party.deal = {}
 	DebugLogging.print_merchant("[MERCHANT] Carovana #%d: accordo sfumato (%s)." % [party.id, reason])

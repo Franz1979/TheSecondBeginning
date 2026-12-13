@@ -70,6 +70,11 @@ var band_fight_next: float = -1.0
 # Parlaci (2026-12-06 — BandTalkService): "talker_id", "talked", "demand" (nome -> quantità), "refused"; {} = nessuno
 # ci ha parlato. Salvato ("band_talk").
 var band_talk: Dictionary = {}
+# Nome della banda (2026-12-13, BandReturnService): chiave tr(), se lo conosciamo (Parlaci o ritorno) e quante volte ha
+# già preso qualcosa da noi prima di questa visita. Salvati ("band_name", "band_name_known", "band_rewarded").
+var band_name: String = ""
+var band_name_known: bool = false
+var band_rewarded: int = 0
 # Merci della carovana dei mercanti (2026-11-29, MerchantVisitService.roll_goods all'arrivo): nome risorsa -> quantità
 # (int). Vuoto per gli altri gruppi. Salvato ("goods"); calerà con gli scambi.
 var goods: Dictionary = {}
@@ -200,6 +205,9 @@ func to_save_data() -> Dictionary:
 		"band_losses": band_losses,
 		"band_combat": band_combat.duplicate(true),
 		"band_talk": band_talk.duplicate(true),
+		"band_name": band_name,
+		"band_name_known": band_name_known,
+		"band_rewarded": band_rewarded,
 		"goods": goods.duplicate(),
 		"deal": deal.duplicate(true),
 		"thought_idea_id": thought_idea_id,
@@ -265,6 +273,9 @@ static func from_save_data(data: Dictionary) -> VisitorParty:
 	party.band_loot = _int_dictionary(data.get("band_loot", {}))
 	party.band_outcome = int(data.get("band_outcome", VisitorTypes.BandOutcome.NONE))
 	party.band_losses = int(data.get("band_losses", 0))
+	party.band_name = String(data.get("band_name", ""))
+	party.band_name_known = bool(data.get("band_name_known", false))
+	party.band_rewarded = int(data.get("band_rewarded", 0))
 	party.band_combat = BandFightService.load_report(data.get("band_combat", {}))
 	var raw_kidnapped: Variant = data.get("band_kidnapped", [])
 	if raw_kidnapped is Array:

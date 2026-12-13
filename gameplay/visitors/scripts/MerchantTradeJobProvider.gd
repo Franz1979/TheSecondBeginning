@@ -146,11 +146,7 @@ static func build_task(ctx: GameContext, worker: HumanIndividual, job: Dictionar
 	if party == null:
 		return null
 	if String(job.get("role", ROLE_NEGOTIATE)) == ROLE_DELIVER:
-		# La merce promessa è sua (2026-12-12, PromisedGoodsService): la ricerca del magazzino la vede tutta.
-		PromisedGoodsService.begin_bypass()
-		var deliver_task := _build_deliver_task(ctx, worker, party, int(job.get("slot", 0)))
-		PromisedGoodsService.end_bypass()
-		return deliver_task
+		return _build_deliver_task(ctx, worker, party, int(job.get("slot", 0)))
 	var definition := TaskDefinitionCache.get_definition(TaskBuilderService.TRADE_NEGOTIATE_TASK_DEFINITION_PATH)
 	if definition == null:
 		return null
@@ -176,6 +172,9 @@ static func _build_deliver_task(ctx: GameContext, worker: HumanIndividual, party
 		if carriers[carrier_slot] != worker:
 			others.append(carriers[carrier_slot])
 	var left := _left_to_assign(party, others)
+	# Casse di spedizione (2026-12-13, ShippingCrateService): il carico si prende da una cassa di questa carovana, solo
+	# quello che gli altri portatori non stanno già andando a prendere.
+	var claimed := _claimed_from_crates(others, party.id)
 	var names: Array = left.keys()
 	names.sort()
 	for resource_name in names:
@@ -192,13 +191,12 @@ static func _build_deliver_task(ctx: GameContext, worker: HumanIndividual, party
 		var units := quantity_left if space <= 0.0 else mini(quantity_left, floori(worker.max_carry_capacity / space + FoodSelectionService.UNIT_FIT_EPSILON))
 		if units <= 0:
 			continue
-		var source := WarehouseSelectionService.find_source_for_retrieval(
-			ctx.world, worker.position, worker.home_macro_coords, resource_name, [], 1, worker.id, Callable(), true
-		)
+		var source := _crate_source(ctx, worker, party.id, String(resource_name), claimed)
 		if source == null:
 			continue
+		units = mini(units, _crate_free(source, party.id, String(resource_name), claimed))
 		var free_space := worker.max_carry_capacity - float(units) * maxf(0.0, space)
-		var extra := _extra_load(left, names, String(resource_name), source, free_space)
+		var extra := _extra_load(left, names, String(resource_name), source, free_space, party.id, claimed)
 		var task := TaskFactory.build_task(definition, {
 			"transport_source_position": TaskBuilderService.building_arrival_point(worker, source),
 			"transport_source_building": source,
@@ -220,7 +218,7 @@ static func _build_deliver_task(ctx: GameContext, worker: HumanIndividual, party
 
 # Carico misto: le altre voci di `left` (in ordine di `names`, animali esclusi) che `source` ha, quanto ne entra in
 # `free_space`, al più HumanIndividual.MAX_CARRIED_VARIETIES - 1 voci oltre a `first_name`. nome -> quantità.
-static func _extra_load(left: Dictionary, names: Array, first_name: String, source: Building, free_space: float) -> Dictionary:
+static func _extra_load(left: Dictionary, names: Array, first_name: String, source: Building, free_space: float, party_id: int, claimed: Dictionary) -> Dictionary:
 	var extra: Dictionary = {}
 	for resource_name in names:
 		if extra.size() >= HumanIndividual.MAX_CARRIED_VARIETIES - 1 or free_space <= 0.0:
@@ -231,13 +229,56 @@ static func _extra_load(left: Dictionary, names: Array, first_name: String, sour
 		var space := MerchantVisitService.unit_space(load_name)
 		if space <= 0.0:
 			continue
-		var units := mini(mini(int(left[resource_name]), BuildingStorageService.get_available_quantity(source, load_name)),
+		var units := mini(mini(int(left[resource_name]), _crate_free(source, party_id, load_name, claimed)),
 			floori(free_space / space + FoodSelectionService.UNIT_FIT_EPSILON))
 		if units <= 0:
 			continue
 		extra[load_name] = units
 		free_space -= float(units) * space
 	return extra
+
+
+# Merce delle casse di `party_id` che gli altri portatori (`others`) stanno andando a prendere e non hanno ancora preso:
+# id edificio -> nome -> quantità, letta dai prelievi della loro consegna (passo in corso compreso: prende alla fine).
+# Non dal contesto: TaskFactory toglie da task.context le chiavi usate per costruire i passi (transport_source_building).
+static func _claimed_from_crates(others: Array, party_id: int) -> Dictionary:
+	var claimed: Dictionary = {}
+	for carrier in others:
+		var task := _deliver_task_of(carrier as HumanIndividual, party_id)
+		if task == null:
+			continue
+		for i in range(task.current_step_index, task.steps.size()):
+			var retrieve := task.steps[i] as RetrieveAction
+			if retrieve == null or retrieve.target_building == null:
+				continue
+			var by_name: Dictionary = claimed.get(retrieve.target_building.id, {})
+			by_name[retrieve.resource_name] = int(by_name.get(retrieve.resource_name, 0)) + retrieve.quantity_requested
+			claimed[retrieve.target_building.id] = by_name
+	return claimed
+
+
+# Quanto di `resource_name` resta da prendere nella cassa di `party_id` in `building`.
+static func _crate_free(building: Building, party_id: int, resource_name: String, claimed: Dictionary) -> int:
+	var taken := int((claimed.get(building.id, {}) as Dictionary).get(resource_name, 0))
+	return maxi(ShippingCrateService.quantity_in(building, party_id, resource_name) - taken, 0)
+
+
+# La cassa più vicina a `worker` con `resource_name` ancora da prendere; null se nessuna.
+static func _crate_source(ctx: GameContext, worker: HumanIndividual, party_id: int, resource_name: String, claimed: Dictionary) -> Building:
+	var best: Building = null
+	var best_distance := INF
+	var reachable := PathfindingService.reachability_for(worker)
+	for building in ctx.world.buildings:
+		if _crate_free(building, party_id, resource_name, claimed) <= 0:
+			continue
+		var distance := worker.position.distance_squared_to(SpatialSelectionService._position_relative_to(building, worker.home_macro_coords))
+		if distance >= best_distance:
+			continue
+		if reachable.is_valid() and not reachable.call(building):
+			continue
+		best = building
+		best_distance = distance
+	return best
 
 
 # Un Retrieve in più per ogni voce di `extra`, subito dopo il cammino al magazzino; tutti i Retrieve del carico accettano
@@ -284,25 +325,34 @@ static func _build_animal_task(ctx: GameContext, worker: HumanIndividual, party:
 	})
 
 
-# Merci offerte ancora da portare tolte quelle già in viaggio con `carriers` (nome -> quantità, solo > 0).
+# Merci offerte ancora da portare tolte quelle già in viaggio con `carriers` (nome -> quantità, solo > 0). In viaggio
+# (2026-12-13, stesso conto delle casse di spedizione): i prelievi che ogni portatore deve ancora fare più la merce che ha
+# davvero addosso, non il carico previsto all'assegnazione. Così quello che un portatore ha mangiato dal suo carico (e la
+# cassa ha rimpiazzato) torna da assegnare subito.
 static func _left_to_assign(party: VisitorParty, carriers: Array) -> Dictionary:
 	var left := MerchantVisitService.remaining_to_deliver(party)
 	for carrier in carriers:
-		var task := _deliver_task_of(carrier as HumanIndividual, party.id)
+		var human := carrier as HumanIndividual
+		var task := _deliver_task_of(human, party.id)
 		if task == null:
 			continue
-		var resource_name := String(task.context.get(MerchantVisitService.CONTEXT_LOAD_RESOURCE, ""))
-		if left.has(resource_name):
-			left[resource_name] = int(left[resource_name]) - int(task.context.get(MerchantVisitService.CONTEXT_LOAD_QUANTITY, 0))
-			if int(left[resource_name]) <= 0:
-				left.erase(resource_name)
-		# Carico misto: anche le voci in più sono già in viaggio.
-		var extra: Dictionary = task.context.get(CONTEXT_LOAD_EXTRA, {})
-		for extra_name in extra:
-			if left.has(extra_name):
-				left[extra_name] = int(left[extra_name]) - int(extra[extra_name])
-				if int(left[extra_name]) <= 0:
-					left.erase(extra_name)
+		var in_flight: Dictionary = {}
+		# Animale venduto: non passa dallo zaino, conta il carico previsto finché la consegna è aperta.
+		var load_name := String(task.context.get(MerchantVisitService.CONTEXT_LOAD_RESOURCE, ""))
+		if MerchantVisitService.is_animal_key(load_name):
+			in_flight[load_name] = int(task.context.get(MerchantVisitService.CONTEXT_LOAD_QUANTITY, 0))
+		for i in range(task.current_step_index, task.steps.size()):
+			var retrieve := task.steps[i] as RetrieveAction
+			if retrieve != null:
+				in_flight[retrieve.resource_name] = int(in_flight.get(retrieve.resource_name, 0)) + retrieve.quantity_requested
+		for resource_name in human.carried_resources:
+			if left.has(resource_name):
+				in_flight[resource_name] = int(in_flight.get(resource_name, 0)) + human.get_carried_quantity(String(resource_name))
+		for resource_name in in_flight:
+			if left.has(resource_name):
+				left[resource_name] = int(left[resource_name]) - int(in_flight[resource_name])
+				if int(left[resource_name]) <= 0:
+					left.erase(resource_name)
 	return left
 
 
@@ -358,16 +408,11 @@ static func _log_delivery_status(ctx: GameContext, party: VisitorParty, carriers
 	_last_tribute_hour[party.id] = hour
 	var remaining := MerchantVisitService.remaining_to_deliver(party)
 	var cell_stock := BandTalkService.village_stock(party, ctx.world)
+	var crated := ShippingCrateService.party_totals(ctx.world, party.id)
 	var stock_parts: Array[String] = []
 	for resource_name in remaining:
-		var world_total := 0
-		if ctx.world != null:
-			PromisedGoodsService.begin_bypass()
-			for building in ctx.world.buildings:
-				world_total += BuildingStorageService.get_available_quantity(building, String(resource_name))
-			PromisedGoodsService.end_bypass()
-		stock_parts.append("%s: mancano %d, scorte del villaggio %d / in tutti gli edifici %d" % [resource_name, int(remaining[resource_name]),
-			int(cell_stock.get(resource_name, 0)), world_total])
+		stock_parts.append("%s: mancano %d, nelle casse %d, scorte del villaggio %d" % [resource_name, int(remaining[resource_name]),
+			int(crated.get(resource_name, 0)), int(cell_stock.get(resource_name, 0))])
 	var carrier_parts: Array[String] = []
 	for slot in carriers:
 		var member := carriers[slot] as HumanIndividual

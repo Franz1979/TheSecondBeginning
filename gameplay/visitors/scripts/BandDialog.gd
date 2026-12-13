@@ -109,7 +109,9 @@ func _ready() -> void:
 func open_band(party_id: int, info: Dictionary = {}) -> void:
 	_party_id = party_id
 	_info = info
-	title = tr("band_dialog_title")
+	# Nome della banda (2026-12-13): quando lo conosciamo, al posto di "Banda di stranieri".
+	var name_text := String(info.get("name_text", ""))
+	title = name_text if name_text != "" else tr("band_dialog_title")
 	_fill_content(info)
 	# Scelte solo in sosta e solo con Difesa del villaggio (2026-12-04): in sosta Ignorali fa da Chiudi; al primo incontro,
 	# in razzia e mentre se ne vanno c'è Chiudi (Esci al primo incontro). Dopo che ci hanno parlato: la richiesta.
@@ -245,6 +247,11 @@ func _fill_content(info: Dictionary) -> void:
 	# Primo incontro (2026-12-04): non sappiamo chi siano né come avvicinarli.
 	if view == "staying" and not bool(info.get("has_defense", false)):
 		_content.add_child(_line(tr("band_first_encounter")))
+	# Ritorno (2026-12-13, BandReturnService): li conosciamo, in testa, in rosso.
+	if view == "staying" and int(info.get("rewarded", 0)) > 0:
+		var known_line := _line(tr("band_known_line").format({"count": int(info.get("rewarded", 0))}))
+		known_line.add_theme_color_override("font_color", ALARM_COLOR)
+		_content.add_child(known_line)
 	# Chi sta andando a parlare (2026-12-06, richiesta utente), in testa.
 	if view == "staying" and bool(info.get("talking", false)) and not bool(info.get("talked", false)):
 		_content.add_child(_line(tr("band_talk_going_line").format({"name": String(info.get("talker_name", ""))})))
@@ -254,7 +261,7 @@ func _fill_content(info: Dictionary) -> void:
 	# Richiesta della banda dopo Parlaci (2026-12-06): in testa, sopra lo stato.
 	if view == "staying" and bool(info.get("talked", false)):
 		_fill_demand(info.get("demand", {}), bool(info.get("refused", false)), info.get("stock", {}),
-			info.get("delivered", {}) if bool(info.get("accepted", false)) else null)
+			info.get("delivered", {}) if bool(info.get("accepted", false)) else null, info.get("food_days", []))
 		if bool(info.get("accepted", false)):
 			_content.add_child(_line(tr("band_demand_accepted_line").format({"days": "%.1f" % float(info.get("days_left", 0.0))})))
 	if view == "raiding":
@@ -350,12 +357,19 @@ func _fill_report(report: Dictionary) -> void:
 # Richiesta dopo Parlaci (2026-12-06): cosa chiedono con le icone, o che non c'è nulla che vogliano; se rifiutata, lo dice.
 # `stock`: quanto ne abbiamo (2026-12-06, richiesta utente), accanto a ogni voce. `delivered` (Dictionary solo dopo
 # Accettiamo, 2026-12-12, richiesta utente): al posto di quanto ne abbiamo, quanti portati e quanti mancano.
-func _fill_demand(demand: Dictionary, refused: bool, stock: Dictionary, delivered: Variant = null) -> void:
+# `food_days` (2026-12-13, passo 2, BandTalkService.food_days): [oggi, se accettiamo], riga in rosso se ne restano pochi.
+func _fill_demand(demand: Dictionary, refused: bool, stock: Dictionary, delivered: Variant = null, food_days: Array = []) -> void:
 	if demand.is_empty():
 		_content.add_child(_line(tr("band_demand_nothing")))
 	else:
 		_content.add_child(_line(tr("band_demand_intro")))
 		_content.add_child(_resource_flow(demand, stock, delivered))
+	if food_days.size() == 2:
+		var after := float(food_days[1])
+		var food_line := _line(tr("band_demand_food_days").format({"after": "%.1f" % after, "now": "%.1f" % float(food_days[0])}))
+		if after < BandTalkService.FOOD_DAYS_LOW_BELOW:
+			food_line.add_theme_color_override("font_color", ALARM_COLOR)
+		_content.add_child(food_line)
 	if refused:
 		var line := _line(tr("band_demand_refused_line"))
 		line.add_theme_color_override("font_color", ALARM_COLOR)

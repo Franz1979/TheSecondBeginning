@@ -85,6 +85,9 @@ const STAR_VIGIL_AT_RISK_FEW_ADULTS_KEY := "advice_star_vigil_at_risk_few_adults
 const STAR_VIGIL_AT_RISK_TIP_RITUAL_KEY := "advice_star_vigil_at_risk_tip_ritual"
 const STAR_VIGIL_IDLE_ID := "star_vigil_idle"
 const CHIEF_HUT_LOST_ID := "chief_hut_lost"
+# "Banda pagata di nuovo" (2026-12-13, richiesta utente — razzia non sempre comprabile, passo 3b): una banda pagata almeno
+# due volte ha il ritorno fissato (BandReturnService): tornerà ancora e chiederà di più.
+const BAND_PAID_AGAIN_ID := "band_paid_again"
 const FOOD_NO_ZONE_TIP_DRAW_KEY := "advice_food_no_gather_zone_tip_draw"
 const FOOD_NO_ZONE_TIP_EMPTY_KEY := "advice_food_no_gather_zone_tip_empty"
 const FOOD_NO_ZONE_TIP_WINTER_KEY := "advice_food_no_gather_zone_tip_winter"
@@ -193,7 +196,28 @@ static func build_hint(rules: StrategicHintRules, ctx: GameContext, force: bool)
 			return _build_star_vigil_idle(rules, ctx, force)
 		CHIEF_HUT_LOST_ID:
 			return _build_chief_hut_lost(rules, ctx, force)
+		BAND_PAID_AGAIN_ID:
+			return _build_band_paid_again(rules, ctx, force)
 	return {}
+
+
+# "Banda pagata di nuovo": c'è un ritorno fissato di una banda già pagata almeno due volte (BandReturnService.PARAM_RETURN,
+# "rewarded" >= 2). Col nome della banda; si ripete al più ogni repeat_days (meno del ritorno più vicino, 180 giorni).
+static func _build_band_paid_again(rules: StrategicHintRules, ctx: GameContext, force: bool) -> Dictionary:
+	var name_key := ""
+	for scheduled in ctx.game_data.scheduled_random_events:
+		if String((scheduled as Dictionary).get("id", "")) != BandReturnService.EVENT_ID:
+			continue
+		var returning := BandReturnService.return_params((scheduled as Dictionary).get("params", {}))
+		if int(returning.get("rewarded", 0)) >= 2:
+			name_key = String(returning.get("name", ""))
+			break
+	if name_key == "" and not force:
+		return {}
+	var tips: Array[String] = []
+	for tip_key in rules.tip_keys:
+		tips.append(TranslationServer.translate(tip_key))
+	return _hint_dict(rules, {"name": TranslationServer.translate(name_key) if name_key != "" else "?"}, tips)
 
 
 # "Capanna del capo da ricostruire" (2026-12-13, ChiefHutLossService): i giorni rimasti prima di restare senza capo.
@@ -394,7 +418,8 @@ static func _has_keeper_for(ctx: GameContext, keeper_type: String, species: Stri
 # "Allevamento senza cucciolate": per ogni edificio d'allevamento a specie fissa (conigliera, pollaio) con la specie
 # addomesticata e almeno un edificio finito, nessuna coppia della specie in quegli edifici né in una tettoia delle gabbie, e
 # la stagione delle nascite fra 1 e BREEDING_NO_PAIR_WARNING_DAYS giorni. Frase secondo il caso: edifici vuoti, manca il
-# maschio, manca la femmina, maschi e femmine in edifici diversi. Testi per specie (suffisso species_name), "other" generico.
+# maschio, manca la femmina, maschi e femmine in edifici diversi, maschi o femmine ancora giovani il giorno delle nascite
+# (2026-12-13: contano solo gli adulti a quel giorno; giorno dalle cucciolate multiple, days_until_next_birth). Testi per specie (suffisso species_name), "other" generico.
 static func _build_breeding_no_pair(rules: StrategicHintRules, ctx: GameContext, force: bool) -> Dictionary:
 	var game_data := ctx.game_data
 	var entries: Array[Dictionary] = []
@@ -408,13 +433,18 @@ static func _build_breeding_no_pair(rules: StrategicHintRules, ctx: GameContext,
 		var wild_rules := DomesticAnimalCalculator.get_wild_rules(species)
 		if wild_rules == null:
 			continue
-		var birth_day := SeasonCalculator.get_season_day_range(wild_rules.birth_season).x
-		var days_left := posmod(birth_day - game_data.current_day, GameData.DAYS_PER_YEAR)
+		var domestic_rules := DomesticAnimalCalculator.get_rules(species)
+		var days_left := DomesticAnimalLifeService.days_until_next_birth(domestic_rules, wild_rules, game_data.current_day)
 		if days_left <= 0 or days_left > BREEDING_NO_PAIR_WARNING_DAYS:
 			continue
+		# Contano solo gli animali adulti il giorno delle nascite (2026-12-13, richiesta utente); i giovani che non lo
+		# saranno ancora danno i casi young_male / young_female.
+		var birth_day := game_data.get_absolute_day() + days_left
 		var has_building := false
 		var any_male := false
 		var any_female := false
+		var young_male := false
+		var young_female := false
 		var has_pair := false
 		for building in ctx.world.buildings:
 			if building == null or building.rules == null or building.is_demolished:
@@ -427,29 +457,44 @@ static func _build_breeding_no_pair(rules: StrategicHintRules, ctx: GameContext,
 			has_building = has_building or is_own
 			var males := 0
 			var females := 0
+			var young_males := 0
+			var young_females := 0
 			for animal in DomesticAnimalService.get_kept_animals(game_data, building.id):
 				if animal.species != species or animal.slaughter_requested:
 					continue
+				var adult_then := animal.get_age_band(birth_day, wild_rules) == GameTypes.AgeBand.ADULT
 				if animal.is_male:
-					males += 1
-				else:
+					if adult_then:
+						males += 1
+					else:
+						young_males += 1
+				elif adult_then:
 					females += 1
+				else:
+					young_females += 1
 			if males > 0 and females > 0:
 				has_pair = true
 				break
 			if is_own:
 				any_male = any_male or males > 0
 				any_female = any_female or females > 0
+				young_male = young_male or young_males > 0
+				young_female = young_female or young_females > 0
 		if not has_building or has_pair:
 			continue
+		var has_male := any_male or young_male
+		var has_female := any_female or young_female
 		var case := "empty"
 		if any_male and any_female:
 			case = "split"
-		elif any_male:
+		elif has_male and has_female:
+			case = "young_male" if not any_male else "young_female"
+		elif has_male:
 			case = "no_female"
-		elif any_female:
+		elif has_female:
 			case = "no_male"
-		entries.append({"species": species, "rules": building_rules, "case": case, "season": wild_rules.birth_season})
+		entries.append({"species": species, "rules": building_rules, "case": case, "season": wild_rules.birth_season,
+			"interval": domestic_rules.litter_interval_days if domestic_rules != null and domestic_rules.litters_per_year > 1 else 0})
 	if entries.is_empty():
 		if not force:
 			return {}
@@ -466,11 +511,14 @@ static func _build_breeding_no_pair(rules: StrategicHintRules, ctx: GameContext,
 			"species": KeptAnimalService.species_display_name(species, false),
 			"wild": KeptAnimalService.species_display_name(species, true),
 			"season": _season_name(int(entry["season"])),
+			"interval": int(entry.get("interval", 0)),
 		}
 		var case_key := BREEDING_NO_PAIR_KEY_PREFIX + String(entry["case"]) + "_"
 		paragraphs.append(_translate_or(case_key + species, case_key + "other", params))
 		tips.append(_translate_or(BREEDING_NO_PAIR_KEY_PREFIX + "tip_capture_" + species, BREEDING_NO_PAIR_KEY_PREFIX + "tip_capture_other", params))
-		tips.append(_translate_or(BREEDING_NO_PAIR_KEY_PREFIX + "tip_season_" + species, BREEDING_NO_PAIR_KEY_PREFIX + "tip_season_other", params))
+		# Più cucciolate all'anno (2026-12-13): il testo con l'intervallo.
+		var season_key := BREEDING_NO_PAIR_KEY_PREFIX + ("tip_season_multi_" if int(params["interval"]) > 0 else "tip_season_")
+		tips.append(_translate_or(season_key + species, season_key + "other", params))
 	if entries.size() == 1:
 		hint["title"] = TranslationServer.translate(BREEDING_NO_PAIR_KEY_PREFIX + "title_one").format({"building": _building_name_of(entries[0])})
 	hint["paragraphs"] = paragraphs
@@ -872,7 +920,7 @@ static func _build_no_time_to_think(rules: StrategicHintRules, ctx: GameContext,
 
 # "Tettoia delle gabbie piena": una tettoia delle gabbie (non allevamento, non recinto degli animali grossi) di una specie
 # non ancora addomesticata ha al massimo CAGE_SHELTER_MAX_FREE_PLACES posti liberi e mancano al più
-# CAGE_SHELTER_WARNING_DAYS giorni alle nascite (primo giorno della birth_season della selvatica): i piccoli che non ci
+# CAGE_SHELTER_WARNING_DAYS giorni alle prossime nascite (DomesticAnimalLifeService.days_until_next_birth): i piccoli che non ci
 # stanno scappano e tolgono punti. Le tettoie con "Macella oltre" non contano (lì i piccoli entrano comunque). Un solo
 # avviso per tutte le specie in quella situazione; una volta l'anno (repeat_days).
 static func _build_cage_shelter_full(rules: StrategicHintRules, ctx: GameContext, force: bool) -> Dictionary:
@@ -894,8 +942,8 @@ static func _build_cage_shelter_full(rules: StrategicHintRules, ctx: GameContext
 			var wild_rules := DomesticAnimalCalculator.get_wild_rules(species)
 			if wild_rules == null:
 				continue
-			var birth_day := SeasonCalculator.get_season_day_range(wild_rules.birth_season).x
-			var days_left := posmod(birth_day - game_data.current_day, GameData.DAYS_PER_YEAR)
+			var days_left := DomesticAnimalLifeService.days_until_next_birth(DomesticAnimalCalculator.get_rules(species),
+					wild_rules, game_data.current_day, true)
 			if days_left <= 0 or days_left > CAGE_SHELTER_WARNING_DAYS:
 				continue
 			var display := KeptAnimalService.species_display_name(species, true)

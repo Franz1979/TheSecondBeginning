@@ -165,6 +165,8 @@ var is_suspendable: bool = false
 # attraversamento di bordo può scattare in QUALUNQUE momento futuro della sessione ricaricata,
 # non solo al momento di assign_task().
 var is_idle_activity: bool = false
+# Lavoro urgente (2026-12-13, TaskDefinition.is_urgent): il riposo di chi lo ha aperto finisce prima (RestAction). Salvato.
+var is_urgent: bool = false
 
 
 func _init(p_steps: Array[Action] = []) -> void:

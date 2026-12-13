@@ -1235,7 +1235,7 @@ func _steer_wander_detour(group: AnimalVisualGroup) -> void:
 
 
 func _check_wander_progress(group: AnimalVisualGroup, from_position: Vector2, step: float, delta: float) -> void:
-	if step <= 0.0 or not _is_behind_cluster(group):
+	if step <= 0.0 or group.wander_roam_timer > 0.0 or not _is_behind_cluster(group):
 		group.wander_stuck_time = 0.0
 		return
 	var center: Vector2 = (_clusters[group.cluster_index] as AnimalVisualGroup).position
@@ -1251,12 +1251,80 @@ func _check_wander_progress(group: AnimalVisualGroup, from_position: Vector2, st
 	if not group.wander_detour.is_empty():
 		group.wander_detour.pop_front()
 		return
-	var plan := PathfindingService.plan_waypoints(macro_coords, group.position, center)
-	group.wander_detour.assign(plan["path"])
-	group.wander_detour.push_front(group.position.floor() + Vector2(0.5, 0.5))
+	var route: Variant = _wander_route_to(group, center)
+	if route == null:
+		_rejoin_reachable_cluster(group)
+		return
+	_start_wander_detour(group, route)
 	if DebugLogging.ENABLED and DebugLogging.SHOW_ANIMAL_GO_TO_LOGS:
 		print("[ANIMAL WANDER] corpo %d fermo in %s lontano dal suo gruppetto: aggira l'ostacolo (%d punti)." % [
 			group.id, Vector2i(group.position.floor()), group.wander_detour.size()])
+
+
+# Percorso di aggiramento verso `goal` per chi gironzola (2026-12-13, richiesta utente — conigli incastrati contro la
+# zona degli edifici e il vallo), oppure null se chi gironzola non ci arriva. Prima il percorso era sulla griglia
+# normale e passava dentro la zona degli edifici, che per chi gironzola è un muro (_is_wander_blocked): ora usa la
+# griglia delle mandrie (_get_herd_zone_grid, zona più cara). Irraggiungibile se la meta è in un'altra regione
+# (plan_waypoints l'ha spostata), se un punto del percorso cade nella zona, o se senza punti la linea dritta è bloccata.
+func _wander_route_to(group: AnimalVisualGroup, goal: Vector2) -> Variant:
+	var plan := PathfindingService.plan_waypoints(macro_coords, group.position, goal, _get_herd_zone_grid())
+	if bool(plan["redirected"]):
+		return null
+	var route: Array[Vector2] = []
+	route.assign(plan["path"])
+	for point in route:
+		if _is_wander_blocked(Vector2i(point.floor())):
+			return null
+	if route.is_empty() and not _is_straight_wander_free(group.position, goal):
+		return null
+	return route
+
+
+# true se la linea dritta da `from` a `to` non entra in microcelle bloccate per chi gironzola (passi di mezza microcella).
+func _is_straight_wander_free(from: Vector2, to: Vector2) -> bool:
+	var from_cell := Vector2i(from.floor())
+	var samples := ceili(from.distance_to(to) / 0.5)
+	for i in range(1, samples + 1):
+		var microcell := Vector2i(from.lerp(to, float(i) / samples).floor())
+		if microcell != from_cell and _is_wander_blocked(microcell):
+			return false
+	return true
+
+
+func _start_wander_detour(group: AnimalVisualGroup, route: Array[Vector2]) -> void:
+	group.wander_detour.assign(route)
+	group.wander_detour.push_front(group.position.floor() + Vector2(0.5, 0.5))
+
+
+# Il centro del suo gruppetto è irraggiungibile (oltre il vallo, dietro il villaggio): passa al gruppetto raggiungibile
+# più vicino, provandone al massimo WANDER_REJOIN_MAX_TRIES in ordine di distanza; se nessuno va bene, gironzola libero
+# per WANDER_ROAM_DAYS senza il richiamo del centro, poi riprova da sé.
+const WANDER_REJOIN_MAX_TRIES: int = 4
+const WANDER_ROAM_DAYS: float = 2.0
+
+
+func _rejoin_reachable_cluster(group: AnimalVisualGroup) -> void:
+	var order: Array[int] = []
+	for c in range(_clusters.size()):
+		if c != group.cluster_index:
+			order.append(c)
+	order.sort_custom(func(a: int, b: int) -> bool:
+		return group.position.distance_squared_to(_clusters[a].position) < group.position.distance_squared_to(_clusters[b].position))
+	for i in range(mini(order.size(), WANDER_REJOIN_MAX_TRIES)):
+		var route: Variant = _wander_route_to(group, (_clusters[order[i]] as AnimalVisualGroup).position)
+		if route == null:
+			continue
+		group.cluster_index = order[i]
+		_start_wander_detour(group, route)
+		if DebugLogging.ENABLED and DebugLogging.SHOW_ANIMAL_GO_TO_LOGS:
+			print("[ANIMAL WANDER] corpo %d in %s: gruppetto irraggiungibile, passa al gruppetto %d." % [
+				group.id, Vector2i(group.position.floor()), order[i]])
+		return
+	group.wander_detour.clear()
+	group.wander_roam_timer = WANDER_ROAM_DAYS
+	if DebugLogging.ENABLED and DebugLogging.SHOW_ANIMAL_GO_TO_LOGS:
+		print("[ANIMAL WANDER] corpo %d in %s: nessun gruppetto raggiungibile, gironzola libero." % [
+			group.id, Vector2i(group.position.floor())])
 
 
 func _is_behind_cluster(group: AnimalVisualGroup) -> bool:
@@ -1346,12 +1414,18 @@ func _process(real_delta: float) -> void:
 			_step_behavior(group, delta)
 			_write_instance_transform(i, group)
 			continue
-		if _is_in_building_zone(Vector2i(group.position.floor())):
+		# Senza uscita raggiungibile (wander_roam_timer, vedi _walk_out_of_building_zone) gironzola dentro la zona.
+		var in_zone := _is_in_building_zone(Vector2i(group.position.floor()))
+		if in_zone and group.wander_roam_timer <= 0.0:
 			_walk_out_of_building_zone(group, delta)
 			_write_instance_transform(i, group)
 			continue
+		group.zone_exit_planned = false
 		group.direction = group.direction.rotated(randf_range(-turn_rate, turn_rate) * delta)
-		_apply_cluster_attraction(group, delta)
+		if group.wander_roam_timer > 0.0:
+			group.wander_roam_timer -= delta
+		else:
+			_apply_cluster_attraction(group, delta)
 		# Il disagio dei singoli individui non agisce qui a ogni frame: piega la direzione solo all'inizio di
 		# ogni balzo, dentro _update_group_phase (_apply_avoidance_on_hop).
 		_update_group_phase(group, delta)
@@ -1360,7 +1434,7 @@ func _process(real_delta: float) -> void:
 			var gait_speed := hop_speed if group.running_phase else hop_speed * walk_speed_fraction
 			var step := gait_speed * _wounded_speed_factor(group) * delta
 			var from_position := group.position
-			_move_with_collision(group, group.direction * step, true)
+			_move_with_collision(group, group.direction * step, not in_zone)
 			_check_wander_progress(group, from_position, step, delta)
 		_write_instance_transform(i, group)
 
@@ -1823,20 +1897,78 @@ func _is_wander_blocked(microcell: Vector2i) -> bool:
 	return _is_in_building_zone(microcell) or (blocked_test.is_valid() and bool(blocked_test.call(microcell)))
 
 
-# Chi si trova dentro la zona (edificio appena finito, fine di una fuga, arrivo a piedi) ne esce subito, di corsa, in
-# direzione opposta agli edifici entro il raggio: i più vicini contano di più, così tra due zone non resta a far la spola.
+# Chi si trova dentro la zona (edificio appena finito, fine di una fuga, arrivo a piedi) ne esce subito, di corsa.
+# Con un percorso (2026-12-13, richiesta utente — conigli inchiodati tra vallo e conigliera): prima andava dritto in
+# direzione opposta agli edifici entro il raggio, e dove le spinte si annullavano o un ostacolo era in mezzo restava
+# fermo o faceva la spola per sempre. Ora va al punto fuori dalla zona più vicino che può raggiungere (stessa regione),
+# lungo il percorso degli animali; se non avanza per GO_TO_BLOCKED_HOPS balzi ripianifica; se non c'è nessuna uscita
+# raggiungibile gironzola dentro la zona per WANDER_ROAM_DAYS, poi riprova.
 func _walk_out_of_building_zone(group: AnimalVisualGroup, delta: float) -> void:
-	var away := Vector2.ZERO
-	for building_position: Vector2 in _cluster_avoid_buildings:
-		var offset := group.position - building_position
-		var distance := offset.length()
-		if distance <= building_avoidance_radius and distance > 0.001:
-			away += offset / distance * (building_avoidance_radius - distance + 1.0)
-	if away.length_squared() > 0.000001:
-		group.direction = away.normalized()
+	if not group.zone_exit_planned or group.zone_exit_revision != _building_zone_revision:
+		if not _plan_zone_exit(group):
+			group.wander_roam_timer = WANDER_ROAM_DAYS
+			if DebugLogging.ENABLED and DebugLogging.SHOW_ANIMAL_GO_TO_LOGS:
+				print("[ANIMAL ZONE] corpo %d in %s: nessuna uscita raggiungibile dalla zona degli edifici, gironzola." % [
+					group.id, Vector2i(group.position.floor())])
+			return
+	while not group.zone_exit_path.is_empty() \
+			and group.position.distance_to(group.zone_exit_path[0]) <= PathfindingService.WAYPOINT_REACH_DISTANCE:
+		group.zone_exit_path.pop_front()
+	var goal: Vector2 = group.zone_exit_path[0] if not group.zone_exit_path.is_empty() else group.zone_exit_target
+	var to_goal := goal - group.position
+	var distance := to_goal.length()
+	if distance > 0.000001:
+		group.direction = to_goal / distance
 	# Prede grosse al passo (2026-11-11): uscire dalla zona degli edifici non è un pericolo. Le piccole corrono come prima.
 	var speed_fraction := walk_speed_fraction if _is_big_prey else 1.0
-	_move_with_collision(group, group.direction * hop_speed * speed_fraction * _wounded_speed_factor(group) * delta)
+	var step := minf(hop_speed * speed_fraction * _wounded_speed_factor(group) * delta, distance)
+	if step <= 0.0:
+		group.zone_exit_planned = false
+		return
+	_move_with_collision(group, group.direction * step)
+	if distance - goal.distance_to(group.position) >= step * GO_TO_BLOCKED_PROGRESS_RATIO:
+		group.zone_exit_stuck_time = 0.0
+		return
+	group.zone_exit_stuck_time += delta
+	if group.zone_exit_stuck_time >= hop_duration_max * GO_TO_BLOCKED_HOPS:
+		group.zone_exit_stuck_time = 0.0
+		group.zone_exit_planned = false
+
+
+# Pianifica l'uscita dalla zona: true se ha trovato un punto fuori dalla zona raggiungibile e il percorso per andarci.
+func _plan_zone_exit(group: AnimalVisualGroup) -> bool:
+	group.zone_exit_planned = true
+	group.zone_exit_revision = _building_zone_revision
+	group.zone_exit_stuck_time = 0.0
+	group.zone_exit_path.clear()
+	var exit := _reachable_zone_exit(group.position)
+	if exit.x < 0.0:
+		return false
+	var plan := PathfindingService.plan_waypoints(macro_coords, group.position, exit)
+	group.zone_exit_target = plan["target"]
+	group.zone_exit_path.assign(plan["path"])
+	# Da un punto qualunque della microcella la linea verso il primo punto può tagliare un ostacolo: prima il centro.
+	group.zone_exit_path.push_front(group.position.floor() + Vector2(0.5, 0.5))
+	return true
+
+
+# Come _out_of_building_zone, ma solo punti liberi nella stessa regione di `point` (raggiungibili a piedi); (-1, -1) se
+# non ce n'è nessuno. Senza griglia della cella vale ogni punto libero, come prima.
+func _reachable_zone_exit(point: Vector2) -> Vector2:
+	var cell := PathfindingService.get_live_cell(macro_coords)
+	var from := Vector2i(point.floor())
+	var distance := ZONE_EXIT_SEARCH_STEP
+	while distance < World.WIDTH:
+		for angle_index in range(ZONE_EXIT_SEARCH_ANGLES):
+			var candidate := _clamp_to_cell(point + Vector2.from_angle(TAU * angle_index / ZONE_EXIT_SEARCH_ANGLES) * distance)
+			var microcell := Vector2i(candidate.floor())
+			if _is_wander_blocked(microcell):
+				continue
+			if cell != null and not PathfindingService.is_reachable(cell, from, microcell):
+				continue
+			return Vector2(microcell) + Vector2(0.5, 0.5)
+		distance += ZONE_EXIT_SEARCH_STEP
+	return Vector2(-1.0, -1.0)
 
 
 # Raggio della zona da evitare per i centri dei gruppetti, in microcelle (0 = nessuna zona).

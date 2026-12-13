@@ -103,7 +103,9 @@ static func ignite(ctx: GameContext, building: Building, now: float, effects: Ga
 		_seen_at_ignition[building.id] = band_party_id
 	DebugLogging.print_fire("[FIRE] %s #%d prende fuoco (%s): brucerà tutto in %.1f giorni se nessuno lo spegne." % [
 		building.get_display_name(), building.id, reason, _burn_days(building)])
-	ChronicleService.on_building_fire(ctx.game_data, building, band_party_id)  # Storia della partita (M8).
+	# Storia della partita (M8). Senza contesto (banda che incendia andandosene, BandRaidService.burn_on_leave): la storia
+	# non annota gli incendi della banda, quindi game_data non serve.
+	ChronicleService.on_building_fire(ctx.game_data if ctx != null else null, building, band_party_id)
 	effects.refresh_building_cell(building)
 	return true
 

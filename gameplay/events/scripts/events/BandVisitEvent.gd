@@ -42,9 +42,12 @@ const ERA_MIN_WEAPONS: Dictionary = {
 	"paleolithic": ["wooden_spear", "stone_knife"],
 	"neolithic": ["wooden_spear", "stone_knife", "stone_axe", "bow", "stone_spear"],
 }
-# Prova della banda che non tratta (2026-12-13, richiesta utente): lanciata dalla barra di debug arriva sempre bellicosa
-# e affamata (BandTalkService.refuses_talk). Il sorteggio automatico non cambia. Da rimettere a false dopo le prove.
-const DEBUG_FORCE_NO_TALK: bool = true
+# Prove (2026-12-13, richiesta utente): la banda lanciata dalla barra di debug arriva come scelto qui; il sorteggio
+# automatico non cambia. "" = normale; DEBUG_BAND_NO_TALK = bellicosa e affamata (BandTalkService.refuses_talk, passo 1);
+# DEBUG_BAND_DESPERATE = disperata e neutrale (tratta e chiede tutto il cibo, passo 2). Da rimettere a "" dopo le prove.
+const DEBUG_BAND_NO_TALK := "no_talk"
+const DEBUG_BAND_DESPERATE := "desperate"
+const DEBUG_FORCE_BAND: String = ""
 const STEP_AHEAD_CHANCE: float = 0.25
 const STEP_AHEAD_WEIGHT: float = 8.0
 # Fame (2026-12-03, richiesta utente): tirata all'arrivo, fissa per tutta la sosta (non cresce aspettando). Stagione ->
@@ -65,29 +68,49 @@ func apply(context: RandomEventContext) -> bool:
 		if DebugLogging.ENABLED:
 			print("[BAND] Nessun centro del villaggio completo: la banda non arriva.")
 		return false
+	# Ritorno di una banda che ha già preso qualcosa (2026-12-13, BandReturnService): stessi uomini; una banda alla volta.
+	var returning := BandReturnService.return_params(context.params)
+	if not returning.is_empty() and BandReturnService.has_band_present(context.game_data):
+		BandReturnService.postpone(context.game_data, returning)
+		return false
 	var adults := count_fighting_adults(context)
-	var size := roll_band_size(adults)
 	var band: Array[Dictionary] = []
-	var age_range := _young_age_range(context.game_data)
-	var known := BandVisitService.known_weapons(context.human_folk,
-		BandVisitService.village_tool_pool(context.world, context.human_individuals))
-	var weights := roll_band_weights(allowed_weapon_weights(known, context.game_data.current_era_name))
-	for i in range(size):
-		band.append({"age": randi_range(age_range.x, age_range.y), "weapon": roll_weapon(weights)})
+	if not returning.is_empty():
+		band = BandReturnService.return_band(returning)
+	if band.is_empty():
+		returning = {}
+		var new_size := roll_band_size(adults)
+		var age_range := _young_age_range(context.game_data)
+		var known := BandVisitService.known_weapons(context.human_folk,
+			BandVisitService.village_tool_pool(context.world, context.human_individuals))
+		var weights := roll_band_weights(allowed_weapon_weights(known, context.game_data.current_era_name))
+		for i in range(new_size):
+			band.append({"age": randi_range(age_range.x, age_range.y), "weapon": roll_weapon(weights)})
+	var size := band.size()
 	var party := VisitorService.spawn_party(context.game_data, context.world, center, VisitorTypes.PartyType.BAND,
 		VisitorService.build_band_members(band))
 	if party == null:
 		if DebugLogging.ENABLED:
 			print("[BAND] Nessuna microcella di bordo raggiungibile: la banda non arriva.")
 		return false
+	if returning.is_empty():
+		party.band_name = BandReturnService.pick_name(context.game_data)
+	else:
+		party.band_name = String(returning.get("name", ""))
+		party.band_name_known = true
+		party.band_rewarded = int(returning.get("rewarded", 0))
 	party.band_hunger = roll_hunger(SeasonCalculator.get_season_for_day(context.game_data.current_day))
 	var strength_tier := BandVisitService.strength_tier(party, context.game_data, context.world, context.human_individuals)
 	party.band_nature = roll_nature()
-	if DEBUG_FORCE_NO_TALK and bool(context.params.get(RandomEventService.PARAM_FROM_DEBUG, false)):
-		party.band_nature = VisitorTypes.BandNature.WARLIKE
-		if party.band_hunger == VisitorTypes.BandHunger.FED:
-			party.band_hunger = VisitorTypes.BandHunger.HUNGRY
-	party.band_attitude = attitude_score(strength_tier, party.band_hunger, party.band_nature)
+	if bool(context.params.get(RandomEventService.PARAM_FROM_DEBUG, false)):
+		if DEBUG_FORCE_BAND == DEBUG_BAND_NO_TALK:
+			party.band_nature = VisitorTypes.BandNature.WARLIKE
+			if party.band_hunger == VisitorTypes.BandHunger.FED:
+				party.band_hunger = VisitorTypes.BandHunger.HUNGRY
+		elif DEBUG_FORCE_BAND == DEBUG_BAND_DESPERATE:
+			party.band_nature = VisitorTypes.BandNature.NEUTRAL
+			party.band_hunger = VisitorTypes.BandHunger.DESPERATE
+	party.band_attitude = attitude_score(party.band_hunger, party.band_nature)
 	# Storico (2026-12-04, pannello militare): annotata da subito, completata quando se ne va.
 	BandHistoryService.record_arrival(context.game_data, party, strength_tier)
 	if DebugLogging.ENABLED:
@@ -121,8 +144,9 @@ static func roll_band_size(adults: int) -> int:
 
 # Indole e atteggiamento (2026-12-03, richiesta utente — prima un solo "umore" col carattere a caso dentro): l'indole è la
 # natura della banda, a caso (NATURE_CHANCES, nell'ordine di VisitorTypes.BandNature); l'atteggiamento all'arrivo è un
-# punteggio = forza rispetto al villaggio (-1/0/+1, BandVisitService.strength_tier) + fame (ATTITUDE_FROM_HUNGER) + indole
-# (ATTITUDE_FROM_NATURE). Le fasce a parole e l'attacco a fine sosta: BandVisitService.
+# punteggio = fame (ATTITUDE_FROM_HUNGER) + indole (ATTITUDE_FROM_NATURE). Dal 2026-12-13 (richiesta utente — la banda non
+# conosce le nostre forze) la forza rispetto al villaggio non conta più: la forza le si fa vedere con "Mostrati in forze".
+# Le fasce a parole e l'attacco a fine sosta: BandVisitService.
 const NATURE_CHANCES := [0.25, 0.5, 0.25]
 const ATTITUDE_FROM_HUNGER := [0, 1, 2]
 const ATTITUDE_FROM_NATURE := [-1, 0, 1]
@@ -137,8 +161,8 @@ static func roll_nature() -> int:
 	return VisitorTypes.BandNature.NEUTRAL
 
 
-static func attitude_score(strength_tier: int, hunger: int, nature: int) -> int:
-	var score := strength_tier
+static func attitude_score(hunger: int, nature: int) -> int:
+	var score := 0
 	if hunger >= 0 and hunger < ATTITUDE_FROM_HUNGER.size():
 		score += int(ATTITUDE_FROM_HUNGER[hunger])
 	if nature >= 0 and nature < ATTITUDE_FROM_NATURE.size():

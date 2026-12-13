@@ -87,6 +87,17 @@ var behavior_replan_via_center: bool = false
 # AnimalGroupRenderer._steer_wander_detour / _check_wander_progress.
 var wander_stuck_time: float = 0.0
 var wander_detour: Array[Vector2] = []
+# Centro del gruppetto irraggiungibile e nessun altro a portata (2026-12-13, conigli incastrati contro la zona degli
+# edifici e il vallo): giorni di gioco in cui gironzola senza il richiamo del centro. Vedi
+# AnimalGroupRenderer._rejoin_reachable_cluster.
+var wander_roam_timer: float = 0.0
+# Uscita dalla zona degli edifici con un percorso (2026-12-13, stessa richiesta): punto fuori dalla zona, percorso,
+# revisione della zona per cui è pianificato, tempo senza avvicinarsi. Vedi AnimalGroupRenderer._walk_out_of_building_zone.
+var zone_exit_planned: bool = false
+var zone_exit_target: Vector2 = Vector2.ZERO
+var zone_exit_path: Array[Vector2] = []
+var zone_exit_revision: int = -1
+var zone_exit_stuck_time: float = 0.0
 # STAND_AROUND: punto dell'anello verso cui sta andando e punto verso cui si gira da fermo (di norma il centro).
 var behavior_stand_point: Vector2 = Vector2.ZERO
 var behavior_look_point: Vector2 = Vector2.ZERO

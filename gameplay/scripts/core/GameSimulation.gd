@@ -278,6 +278,8 @@ func tick_frame(real_delta: float, game_delta: float, is_playing: bool, focus: H
 				# I rapiti escono dal villaggio con la banda (2026-12-07, stato "rapito").
 				BandRaidService.lose_captives(party, individuals)
 				BandRaidService.raid_left(party)
+				# Ha preso qualcosa: tornerà (2026-12-13, BandReturnService).
+				BandReturnService.on_band_left(party, game_data)
 				# Chi era scappato dai razziatori riprende il lavoro (2026-12-04).
 				DangerFleeService.end_danger(individuals, BandRaidService.danger_id(party))
 				# Chi aspettava che la banda passasse (2026-12-07, BandRaidService.keep_clear).
@@ -469,6 +471,8 @@ static func tick_second(ctx: GameContext, now: float, effects: GameEffects) -> v
 	VisitorService.tick_blocked(ctx.game_data, ctx.world, now, effects)
 	# Banda ferma a distanza dal villaggio (2026-12-01): avviso, momento di partenza, poi riparte.
 	BandVisitService.tick(ctx.game_data, ctx.world, now, effects, ctx.individuals)
+	# Casse di spedizione (2026-12-13): merce promessa fuori dal magazzino, ritorno a fine accordo, consegne chiuse.
+	ShippingCrateService.sync(ctx.world, ctx.game_data, ctx.individuals)
 	# Banda in sosta (2026-12-07): nessuno le sta entro 5 microcelle, niente lavori lì vicino.
 	BandRaidService.keep_clear_of_camp(ctx, effects)
 	# Ferite gravi (2026-12-07, passo 2b.4): un giorno sotto il 20% senza medicare = morto per le ferite.

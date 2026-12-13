@@ -244,4 +244,7 @@ enum ToolCategory {
 	# LEADING (2026-11-18, richiesta utente — cavezza, halter.tres) aggiunta IN FONDO, stesso motivo: condurre a piedi un
 	# animale vivo (dall'imbuto al recinto, poi alla stalla). Nessuna Action la richiede ancora.
 	LEADING,
+	# SPINNING (2026-12-13, richiesta utente — fuso, spindle.tres, Filatura) aggiunta IN FONDO, stesso motivo: filare la
+	# fibra di lino al Filatoio. Nessuna Action la richiede: solo la ricetta del filo di lino.
+	SPINNING,
 }

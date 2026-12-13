@@ -2229,6 +2229,9 @@ idea_village_defense_description,"Dopo che una banda ci ha portato via il frutto
 idea_fortifications,Fortificazioni
 idea_fortifications_summary,"Sblocca la palizzata, il cancello e lo sbarramento sul ruscello."
 idea_fortifications_description,"Chi ha imparato a difendersi capisce che un recinto di pali robusti tiene lontani i predoni meglio di qualunque guardia."
+idea_defensive_works,Opere di difesa
+idea_defensive_works_summary,"Mura più solide e un posto in alto da cui difenderle."
+idea_defensive_works_description,"Un villaggio che resta nello stesso posto per tante stagioni impara a rinforzare la sua cinta con le pietre e a costruire palchi da cui chiunque può colpire chi tenta di sfondarla."
 idea_advanced_traps,Trappole avanzate
 idea_advanced_traps_summary,"Recinti e trappole che prendono vivi gli animali grossi, da portare al recinto."
 idea_advanced_traps_description,"Chi sa già tenere e allevare gli animali piccoli capisce che anche una preda grossa può essere presa senza ucciderla. Con recinti a imbuto e trappole robuste gli animali grossi catturati vivi potranno essere tenuti e allevati."
@@ -2423,7 +2426,7 @@ build_bar_field_plot_tooltip,Appezzamento
 building_hay_meadow,Prato da foraggio
 build_bar_hay_meadow_tooltip,Prato da foraggio
 building_hay_meadow_plot,Appezzamento di prato
-build_bar_field_plot_description,"Una microcella di terra da dissodare accanto a un campo finito, per allargarlo: va messa a contatto con un lato del campo, dentro il quadrato di 5×5 che parte dal capanno, e mai tra due campi. Serve il piccone."
+build_bar_field_plot_description,"Allarga un campo o un prato da foraggio di una microcella. Mettilo attaccato a un lato.\n• Campo: entro 5×5 dal capanno, serve il piccone.\n• Prato: entro 10×10 dal capanno, bastano 4 bastoni."
 building_farmer_hut,Capanna degli attrezzi agricoli
 build_bar_farmer_hut_tooltip,Capanna degli attrezzi agricoli
 build_bar_farmer_hut_description,"Capanna di legno col tetto di frasche dove si fanno gli attrezzi per coltivare: il bastone da scavo e il falcetto."
@@ -2467,6 +2470,7 @@ carried_resource_tooltip_flax_rope,Corda di lino
 carried_resource_tooltip_flax_seeds,Semi di lino
 carried_resource_tooltip_flax_fiber,Fibra di lino
 carried_resource_tooltip_flax_thread,Filo di lino
+carried_resource_tooltip_spindle,Fuso
 domestic_plant_flax,Lino
 domestic_plant_meadow,Prato da fieno
 wild_plant_flax,Lino selvatico
@@ -2494,6 +2498,7 @@ carried_resource_tooltip_saddle_quern,Macina a sella
 tool_category_sowing,semina
 tool_category_reaping,mietitura
 tool_category_leading,conduzione
+tool_category_spinning,filatura
 building_crop_species,Coltura:
 building_crop_species_none,Nessuna
 building_crop_species_tooltip,"Specie da seminare qui, una sola. Si sceglie tra le piante già raccolte almeno una volta, anche senza semi nei vasi: la semina aspetterà i semi."
@@ -2795,14 +2800,14 @@ advice_homeless_domestic_animals_tip_build_chicken_coop,Costruisci un Pollaio: i
 advice_homeless_domestic_animals_tip_build_other,Costruisci: {building}. I piccoli domestici ci verranno portati da soli e la tettoia si libererà per nuove catture.
 advice_breeding_no_pair_title,Allevamenti senza cucciolate
 advice_breeding_no_pair_title_one,{building} senza cucciolate
-advice_breeding_no_pair_empty_domestic_rabbit,La conigliera è vuota e nella tettoia delle gabbie non c'è una coppia di conigli: quest'anno non nasceranno conigli domestici.
-advice_breeding_no_pair_no_male_domestic_rabbit,Nella conigliera manca un maschio e nella tettoia delle gabbie non c'è una coppia di conigli: quest'anno non nasceranno conigli domestici.
-advice_breeding_no_pair_no_female_domestic_rabbit,Nella conigliera manca una femmina e nella tettoia delle gabbie non c'è una coppia di conigli: quest'anno non nasceranno conigli domestici.
-advice_breeding_no_pair_split_domestic_rabbit,Maschi e femmine stanno in conigliere diverse e nella tettoia delle gabbie non c'è una coppia di conigli: quest'anno non nasceranno conigli domestici.
-advice_breeding_no_pair_empty_chicken,Il pollaio è vuoto e nella tettoia delle gabbie non c'è una coppia di galli selvatici: quest'anno non nasceranno pulcini.
-advice_breeding_no_pair_no_male_chicken,Nel pollaio manca un gallo e nella tettoia delle gabbie non c'è una coppia di galli selvatici: quest'anno non nasceranno pulcini.
-advice_breeding_no_pair_no_female_chicken,Nel pollaio manca una gallina e nella tettoia delle gabbie non c'è una coppia di galli selvatici: quest'anno non nasceranno pulcini.
-advice_breeding_no_pair_split_chicken,Galli e galline stanno in pollai diversi e nella tettoia delle gabbie non c'è una coppia di galli selvatici: quest'anno non nasceranno pulcini.
+advice_breeding_no_pair_empty_domestic_rabbit,La conigliera è vuota e nella tettoia delle gabbie non c'è una coppia di conigli: alle prossime cucciolate non nasceranno conigli domestici.
+advice_breeding_no_pair_no_male_domestic_rabbit,Nella conigliera manca un maschio e nella tettoia delle gabbie non c'è una coppia di conigli: alle prossime cucciolate non nasceranno conigli domestici.
+advice_breeding_no_pair_no_female_domestic_rabbit,Nella conigliera manca una femmina e nella tettoia delle gabbie non c'è una coppia di conigli: alle prossime cucciolate non nasceranno conigli domestici.
+advice_breeding_no_pair_split_domestic_rabbit,Maschi e femmine stanno in conigliere diverse e nella tettoia delle gabbie non c'è una coppia di conigli: alle prossime cucciolate non nasceranno conigli domestici.
+advice_breeding_no_pair_empty_chicken,Il pollaio è vuoto e nella tettoia delle gabbie non c'è una coppia di galli selvatici: alle prossime covate non nasceranno pulcini.
+advice_breeding_no_pair_no_male_chicken,Nel pollaio manca un gallo e nella tettoia delle gabbie non c'è una coppia di galli selvatici: alle prossime covate non nasceranno pulcini.
+advice_breeding_no_pair_no_female_chicken,Nel pollaio manca una gallina e nella tettoia delle gabbie non c'è una coppia di galli selvatici: alle prossime covate non nasceranno pulcini.
+advice_breeding_no_pair_split_chicken,Galli e galline stanno in pollai diversi e nella tettoia delle gabbie non c'è una coppia di galli selvatici: alle prossime covate non nasceranno pulcini.
 advice_breeding_no_pair_empty_other,{building}: è vuoto e nella tettoia delle gabbie non c'è una coppia ({wild}): quest'anno non nasceranno piccoli domestici.
 advice_breeding_no_pair_no_male_other,{building}: manca un maschio e nella tettoia delle gabbie non c'è una coppia ({wild}): quest'anno non nasceranno piccoli domestici.
 advice_breeding_no_pair_no_female_other,{building}: manca una femmina e nella tettoia delle gabbie non c'è una coppia ({wild}): quest'anno non nasceranno piccoli domestici.
@@ -2813,6 +2818,15 @@ advice_breeding_no_pair_tip_capture_other,Cattura vivi maschi e femmine ({wild})
 advice_breeding_no_pair_tip_season_domestic_rabbit,Le cucciolate nascono il primo giorno di {season}: i conigli devono essere nella tettoia prima di allora.
 advice_breeding_no_pair_tip_season_chicken,I pulcini nascono il primo giorno di {season}: i galli selvatici devono essere nella tettoia prima di allora.
 advice_breeding_no_pair_tip_season_other,I piccoli nascono il primo giorno di {season}: gli animali devono essere nella tettoia prima di allora.
+advice_breeding_no_pair_young_male_domestic_rabbit,Nella conigliera non c'è ancora un maschio adulto: i giovani non saranno cresciuti in tempo e alle prossime cucciolate non nasceranno conigli domestici.
+advice_breeding_no_pair_young_female_domestic_rabbit,Nella conigliera non c'è ancora una femmina adulta: le giovani non saranno cresciute in tempo e alle prossime cucciolate non nasceranno conigli domestici.
+advice_breeding_no_pair_young_male_chicken,Nel pollaio non c'è ancora un gallo adulto: i giovani non saranno cresciuti in tempo e alle prossime covate non nasceranno pulcini.
+advice_breeding_no_pair_young_female_chicken,Nel pollaio non c'è ancora una gallina adulta: le giovani non saranno cresciute in tempo e alle prossime covate non nasceranno pulcini.
+advice_breeding_no_pair_young_male_other,{building}: non c'è ancora un maschio adulto e i giovani non saranno cresciuti in tempo: alle prossime nascite non nasceranno piccoli domestici.
+advice_breeding_no_pair_young_female_other,{building}: non c'è ancora una femmina adulta e le giovani non saranno cresciute in tempo: alle prossime nascite non nasceranno piccoli domestici.
+advice_breeding_no_pair_tip_season_multi_domestic_rabbit,In {season} le coniglie fanno più cucciolate, una dopo l'altra: i conigli devono essere nella tettoia prima che inizi.
+advice_breeding_no_pair_tip_season_multi_chicken,In {season} le galline fanno più covate, una dopo l'altra: i galli selvatici devono essere nella tettoia prima che inizi.
+advice_breeding_no_pair_tip_season_multi_other,In {season} nascono più cucciolate, una dopo l'altra: gli animali devono essere nella tettoia prima che inizi.
 advice_food_no_gather_zone_title,Cibo senza zone di raccolta
 advice_food_no_gather_zone_p1,Il cibo in deposito basta per circa {days} giorni (obiettivo {target}) e non c'è nessuna zona di raccolta dove trovarne: il magazzino non può mandare nessuno a raccogliere.
 advice_food_no_gather_zone_tip_draw,"Disegna una zona di raccolta dove ci sono bacche, frutta o funghi."
@@ -3005,7 +3019,7 @@ band_demand_refused_tooltip,"Avete già rifiutato."
 band_demand_give_missing,"Nei magazzini manca: {missing}."
 band_demand_accepted_line,"Abbiamo accettato: dobbiamo consegnare tutto entro {days} giorni, o si terranno quanto portato e attaccheranno."
 band_demand_close_accepted_tooltip,"Chiude la finestra. Le consegne si fanno coi lavori ""Porta alla banda"" nella lista dei lavori."
-notification_band_refused,"Abbiamo rifiutato: la banda è ostile, attaccherà tra {days} giorni."
+notification_band_refused,"Abbiamo rifiutato: la banda è ostile, ci attaccherà."
 notification_band_accepted,"Abbiamo accettato: portate alla banda quello che chiede entro {days} giorni."
 notification_band_tribute_half,"Restano {days} giorni per consegnare alla banda quello che chiede."
 notification_band_tribute_failed,"Non avete consegnato tutto: la banda si tiene quanto avete portato e attacca!"
@@ -3030,6 +3044,8 @@ military_status_none,Nessun militare pronto: il villaggio non ha ancora forze or
 military_events_empty,Non è ancora successo niente.
 military_event_year,Anno
 military_event_band_title,"Banda di {count} uomini, giorno {day}"
+military_event_band_name,"""{name}"""
+military_event_band_name_visit,"""{name}"", {visit}ª volta"
 military_event_band_present,"Una banda è ferma vicino al villaggio. Clicca per i dettagli."
 military_event_band_peace,"Una banda se n'è andata in pace. Clicca per i dettagli."
 military_event_band_raid,"Razzia. Clicca per i dettagli."
@@ -3155,11 +3171,14 @@ advice_capturable_species_idle_tip_make_zone,Crea una zona di lavoro con il lavo
 advice_capturable_species_idle_tip_set_number,"{trap}: nei depositi ce ne sono, ma nessuno li piazza. Alza il numero in una zona di lavoro con {job}, o la regola generale del WM."
 chronicle_year,Anno {year}
 chronicle_day,Giorno {day}
-chronicle_band_first_raid,Prima razzia: una banda di {members} uomini. {outcome}{details}
-chronicle_band_raid,Razzia di una banda di {members} uomini. {outcome}{details}
-chronicle_band_left,Banda di {members} uomini. {outcome}{details}
-chronicle_detail_loot,Bottino: {list}.
+chronicle_band_first_raid,Prima razzia: una banda di {members} uomini{name}. {outcome}{details}
+chronicle_band_raid,Razzia di una banda di {members} uomini{name}. {outcome}{details}
+chronicle_band_left,Banda di {members} uomini{name}. {outcome}{details}
+chronicle_detail_loot,Hanno preso merce.
 chronicle_detail_tribute,Tributo: {list}.
+chronicle_band_returned,"Sono tornati ""{name}"" ({visit}ª volta)."
+chronicle_detail_band_name,", ""{name}"""
+chronicle_detail_paid_times,Pagati per la {count}ª volta.
 chronicle_detail_burned,Incendiati: {list}.
 chronicle_detail_kidnapped,Rapiti: {list}.
 chronicle_detail_killed,Uccisi: {list}.
@@ -3307,7 +3326,7 @@ band_offer_cancel,Annulla
 band_offer_right_goods,È quello che vogliono: conta per intero.
 band_offer_wrong_goods,Non è quello che cercano adesso: conta per tre quarti del suo valore.
 notification_band_offer_accepted,La banda ha accettato l'offerta del capo: portate la merce entro {days} giorni.
-notification_band_offer_refused,La banda si è offesa per l'offerta del capo. Attaccheranno tra {days} giorni.
+notification_band_offer_refused,La banda si è offesa per l'offerta del capo: ci attaccherà.
 band_show_force_done,Vi siete già schierati davanti a questa banda.
 band_show_force_no_chief,Il villaggio non ha un capo.
 band_show_force_chief_unavailable,"Il capo non può guidare lo schieramento: è malato, lontano o impegnato."
@@ -3406,6 +3425,9 @@ notification_chief_hut_rebuilt,{village} ha di nuovo la Capanna del capo.
 advice_chief_hut_lost_title,Capanna del capo da ricostruire
 advice_chief_hut_lost_p1,"Capanna da ricostruire: {days} giorni. Se allo scadere non c'è una Capanna del capo finita, il villaggio resterà senza capo."
 advice_chief_hut_lost_tip_build,Piazza una nuova Capanna del capo e mettici i costruttori.
+advice_band_paid_again_title,La banda tornerà
+advice_band_paid_again_p1,"""{name}"" torneranno ancora, e chiederanno di più. Finché li paghi continueranno a tornare."
+advice_band_paid_again_tip_defend,Migliora le difese del villaggio per poterli respingere.
 notification_chief_hut_demolished,{village} vede buttare giù la Capanna del suo capo: fiducia nel capo e coesione calano.
 notification_chief_hut_expired,{village} è rimasto senza capo: la Capanna del capo non è stata ricostruita in tempo e {name} non guida più il villaggio. Costruite una nuova Capanna per eleggere un capo.
 chronicle_chief_end_no_hut,decaduto: Capanna del capo non ricostruita
@@ -3417,3 +3439,28 @@ task_chief_acclaim_name,Acclamazione del capo
 notification_band_arrived_no_talk,"Una banda bellicosa e affamata di {count} uomini armati è arrivata: non vogliono trattare."
 band_option_talk_no_talk,Sono bellicosi e hanno fame: non ascolteranno nessuno.
 band_no_talk_line,Non sono venuti a trattare.
+band_demand_food_days,"Se accettiamo ci restano {after} giorni di cibo (oggi {now})."
+notification_band_returned,"Sono tornati ""{name}"": li abbiamo già pagati {count} volte perché se ne andassero."
+notification_band_returned_no_talk,Non vogliono trattare.
+band_known_line,Li conosciamo: da noi hanno già preso qualcosa {count} volte. Chiedono di più.
+band_name_crow,Quelli del Corvo
+band_name_red_valley,La gente della Valle Rossa
+band_name_boar,Quelli del Cinghiale
+band_name_grey_wolf,Quelli del Lupo Grigio
+band_name_ash,La gente dei Frassini
+band_name_black_stone,Quelli della Pietra Nera
+band_name_falcon,Quelli del Falco
+band_name_marsh,La gente della Palude
+band_name_bear,Quelli dell'Orso
+band_name_long_river,La gente del Fiume Lungo
+band_name_deer,Quelli del Cervo
+band_name_burnt_hill,La gente del Colle Bruciato
+help_era_advancement_how,"Per entrare nel Neolitico servono due cose: completare tutte le idee del Paleolitico, comprese quelle che si scoprono soltanto, e avere almeno 50 abitanti. Fino ad allora le idee del Neolitico restano chiuse; nell'albero delle idee, selezionandone una, vedi cosa manca. Una volta raggiunta, l'Era resta tale anche se gli abitanti poi diminuiscono."
+tech_tree_era_locked,Si apre col {era}.
+tech_tree_era_missing_ideas,Idee ancora da completare: {ideas}
+tech_tree_era_missing_population,Abitanti: {count} su {required}
+notification_era_reached_title,Inizia il {era}
+notification_era_reached_line,Il tuo popolo entra nel {era}.
+notification_era_reached_ideas,Le idee della nuova era sono aperte: scegli la prossima da sviluppare.
+notification_era_reached_longevity,"Con condizioni di vita migliori, gli adulti maturi e gli anziani vivono più a lungo."
+chronicle_era_reached,Inizia il {era}.

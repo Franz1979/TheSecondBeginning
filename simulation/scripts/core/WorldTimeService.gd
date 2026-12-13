@@ -359,6 +359,8 @@ func _run_daily_building_resource_decay(world: World) -> Array:
 			continue
 		_advance_building_durability_decay(building)
 		var lost := ResourceDecayService.advance_building_decay(building)
+		# Casse di spedizione (2026-12-13): la merce promessa marcisce come quella in magazzino.
+		ShippingCrateService.advance_decay(building)
 		for loss in lost:
 			events.append({"building": building, "resource_name": loss["resource_name"], "quantity": loss["quantity"]})
 		# Avanzamento automatico (2026-10-03, essiccazione passo 2): dopo il deperimento, così il prodotto appena nato

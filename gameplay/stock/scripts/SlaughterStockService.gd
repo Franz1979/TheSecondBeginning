@@ -11,7 +11,9 @@ extends RefCounted
 #   chiusi e liberi (2026-11-16, richiesta utente: prima solo i chiusi), uno alla volta dall'edificio che ne ha di più; i
 #   liberi per ultimi. Il cane non ha soglia (solo le specie da recinto, KeptAnimalService.can_be_kept).
 # - Chi: i vecchi (dal più vecchio), poi i maschi adulti oltre il più giovane, poi i giovani maschi (dal più grande), poi le
-#   femmine adulte (dalla più vecchia). Le giovani femmine e un maschio adulto per tettoia restano sempre. Vecchi per primi
+#   giovani femmine oltre le YOUNG_FEMALES_KEPT più grandi (2026-12-13), poi le femmine adulte (dalla più vecchia). Le
+#   YOUNG_FEMALES_KEPT giovani femmine più grandi e MALES_KEPT maschi per tettoia restano sempre: gli adulti più giovani,
+#   completati con i giovani maschi più grandi (2026-12-13). Vecchi per primi
 #   dal 2026-11-17 (richiesta utente): non figliano più e morirebbero presto di vecchiaia, la carne si prende prima.
 # Senza stato.
 
@@ -126,6 +128,12 @@ static func _mark_one(free: Array, today: int) -> bool:
 	return true
 
 
+# Giovani femmine che non si segnano mai, per gruppo (tettoia o liberi di una specie): le più grandi.
+const YOUNG_FEMALES_KEPT := 2
+# Maschi che non si segnano mai, per gruppo: adulti (i più giovani), completati con i giovani più grandi.
+const MALES_KEPT := 2
+
+
 static func _pick(animals: Array, today: int) -> DomesticAnimal:
 	if animals.is_empty():
 		return null
@@ -133,6 +141,7 @@ static func _pick(animals: Array, today: int) -> DomesticAnimal:
 	var adult_males: Array[DomesticAnimal] = []
 	var old: Array[DomesticAnimal] = []
 	var young_males: Array[DomesticAnimal] = []
+	var young_females: Array[DomesticAnimal] = []
 	var adult_females: Array[DomesticAnimal] = []
 	for animal: DomesticAnimal in animals:
 		var band := int(animal.get_age_band(today, wild_rules)) if wild_rules != null else int(GameTypes.AgeBand.ADULT)
@@ -141,6 +150,8 @@ static func _pick(animals: Array, today: int) -> DomesticAnimal:
 		elif band == GameTypes.AgeBand.YOUNG:
 			if animal.is_male:
 				young_males.append(animal)
+			else:
+				young_females.append(animal)
 		elif animal.is_male:
 			adult_males.append(animal)
 		else:
@@ -148,14 +159,21 @@ static func _pick(animals: Array, today: int) -> DomesticAnimal:
 	# Dal più vecchio (nascita più lontana); tra i maschi adulti resta il più giovane.
 	var oldest_first := func(a: DomesticAnimal, b: DomesticAnimal) -> bool:
 		return a.birth_day < b.birth_day if a.birth_day != b.birth_day else a.id < b.id
-	for group in [adult_males, old, young_males, adult_females]:
+	for group in [adult_males, old, young_males, young_females, adult_females]:
 		(group as Array).sort_custom(oldest_first)
 	if not old.is_empty():
 		return old[0]
-	if adult_males.size() > 1:
+	# Maschi di riserva (2026-12-13, richiesta utente): restano MALES_KEPT maschi, prima gli adulti più giovani, poi i
+	# giovani più grandi per completare (crescendo diventano riproduttori).
+	if adult_males.size() > MALES_KEPT:
 		return adult_males[0]
-	if not young_males.is_empty():
-		return young_males[0]
+	var young_males_kept := maxi(MALES_KEPT - adult_males.size(), 0)
+	if young_males.size() > young_males_kept:
+		return young_males[young_males_kept]
+	# Giovani femmine (2026-12-13, richiesta utente): restano le YOUNG_FEMALES_KEPT più grandi, per il ricambio; delle altre
+	# prima la più grande.
+	if young_females.size() > YOUNG_FEMALES_KEPT:
+		return young_females[YOUNG_FEMALES_KEPT]
 	if not adult_females.is_empty():
 		return adult_females[0]
 	return null

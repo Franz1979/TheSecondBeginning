@@ -9,5 +9,7 @@
 [resource]
 script = ExtResource("1_def")
 task_name = "task_band_deliver_name"
+is_suspendable = true
+is_urgent = true
 steps = [ExtResource("2_walk_source"), ExtResource("3_retrieve"), ExtResource("4_walk_band"), ExtResource("5_deliver")]
 allowed_age_bands = Array[int]([3, 4, 5])

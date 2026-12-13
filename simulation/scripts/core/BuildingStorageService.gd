@@ -104,6 +104,13 @@ static func get_used_space(building: Building) -> float:
 		if resource_rules == null or StorageContainerService.uses_container(building, resource_rules):
 			continue
 		used += float(quantity) * resource_rules.space_per_unit
+	# Casse di spedizione (2026-12-13, ShippingCrateService): la merce promessa è ancora qui, occupa spazio.
+	var crated := ShippingCrateService.building_totals(building)
+	for resource_name in crated:
+		var crate_rules := CaloricCalculator.get_caloric_source_rules(String(resource_name))
+		if crate_rules == null or StorageContainerService.uses_container(building, crate_rules):
+			continue
+		used += float(crated[resource_name]) * crate_rules.space_per_unit
 	return used
 
 
@@ -147,9 +154,15 @@ static func get_slots_used(building: Building) -> int:
 	if building == null or building.rules == null:
 		return 0
 	var total := 0
-	for resource_name in building.stored_resources.keys():
-		var entry: Dictionary = building.stored_resources[resource_name]
-		var quantity: int = int(entry.get("quantity", 0))
+	# Casse di spedizione (2026-12-13, ShippingCrateService): la merce promessa conta negli slot della sua risorsa.
+	var crated := ShippingCrateService.building_totals(building)
+	var names: Array = building.stored_resources.keys()
+	for resource_name in crated:
+		if not building.stored_resources.has(resource_name):
+			names.append(resource_name)
+	for resource_name in names:
+		var entry: Dictionary = building.stored_resources.get(resource_name, {})
+		var quantity: int = int(entry.get("quantity", 0)) + int(crated.get(resource_name, 0))
 		if quantity <= 0:
 			continue
 		var resource_rules := CaloricCalculator.get_caloric_source_rules(String(resource_name))
@@ -527,13 +540,7 @@ static func withdraw_tool_units(building: Building, resource_name: String, quant
 		return units
 	if building.is_out_of_service():
 		return units
-	# Merce promessa a mercanti e banda (2026-12-12, PromisedGoodsService): anche gli attrezzi.
-	quantity_requested = PromisedGoodsService.cap(building, resource_name, quantity_requested)
-	if quantity_requested <= 0:
-		return units
-	units = _withdraw_tool_units_uncapped(building, resource_name, quantity_requested, fullest_first)
-	PromisedGoodsService.note_withdrawn(building, resource_name, units.size())
-	return units
+	return _withdraw_tool_units_uncapped(building, resource_name, quantity_requested, fullest_first)
 
 
 static func _withdraw_tool_units_uncapped(building: Building, resource_name: String, quantity_requested: int, fullest_first: bool) -> Array:
@@ -837,16 +844,45 @@ static func withdraw(building: Building, resource_name: String, quantity_request
 	# Deposito riservato agli eventi (2026-10-17): niente prelievi, lo consuma solo il rito (withdraw_stored).
 	if building == null or quantity_requested <= 0 or building.is_out_of_service() or is_event_only(building):
 		return 0
-	# Merce promessa a mercanti e banda (2026-12-12, PromisedGoodsService): si preleva solo quello che supera il prenotato.
-	quantity_requested = PromisedGoodsService.cap(building, resource_name, quantity_requested)
-	if quantity_requested <= 0:
-		return 0
 	var withdrawn := withdraw_stored(building, resource_name, quantity_requested)
 	withdrawn += ProductionService.withdraw_output(building, resource_name, quantity_requested - withdrawn)
 	if withdrawn > 0:
 		ProductionService.flush_output_to_storage(building)
-		PromisedGoodsService.note_withdrawn(building, resource_name, withdrawn)
 	return withdrawn
+
+
+# Rimette nel magazzino merce che era già dell'edificio (2026-12-13, casse di spedizione — ShippingCrateService): senza
+# i controlli di accettazione e di spazio di store(), perché lo spazio lo occupava già. Stessa fusione di store()
+# (deperimento medio, lotti, slot in essiccazione).
+static func put_back(building: Building, resource_name: String, quantity: int, decay_fraction: float) -> void:
+	if building == null or quantity <= 0:
+		return
+	var existing_entry: Dictionary = building.stored_resources.get(resource_name, {})
+	var lots: Array = []
+	if StoredLotService.uses_lots(resource_name):
+		lots = StoredLotService.get_lots(existing_entry)
+		StoredLotService.add(lots, quantity, decay_fraction)
+	var auto_slots: Array = []
+	if ProductionService.is_auto_progress_input(building, resource_name):
+		auto_slots = get_auto_slots(building, resource_name)
+		_add_auto_units(auto_slots, quantity, _units_per_slot_of(building, resource_name), 0.0)
+	_write_entry(building, resource_name, int(existing_entry.get("quantity", 0)) + quantity,
+		ToolInstance.merged_lot_decay(existing_entry, quantity, decay_fraction), ToolInstance.get_used_instances(existing_entry),
+		auto_slots, lots)
+
+
+# Come put_back, per un pezzo di attrezzo col suo stato: pieno = pezzo nuovo, altrimenti istanza usata.
+static func put_back_tool_instance(building: Building, resource_name: String, instance: Dictionary) -> void:
+	if building == null:
+		return
+	if ToolInstance.is_full(instance, ToolInstance.get_max_uses(resource_name)):
+		put_back(building, resource_name, 1, ToolInstance.get_decay_fraction(instance))
+		return
+	var entry: Dictionary = (building.stored_resources.get(resource_name, {}) as Dictionary).duplicate(true)
+	if not entry.has("decay_fraction"):
+		entry["decay_fraction"] = 0.0
+	ToolInstance.add_instance_to_entry(entry, instance)
+	building.stored_resources[resource_name] = entry
 
 
 # Quantità prelevabile di resource_name da `building`: stored_resources più il buffer di uscita della
@@ -857,9 +893,7 @@ static func get_available_quantity(building: Building, resource_name: String) ->
 	if building == null or building.is_out_of_service() or is_event_only(building):
 		return 0
 	var stored_entry: Dictionary = building.stored_resources.get(resource_name, {})
-	# Merce promessa a mercanti e banda (2026-12-12, PromisedGoodsService): solo quello che supera il prenotato.
-	return PromisedGoodsService.cap(building, resource_name,
-		int(stored_entry.get("quantity", 0)) + int(building.production_output.get(resource_name, 0)))
+	return int(stored_entry.get("quantity", 0)) + int(building.production_output.get(resource_name, 0))
 
 
 # --- PRELIEVI AUTOMATICI (2026-10-08, richiesta utente — regola unica degli edifici di produzione) ---

@@ -7983,8 +7983,13 @@ func _animal_disturbance_sources(coords: Vector2i) -> Dictionary:
 				continue
 			var local_center := Vector2(building.micro_x, building.micro_y) + Vector2(0.5, 0.5) + Vector2(building_macro - coords) * World.WIDTH
 			buildings.append(local_center)
-			if building.rules == null or building.rules.category != BuildingTypes.Category.MOVEMENT:
-				cluster_buildings.append(local_center)
+			# Mura (2026-12-13, richiesta utente — conigli incastrati dentro il vallo): come la terra battuta non fanno zona,
+			# restano solo muri da non attraversare; 53 pezzi di vallo riempivano di zona tutta l'area cintata.
+			if building.rules != null and building.rules.category == BuildingTypes.Category.MOVEMENT:
+				continue
+			if MicrocellObstacles.BARRIER_TYPES.has(building.building_type_name):
+				continue
+			cluster_buildings.append(local_center)
 	return {"humans": humans, "buildings": buildings, "cluster_buildings": cluster_buildings}
 
 
@@ -13126,6 +13131,34 @@ func _on_idea_completed(idea_id: String, granting_hint: DiscoveryHintRules = nul
 	if title != "":
 		section = {"trigger": DiscoveryTypes.TriggerType.IDEA_COMPLETED, "title": title, "lines": lines}
 	_queue_discovery(section)
+	# Passaggio d'Era (2026-12-13): l'ultima idea dell'Era può aprire la successiva.
+	_check_era_advance()
+
+
+# Passaggio d'Era (2026-12-13, richiesta utente — EraAdvanceService): tutte le idee dell'Era corrente completate e
+# abbastanza abitanti -> Era successiva, per sempre. Da _on_idea_completed e una volta al giorno (_on_day_advanced, per
+# la popolazione che cresce). Avviso come sezione del popup delle scoperte (sempre, è un momento grosso della partita),
+# che riapre l'albero delle idee con le idee nuove già aperte; riga nella Storia della partita; Era nel calendario.
+func _check_era_advance() -> void:
+	if human_folk == null or game_data == null:
+		return
+	var new_era := EraAdvanceService.try_advance(human_folk, game_data, human_individuals.size(), human_folk.human_rules_ref)
+	if new_era == "":
+		return
+	ChronicleService.on_era_reached(game_data, new_era)
+	_update_calendar_display()
+	var era_rules := EraCalculator.get_era_rules(new_era)
+	var era_display := tr(era_rules.display_name) if era_rules != null else new_era
+	var lines: Array[String] = [
+		tr("notification_era_reached_line").format({"era": era_display}),
+		tr("notification_era_reached_ideas"),
+		tr("notification_era_reached_longevity"),
+	]
+	_pending_discovery_close_actions[DiscoveryTypes.CloseAction.OPEN_TECH_TREE] = true
+	_queue_discovery({"trigger": DiscoveryTypes.TriggerType.IDEA_COMPLETED,
+		"title": tr("notification_era_reached_title").format({"era": era_display}), "lines": lines})
+	if tech_tree_panel.visible:
+		tech_tree_panel.refresh_content()
 
 
 # Attende che la coda di NotificationPopup si svuoti (il popup si nasconde da solo a coda finita,
@@ -20474,6 +20507,8 @@ func _on_day_advanced(checkpoint_ran: bool) -> void:
 	# Pulsante 🐾 visibile dalla prima visita del branco (2026-11-07, DomesticationPanel.is_available).
 	_refresh_domestication_button()
 	_refresh_military_tab()
+	# Passaggio d'Era (2026-12-13): la popolazione può aver raggiunto il minimo (nascite, famiglie accolte).
+	_check_era_advance()
 	# Refresh giornaliero del pannello individuo selezionato (2026-09-06, richiesta utente) — PRIMA
 	# dell'early-return sotto, stesso motivo di _maybe_prune_fog_of_war_memories sopra: deve girare
 	# anche nei giorni "vuoti" (nessun checkpoint/animali cambiati), non solo quando il resto della

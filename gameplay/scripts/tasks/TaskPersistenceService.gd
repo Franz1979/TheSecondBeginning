@@ -90,6 +90,7 @@ static func serialize_task(task: Task) -> Dictionary:
 		# bordo può scattare in qualunque istante futuro, anche dopo un reload, quindi va
 		# ricontrollato continuamente, non solo al momento di assign_task().
 		"is_idle_activity": task.is_idle_activity,
+		"is_urgent": task.is_urgent,
 	}
 
 
@@ -174,6 +175,7 @@ static func deserialize_task(data: Dictionary, macro_state: MacroCellState, worl
 	# is_idle_activity — STESSO trattamento .get() con default (false, "non è una task perditempo")
 	# di interrupt_priority/is_suspendable sopra.
 	task.is_idle_activity = bool(data.get("is_idle_activity", false))
+	task.is_urgent = bool(data.get("is_urgent", false))
 	return task
 
 

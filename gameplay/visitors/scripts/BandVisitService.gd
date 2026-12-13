@@ -340,6 +340,12 @@ static func describe(party: VisitorParty, game_data: GameData, world: World, ind
 		"show_force_called": BandShowForceService.was_called(party),
 		# Banda che non tratta (2026-12-13): Parlaci spento e una riga nella finestra.
 		"refuses_talk": BandTalkService.refuses_talk(party),
+		# Nome e ritorno (2026-12-13, BandReturnService): titolo della finestra e riga "Li conosciamo".
+		"name_text": BandReturnService.known_name_text(party),
+		"rewarded": party.band_rewarded,
+		# Giorni di cibo oggi e se accettiamo (2026-12-13, passo 2): solo dopo la richiesta e prima di accettare.
+		"food_days": BandTalkService.food_days(party, game_data, world, individuals)
+			if BandTalkService.has_talked(party) and not BandTalkService.is_accepted(party) else [],
 	}
 
 
@@ -536,7 +542,15 @@ static func tick(game_data: GameData, world: World, now: float, effects: GameEff
 				print("[BAND] Banda #%d resta %.1f giorni (partenza al giorno %.2f)." % [party.id, stay_days, party.depart_day])
 			if arrival_emitter.is_valid():
 				arrival_emitter.call(party)
-			if effects != null and no_talk:
+			if effects != null and party.band_rewarded > 0:
+				# Ritorno (2026-12-13, BandReturnService): il nome e quante volte ha preso qualcosa; rosso se non tratta.
+				var returned_text := GameContext.tr_text("notification_band_returned").format({
+					"name": GameContext.tr_text(party.band_name), "count": party.band_rewarded})
+				if no_talk:
+					returned_text += " " + GameContext.tr_text("notification_band_returned_no_talk")
+				effects.notify(NotificationTypes.NotificationPopupType.BAND_ATTACK if no_talk
+					else NotificationTypes.NotificationPopupType.BAND_ARRIVED, returned_text, false, NotificationTypes.target_party(party.id))
+			elif effects != null and no_talk:
 				# Banda che non tratta (2026-12-13): avviso rosso (pericolo) al posto di quello d'arrivo.
 				effects.notify(NotificationTypes.NotificationPopupType.BAND_ATTACK,
 					GameContext.tr_text("notification_band_arrived_no_talk").format({"count": party.members.size()}), false,
