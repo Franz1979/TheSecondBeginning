@@ -8,7 +8,7 @@ extends RandomEvent
 # giorni e ripartono. Le merci si sorteggiano all'arrivo (MerchantVisitService.roll_goods). Nessun popup né notifica per
 # ora: si vedono sulla mappa e nelle righe [MERCHANT] (DebugLogging.SHOW_MERCHANT_LOGS).
 #
-# Probabilità a fasce di abitanti nel .tres (2026-11-29, richiesta utente: 0 sotto i 10, 10% sotto i 20, 20% fino a 29, 30% fino a 49, 40% fino a 74, 45% fino a 99, 50% da 100; moltiplicatori più avanti), categoria "merchants" senza
+# Probabilità a fasce di abitanti nel .tres (2026-11-29, richiesta utente; alzate il 2026-12-14: 0 sotto i 10, 20% sotto i 20, 35% fino a 29, 50% fino a 49, 60% fino a 74, 65% fino a 99, 70% da 100; moltiplicatori più avanti), categoria "merchants" senza
 # raffreddamento. L'attivazione manuale dal menu di debug salta i vincoli: qui centro e spiazzo sono ricontrollati.
 
 const MERCHANT_COUNT: int = 2

@@ -59,6 +59,19 @@ static func point_loss(game_data: GameData, animal: DomesticAnimal) -> int:
 	return rules.slaughter_point_loss if rules != null else 0
 
 
+# Giorni di lavoro per macellare la carcassa di `animal` (2026-12-13, posti della riga per edificio di SlaughterJobProvider):
+# la stessa durata di ButcherAction (carne ÷ MEAT_UNITS_PER_DAY, minimo MIN_DURATION_DAYS), con la specie e la fascia
+# della carcassa che lascerebbe kill.
+static func work_days(game_data: GameData, animal: DomesticAnimal, today: int) -> float:
+	var species := animal.species
+	var rules := DomesticAnimalCalculator.get_rules(animal.species)
+	if animal.is_wild and rules != null and rules.wild_species_name != "":
+		species = rules.wild_species_name
+	var band := int(animal.get_age_band(today, DomesticAnimalCalculator.get_wild_rules(animal.species)))
+	var meat := int(ButcherAction.compute_yields(species, band)["meat"])
+	return maxf(float(meat) / ButcherAction.MEAT_UNITS_PER_DAY, ButcherAction.MIN_DURATION_DAYS)
+
+
 # Toglie l'animale e lascia la carcassa macellabile. Ritorna il riferimento alla carcassa (forma di
 # HuntService.CONTEXT_KILL_CARCASS), vuoto se non è stato possibile lasciarla.
 static func kill(game_data: GameData, animal: DomesticAnimal) -> Dictionary:

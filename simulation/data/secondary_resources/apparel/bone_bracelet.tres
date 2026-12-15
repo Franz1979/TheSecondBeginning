@@ -1,0 +1,30 @@
+[gd_resource type="Resource" script_class="SecondaryResourceRules" format=3]
+
+[ext_resource type="Script" uid="uid://cu4cyua5y4n1m" path="res://simulation/scripts/core/SecondaryResourceRules.gd" id="1_bone_bracelet"]
+
+; Braccialetto d'ossa (2026-12-13, richiesta utente — gioielli con la Filatura): perline d'osso bucate con la lesina e
+; infilate su un filo di lino, alla Capanna del vestiario. Si indossa al polso (apparel_kind WRIST, fino a due) come ogni capo: regola
+; "Indossa i capi disponibili" o clic destro sulla figurina. Felicità +0,5 al giorno in ogni stagione; nessun malus senza.
+; L'osso dura: usura lunga come il cappello di pelle lavorata. Valore di scambio per il mercante.
+[resource]
+script = ExtResource("1_bone_bracelet")
+secondary_resource_name = "bone_bracelet"
+trade_base_value = 30.0
+calories_per_unit = 0.0
+category = 5
+required_idea_id = "spinning"
+generation_source = 2
+day_durability = 8000
+space_per_unit = 1.0
+recipe_inputs = {
+"bone": 2,
+"flax_thread": 1
+}
+recipe_labor = 80.0
+recipe_workstation_types = Array[String](["clothing_hut"])
+recipe_required_tool_categories = Array[int]([1, 6])
+max_uses = 6000
+apparel_kind = 3
+apparel_color = Color(0.89, 0.85, 0.74, 1)
+health_delta_by_season = Array[float]([0.0, 0.0, 0.0, 0.0])
+happiness_delta_by_season = Array[float]([0.5, 0.5, 0.5, 0.5])

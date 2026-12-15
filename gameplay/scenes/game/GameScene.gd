@@ -4209,8 +4209,7 @@ func _enter_slaughter_pick_mode(animal: DomesticAnimal) -> void:
 		_apply_effects(effects)
 		if not assigned:
 			return
-		var job_keys: Array[String] = [SlaughterJobProvider.job_key(animal.id)]
-		_forget_job_board_wait(job_keys)
+		_forget_job_board_wait(SlaughterJobProvider.job_keys_for(animal))
 		if not selected_animal.is_empty():
 			_refresh_animal_panel()
 	_enter_worker_pick_mode(tr("animal_slaughter_banner_text").format({"species": KeptAnimalService.display_name(animal)}), on_pick)
@@ -4227,17 +4226,23 @@ func _cancel_animal_slaughter(animal: DomesticAnimal) -> void:
 	animal.slaughter_requested = false
 	animal.slaughter_by_wm = false
 	animal.slaughter_no_room = false
-	var job_keys: Array[String] = [SlaughterJobProvider.job_key(animal.id)]
-	_forget_job_board_wait(job_keys)
+	_forget_job_board_wait(SlaughterJobProvider.job_keys_for(animal))
 	_close_slaughter_tasks(animal, false)
 	_refresh_pending_entries()
 	_refresh_animal_panel()
 
 
+# X sulla riga della lista (2026-12-13, riga per edificio): toglie l'ordine a tutti gli animali della riga.
+func _cancel_slaughter_job(job: Dictionary) -> void:
+	for animal in SlaughterJobProvider.job_animals(_game_context(), job):
+		_cancel_animal_slaughter(animal)
+
+
 # Lavoro preso dalla coda: la lama da prendere in deposito (se serve), poi segue l'animale finché lo raggiunge.
 func _assign_slaughter_job(worker: HumanIndividual, job: Dictionary) -> void:
-	var animal: DomesticAnimal = job["target"]
-	if DomesticAnimalService.find_animal(game_data, animal.id) == null:
+	# Riga per edificio (2026-12-13): il prossimo animale libero dell'edificio.
+	var animal := SlaughterJobProvider.next_animal(_game_context(), job)
+	if animal == null:
 		return
 	var fetch_plan := ToolFetchService.plan_fetch(macro_world, worker, SlaughterJobProvider.worker_categories(_game_context(), animal))
 	# Macellazione del gestore scorte o per mancanza di posto (2026-12-06): prima i minimi, poi la regola dell'eccesso.
@@ -4260,7 +4265,8 @@ func _assign_slaughter_job(worker: HumanIndividual, job: Dictionary) -> void:
 
 # Rimetti in coda / Blocca: chi lo sta facendo smette (salta la lista una volta); l'ordine resta in lista.
 func _slaughter_job_release(job: Dictionary) -> void:
-	_close_slaughter_tasks(job["target"], true)
+	for animal in SlaughterJobProvider.job_animals(_game_context(), job):
+		_close_slaughter_tasks(animal, true)
 	_refresh_selected_individual_panel()
 
 
@@ -9860,7 +9866,7 @@ func _job_board_providers() -> Array[Dictionary]:
 			"cancel": func(_job: Dictionary) -> void: pass,
 			"release": _butcher_job_release,
 		})
-		# Macella (2026-11-04): un animale domestico per lavoro, vedi SlaughterJobProvider.
+		# Macella (2026-11-04): una riga per edificio con animali segnati (2026-12-13), una per animale libero; vedi SlaughterJobProvider.
 		_job_board_provider_list.append({
 			"name": "slaughter",
 			"collect": func(provider: Dictionary, assigned: Dictionary) -> Array[Dictionary]: return SlaughterJobProvider.collect(_game_context(), provider, assigned),
@@ -9869,7 +9875,7 @@ func _job_board_providers() -> Array[Dictionary]:
 			"assign": _assign_slaughter_job,
 			"workers": func(job: Dictionary) -> Array[HumanIndividual]: return SlaughterJobProvider.workers(_game_context(), job),
 			"cancel_fields": func(_job: Dictionary) -> Dictionary: return {"cancel_disabled": false, "cancel_tooltip": tr("animal_slaughter_cancel_tooltip")},
-			"cancel": func(job: Dictionary) -> void: _cancel_animal_slaughter(job["target"]),
+			"cancel": _cancel_slaughter_job,
 			"release": _slaughter_job_release,
 		})
 		_job_board_provider_list.append({

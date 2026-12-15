@@ -2404,7 +2404,7 @@ func _handle_pending_warehouse_restock(individual: HumanIndividual, task: Task, 
 		still_needed = IdleTaskAssignmentService._is_leisure_restock_eligible(individual)
 	if not still_needed:
 		return
-	var source := NeedTaskAssignmentService.find_restock_source(individual, world)
+	var source := NeedTaskAssignmentService.find_restock_source(individual, world, task.interrupt_priority == INTERRUPT_PRIORITY_EMERGENCY_RESTOCK)
 	if source == null:
 		if DebugLogging.should_log_restock(individual.id):
 			print("[RESTOCK] #%d %s: bisogno ancora attivo dopo lo zaino, ma nessun magazzino con cibo — niente viaggio." % [individual.id, individual.name])

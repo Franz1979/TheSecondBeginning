@@ -2371,13 +2371,15 @@ func _add_field_seed_rows(game_data: GameData, building: Building) -> void:
 		label.text = tr("building_field_seeds_none")
 	else:
 		label.text = tr("building_field_seeds_own")
-	label.tooltip_text = TooltipText.wrap(tr("building_field_seeds_tooltip"))
+	# Once per lotto (2026-12-13, richiesta utente: il tooltip non diceva quante tenerne; il totale lo fa il giocatore).
+	var seeds_tooltip := tr("building_field_seeds_tooltip").format({"per_lot": CultivationService.units_per_lot(building)})
+	label.tooltip_text = TooltipText.wrap(seeds_tooltip)
 	row.add_child(label)
 	var shown := override if override >= 0 else FieldSeedStoreService.rule_level(game_data, building)
 	var max_level := maxi(FieldSeedStoreService.max_capacity(building), 1)
 	row.add_child(WarehousePanel.build_level_field(mini(shown, max_level), func(level: int) -> void:
 		field_seed_level_changed.emit(building, level)
-	, "building_field_seeds_tooltip", 10, 0, true, WarehousePanel.LEVEL_NONE_TEXT, max_level))
+	, seeds_tooltip, 10, 0, true, WarehousePanel.LEVEL_NONE_TEXT, max_level)) # testo già pronto: translate lo lascia com'è
 	var marker := Button.new()
 	marker.text = "↺" if override >= 0 else "D"
 	marker.focus_mode = Control.FOCUS_NONE

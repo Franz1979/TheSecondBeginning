@@ -150,12 +150,14 @@ unlock_tool_task_assignment,Assegnazione compiti
 task_assignment_tooltip,Assegnazione
 task_assignment_dialog_title,Assegnazione compiti
 task_assignment_list_section,In coda
-task_assignment_list_section_count,In coda · {count} lavori
-task_assignment_list_section_count_ready,In coda · {count} lavori ({ready} assegnabili)
 task_assignment_list_empty,Nessun compito in coda
 task_assignment_list_empty_assignable,Nessun lavoro assegnabile: tutti quelli in coda sono fermi o bloccati.
-task_assignment_assignable_only_tooltip,Nasconde i lavori che adesso nessuno può prendere: quelli fermi e quelli bloccati da te.
-task_assignment_assignable_only,Mostra solo\nassegnabili
+task_assignment_list_section_label,Lavori in coda:
+task_assignment_filter_all,Tutti
+task_assignment_filter_ready,Assegnabili
+task_assignment_filter_stalled,Non assegnabili
+task_assignment_filter_tooltip,"Quali lavori in coda mostrare; a ogni clic cambia: Tutti, Assegnabili (qualcuno può prenderli adesso), Non assegnabili (fermi, col motivo nella seconda riga, o bloccati da te)."
+task_assignment_list_empty_stalled,Nessun lavoro non assegnabile: tutti quelli in coda si possono assegnare.
 task_assignment_lock,Blocca
 task_assignment_lock_group_tooltip,Blocca tutti i {count} lavori del gruppo.
 task_assignment_unlock,Sblocca
@@ -1774,9 +1776,10 @@ job_clear_rock,"Cava · Sgombera la roccia ({count} estrazioni)"
 job_clear_clay,"Cava · Sgombera l'argilla ({count} scavi)"
 clear_order_cancel_tooltip,"Annulla lo sgombero: la microcella non è più segnata. Chi ci sta già lavorando finisce il suo lavoro da 5."
 job_butcher,"Macellazione · {species}"
+job_butcher_shelter,"Macellazione · {building} ({count})"
 job_gate_close,Chiudi il cancello
 job_gate_open,Apri il cancello
-task_assignment_kind_butcher,Macellazione
+task_assignment_kind_butcher,Macellazione delle prede
 job_postponed_site_cut,"Rimandato da {name}: in attesa del taglio"
 site_cut_command_needs_axe,"Cantiere in attesa del taglio: serve qualcuno con l'ascia"
 building_awaiting_site_cut,"In attesa del taglio: {cells} celle con piante"
@@ -1791,6 +1794,9 @@ pending_stock_toolkit_missing,"Nessun magazzino ha: {tools}"
 warehouse_rule_toolkit_edit,Modifica…
 warehouse_rule_toolkit_edit_tooltip,"Pezzi voluti di ogni attrezzo nelle Attrezzerie, per tipo di edificio"
 warehouse_rule_toolkit_empty,"Nessun edificio con Attrezzeria ancora sbloccato"
+warehouse_rule_toolkit_total,Totale
+warehouse_rule_toolkit_hint,"Passa sopra una casella per leggere edificio e attrezzo"
+warehouse_rule_toolkit_cell_tooltip,"{tool}\n{building}, massimo {max}"
 building_council_circle,Cerchio sacro del consiglio
 build_bar_council_circle_tooltip,Cerchio sacro del consiglio
 build_bar_council_circle_description,"Il Cerchio delle stelle con le sedute degli anziani: resta luogo sacro e diventa luogo dei consigli, con un raggio politico. Può diventare il nuovo centro del villaggio, a cui dare un nome. Le riunioni si tengono solo su ordine: con il Capo villaggio si potranno programmare."
@@ -2349,7 +2355,7 @@ building_field_seeds_stored,"Semi nel capanno: {stored}/{level} (vasi: {capacity
 building_field_seeds_general,Semi da tenere
 building_field_seeds_none,Semi da tenere: nessuno
 building_field_seeds_own,Semi da tenere
-building_field_seeds_tooltip,"Once del seme del campo da tenere nel capanno, per la semina. Regola generale: quella del WM "Semi nei campi". Mai oltre i vasi montati. Il resto del raccolto va al granaio."
+building_field_seeds_tooltip,"Seme da tenere nel capanno per la semina: {per_lot} once per lotto. Il resto del raccolto va al granaio."
 building_field_seeds_reset,Torna al default
 building_field_seeds_default_tooltip,Segue il default (la regola generale).
 building_field_fertility,Fertilità: {percent}%
@@ -2824,6 +2830,12 @@ advice_breeding_no_pair_young_male_chicken,Nel pollaio non c'è ancora un gallo 
 advice_breeding_no_pair_young_female_chicken,Nel pollaio non c'è ancora una gallina adulta: le giovani non saranno cresciute in tempo e alle prossime covate non nasceranno pulcini.
 advice_breeding_no_pair_young_male_other,{building}: non c'è ancora un maschio adulto e i giovani non saranno cresciuti in tempo: alle prossime nascite non nasceranno piccoli domestici.
 advice_breeding_no_pair_young_female_other,{building}: non c'è ancora una femmina adulta e le giovani non saranno cresciute in tempo: alle prossime nascite non nasceranno piccoli domestici.
+advice_breeding_no_pair_old_male_domestic_rabbit,I maschi della conigliera saranno troppo vecchi alle prossime cucciolate e non ci sono maschi giovani da tenere: non nasceranno conigli domestici.
+advice_breeding_no_pair_old_female_domestic_rabbit,Le femmine della conigliera saranno troppo vecchie alle prossime cucciolate e non ci sono femmine giovani da tenere: non nasceranno conigli domestici.
+advice_breeding_no_pair_old_male_chicken,I galli del pollaio saranno troppo vecchi alle prossime covate e non ci sono galli giovani da tenere: non nasceranno pulcini.
+advice_breeding_no_pair_old_female_chicken,Le galline del pollaio saranno troppo vecchie alle prossime covate e non ci sono galline giovani da tenere: non nasceranno pulcini.
+advice_breeding_no_pair_old_male_other,{building}: i maschi saranno troppo vecchi alle prossime nascite e non ci sono maschi giovani da tenere: non nasceranno piccoli domestici.
+advice_breeding_no_pair_old_female_other,{building}: le femmine saranno troppo vecchie alle prossime nascite e non ci sono femmine giovani da tenere: non nasceranno piccoli domestici.
 advice_breeding_no_pair_tip_season_multi_domestic_rabbit,In {season} le coniglie fanno più cucciolate, una dopo l'altra: i conigli devono essere nella tettoia prima che inizi.
 advice_breeding_no_pair_tip_season_multi_chicken,In {season} le galline fanno più covate, una dopo l'altra: i galli selvatici devono essere nella tettoia prima che inizi.
 advice_breeding_no_pair_tip_season_multi_other,In {season} nascono più cucciolate, una dopo l'altra: gli animali devono essere nella tettoia prima che inizi.
@@ -3464,3 +3476,8 @@ notification_era_reached_line,Il tuo popolo entra nel {era}.
 notification_era_reached_ideas,Le idee della nuova era sono aperte: scegli la prossima da sviluppare.
 notification_era_reached_longevity,"Con condizioni di vita migliori, gli adulti maturi e gli anziani vivono più a lungo."
 chronicle_era_reached,Inizia il {era}.
+carried_resource_tooltip_bone_necklace,Collana d'ossa
+carried_resource_tooltip_bone_bracelet,Braccialetto d'ossa
+idea_writing,Scrittura
+idea_writing_summary,Segni incisi su tavolette d'argilla fermano il sapere perché non vada perso.
+idea_writing_description,"I segni dipinti sulla roccia diventano piccoli e precisi: con una punta si incidono nell'argilla fresca, poi la tavoletta si cuoce. Ciò che prima viveva solo nei racconti degli anziani ora resta, anche quando chi lo sapeva non c'è più."

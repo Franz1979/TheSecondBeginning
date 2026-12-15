@@ -787,6 +787,7 @@ static func advance_daily(game_data: GameData, world: World) -> void:
 		return
 	var day := game_data.get_absolute_day()
 	var season := SeasonCalculator.get_season_for_day(game_data.current_day)
+	SnareService.log_day_passages(game_data)
 	var changed := _end_rests(game_data, day)
 	for trap in game_data.placed_traps.duplicate():
 		var rules := get_rules(trap.trap_name)

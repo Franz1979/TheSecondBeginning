@@ -560,7 +560,7 @@ func _build_toolkit_rule_rows() -> Control:
 	edit_button.focus_mode = Control.FOCUS_NONE
 	edit_button.add_theme_font_size_override("font_size", LIST_FONT_SIZE)
 	edit_button.pressed.connect(func() -> void:
-		_open_rule_popup(edit_button, "warehouse_rule_toolkit", "warehouse_rule_toolkit_empty", func() -> Array: return _toolkit_rows, _fill_toolkit_popup)
+		_open_rule_popup(edit_button, "warehouse_rule_toolkit", "warehouse_rule_toolkit_empty", func() -> Array: return _toolkit_rows, _fill_toolkit_popup, true)
 	)
 	row.add_child(edit_button)
 	return row
@@ -569,7 +569,9 @@ func _build_toolkit_rule_rows() -> Control:
 # Popup "Modifica…" delle regole (2026-10-18 Attrezzerie, 2026-10-27 anche combustibile): le righe si ricalcolano a ogni
 # apertura (rule_rows_refresh_requested) e il popup si rifà da capo; largo quanto il cassetto, alto quanto le voci (al
 # massimo lo schermo, poi scorrono), con il fondo appena sopra il pulsante. Si chiude con un clic fuori o Esc.
-func _open_rule_popup(anchor: Control, title_key: String, empty_key: String, rows: Callable, fill: Callable) -> void:
+# `wide` (2026-12-14, tabella delle Attrezzerie): largo quanto il contenuto, anche oltre il cassetto (sopra gli altri
+# cassetti e pannelli), al massimo lo schermo; se non basta scorre anche in orizzontale.
+func _open_rule_popup(anchor: Control, title_key: String, empty_key: String, rows: Callable, fill: Callable, wide: bool = false) -> void:
 	rule_rows_refresh_requested.emit()
 	if _toolkit_popup != null:
 		_toolkit_popup.queue_free()
@@ -577,7 +579,7 @@ func _open_rule_popup(anchor: Control, title_key: String, empty_key: String, row
 	_toolkit_popup.add_theme_stylebox_override("panel", _make_toolkit_popup_style())
 	add_child(_toolkit_popup)
 	var scroll := ScrollContainer.new()
-	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO if wide else ScrollContainer.SCROLL_MODE_DISABLED
 	_toolkit_popup.add_child(scroll)
 	var box := VBoxContainer.new()
 	box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -597,44 +599,241 @@ func _open_rule_popup(anchor: Control, title_key: String, empty_key: String, row
 	var style := _toolkit_popup.get_theme_stylebox("panel")
 	var margins := style.get_minimum_size() if style != null else Vector2.ZERO
 	var screen_height := int(get_viewport().get_visible_rect().size.y)
+	var screen_width := int(get_viewport().get_visible_rect().size.x)
 	var width := int(get_global_rect().size.x) - 2 * TOOLKIT_POPUP_INSET
+	if wide:
+		var content_width := int(ceilf(box.get_combined_minimum_size().x + margins.x))
+		width = clampi(content_width, width, screen_width - 2 * TOOLKIT_POPUP_INSET)
 	# Larghezza vera prima di misurare (2026-10-31): senza, le Label che vanno a capo (il messaggio "vuoto") misurano una
 	# riga per parola e il popup veniva alto quanto lo schermo.
-	box.custom_minimum_size.x = maxf(width - margins.x, 0.0)
-	var height := mini(int(ceilf(box.get_combined_minimum_size().y + margins.y)), screen_height - 2 * TOOLKIT_POPUP_INSET)
-	var x := int(get_global_rect().position.x) + TOOLKIT_POPUP_INSET
+	box.custom_minimum_size.x = maxf(width - margins.x, box.get_combined_minimum_size().x if wide else 0.0)
+	var extra_height := 12 if wide and box.get_combined_minimum_size().x + margins.x > width else 0
+	var height := mini(int(ceilf(box.get_combined_minimum_size().y + margins.y)) + extra_height, screen_height - 2 * TOOLKIT_POPUP_INSET)
+	var x := clampi(int(get_global_rect().position.x) + TOOLKIT_POPUP_INSET, TOOLKIT_POPUP_INSET, maxi(screen_width - width - TOOLKIT_POPUP_INSET, TOOLKIT_POPUP_INSET))
 	var y := clampi(int(anchor.get_global_rect().position.y) - height - 4, 0, maxi(screen_height - height, 0))
 	_toolkit_popup.popup(Rect2i(Vector2i(x, y), Vector2i(width, height)))
 
 
-# Righe del popup delle Attrezzerie: per ogni tipo icona e nome, sotto, rientrati, gli attrezzi con i pezzi voluti.
+# Popup delle Attrezzerie a tabella (2026-12-14, richiesta utente: l'elenco edificio → attrezzi era illeggibile con
+# tanti edifici): una riga per tipo di edificio, una colonna per attrezzo (icona in testa, i più usati a sinistra), la
+# casella dei pezzi voluti dove il tipo accetta l'attrezzo, un puntino dove no; righe a colori alterni, riga in fondo
+# con il totale per attrezzo; passando sopra una casella la riga si evidenzia e in alto si legge edificio e attrezzo.
+const TOOLKIT_TABLE_NAME_WIDTH: float = 180.0
+const TOOLKIT_TABLE_CELL_WIDTH: float = 46.0
+const TOOLKIT_TABLE_ROW_HEIGHT: float = 26.0
+const TOOLKIT_TABLE_ZEBRA_COLOR := Color(1.0, 1.0, 1.0, 0.05)
+const TOOLKIT_TABLE_HOVER_COLOR := Color(0.75, 0.85, 1.0, 0.18)
+const TOOLKIT_TABLE_DIM_COLOR := Color(1.0, 1.0, 1.0, 0.25)
+const TOOLKIT_TABLE_HINT_COLOR := Color(1.0, 1.0, 1.0, 0.6)
+const TOOLKIT_TABLE_GRID_COLOR := Color(1.0, 1.0, 1.0, 0.12)
+
+
 func _fill_toolkit_popup(box: VBoxContainer) -> void:
+	if _toolkit_rows.is_empty():
+		return
+	var tool_names := _toolkit_table_columns()
+	var hint := Label.new()
+	hint.text = tr("warehouse_rule_toolkit_hint")
+	hint.add_theme_font_size_override("font_size", LIST_FONT_SIZE)
+	hint.add_theme_color_override("font_color", TOOLKIT_TABLE_HINT_COLOR)
+	box.add_child(hint)
+	var set_hint := func(text: String) -> void:
+		hint.text = text if text != "" else tr("warehouse_rule_toolkit_hint")
+	# Griglia (2026-12-14, richiesta utente: nelle righe in basso non si capiva a che attrezzo andava la casella): ogni
+	# casella ha la linea verticale a sinistra e la colonna sotto il mouse si illumina tutta, intestazione compresa.
+	var column_styles := {}
+	for tool_name in tool_names:
+		column_styles[tool_name] = []
+	var set_column_hover := func(tool_name: String, on: bool) -> void:
+		for style in column_styles.get(tool_name, []):
+			(style as StyleBoxFlat).bg_color = TOOLKIT_TABLE_HOVER_COLOR if on else Color(0, 0, 0, 0)
+	# Intestazione con le icone degli attrezzi: in cima e ripetuta sopra il Totale.
+	var add_header_row := func() -> void:
+		var header := _toolkit_table_row()
+		header.add_child(_toolkit_table_name_cell(null, ""))
+		for tool_name in tool_names:
+			var display_name := IconRegistry.get_resource_display_name(tool_name)
+			var cell := _toolkit_table_cell(column_styles[tool_name])
+			cell.tooltip_text = display_name
+			cell.mouse_filter = Control.MOUSE_FILTER_STOP
+			var icon := PickupChoiceMenu.build_resource_icon_box(tool_name)
+			icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			icon.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+			icon.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+			cell.add_child(icon)
+			cell.mouse_entered.connect(func() -> void:
+				set_hint.call(display_name)
+				set_column_hover.call(tool_name, true)
+			)
+			cell.mouse_exited.connect(func() -> void:
+				set_hint.call("")
+				set_column_hover.call(tool_name, false)
+			)
+			header.add_child(cell)
+		box.add_child(header)
+	add_header_row.call()
+	# Totali per attrezzo (etichette aggiornate a ogni cambio).
+	var totals := {}
+	var total_labels := {}
+	for tool_name in tool_names:
+		totals[tool_name] = 0
+	var refresh_total := func(tool_name: String) -> void:
+		var sum := 0
+		for entry in _toolkit_rows:
+			for tool_entry in entry.get("tools", []):
+				if String(tool_entry.get("tool", "")) == tool_name:
+					sum += int(tool_entry.get("level", 0))
+		var label: Label = total_labels.get(tool_name)
+		if label != null:
+			label.text = str(sum) if sum > 0 else LEVEL_NONE_TEXT
+	var row_index := 0
 	for entry in _toolkit_rows:
 		var type_name := String(entry.get("type", ""))
-		var header := HBoxContainer.new()
-		header.add_theme_constant_override("separation", 6)
-		header.add_child(IconRegistry.build_building_icon_box(type_name, LIST_ICON_SIDE))
-		header.add_child(_toolkit_popup_label(tr(String(entry.get("name", type_name)))))
-		box.add_child(header)
+		var building_name := tr(String(entry.get("name", type_name)))
+		var by_tool := {}
 		for tool_entry in entry.get("tools", []):
-			var tool_name := String(tool_entry.get("tool", ""))
+			by_tool[String(tool_entry.get("tool", ""))] = tool_entry
+		var row_panel := PanelContainer.new()
+		var row_style := StyleBoxFlat.new()
+		var base_color := TOOLKIT_TABLE_ZEBRA_COLOR if row_index % 2 == 1 else Color(0, 0, 0, 0)
+		row_style.bg_color = base_color
+		row_style.set_corner_radius_all(3)
+		row_panel.add_theme_stylebox_override("panel", row_style)
+		row_panel.mouse_filter = Control.MOUSE_FILTER_PASS
+		var row := _toolkit_table_row()
+		row_panel.add_child(row)
+		var on_hover := func(tool_name: String) -> void:
+			row_style.bg_color = TOOLKIT_TABLE_HOVER_COLOR
+			set_column_hover.call(tool_name, true)
+			set_hint.call(building_name if tool_name == "" else "%s · %s" % [building_name, IconRegistry.get_resource_display_name(tool_name)])
+		var on_leave := func(tool_name: String) -> void:
+			row_style.bg_color = base_color
+			set_column_hover.call(tool_name, false)
+			set_hint.call("")
+		var name_cell := _toolkit_table_name_cell(IconRegistry.build_building_icon_box(type_name, LIST_ICON_SIDE), building_name)
+		name_cell.mouse_entered.connect(func() -> void: on_hover.call(""))
+		name_cell.mouse_exited.connect(func() -> void: on_leave.call(""))
+		row.add_child(name_cell)
+		for tool_name in tool_names:
+			var cell := _toolkit_table_cell(column_styles[tool_name])
+			cell.mouse_entered.connect(func() -> void: on_hover.call(tool_name))
+			cell.mouse_exited.connect(func() -> void: on_leave.call(tool_name))
+			if not by_tool.has(tool_name):
+				var dot := Label.new()
+				dot.text = "·"
+				dot.add_theme_font_size_override("font_size", LIST_FONT_SIZE)
+				dot.add_theme_color_override("font_color", TOOLKIT_TABLE_DIM_COLOR)
+				dot.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+				dot.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+				dot.mouse_filter = Control.MOUSE_FILTER_IGNORE
+				cell.add_child(dot)
+				row.add_child(cell)
+				continue
+			var tool_entry: Dictionary = by_tool[tool_name]
 			var max_units := int(tool_entry.get("max", 0))
-			var row := HBoxContainer.new()
-			row.add_theme_constant_override("separation", 6)
-			var indent := Control.new()
-			indent.custom_minimum_size = Vector2(LIST_ICON_SIDE, 0.0)
-			row.add_child(indent)
-			var tool_label := _toolkit_popup_label(IconRegistry.get_resource_display_name(tool_name))
-			tool_label.tooltip_text = TooltipText.wrap(tr("warehouse_rule_toolkit_tool_tooltip").format({"max": max_units}))
-			tool_label.mouse_filter = Control.MOUSE_FILTER_PASS
-			row.add_child(tool_label)
-			row.add_child(build_level_field(int(tool_entry.get("level", 0)), func(level: int) -> void:
+			totals[tool_name] = int(totals[tool_name]) + int(tool_entry.get("level", 0))
+			var field := build_level_field(int(tool_entry.get("level", 0)), func(level: int) -> void:
 				var clamped := mini(level, max_units)
 				tool_entry["level"] = clamped
 				toolkit_target_changed.emit(type_name, tool_name, clamped)
+				refresh_total.call(tool_name)
 			# Massimo dell'Attrezzeria anche nel campo (2026-11-13, bugfix: mostrava il numero scritto oltre il massimo).
-			, "warehouse_rule_toolkit_tool_tooltip", 1, 0, true, LEVEL_NONE_TEXT, max_units))
-			box.add_child(row)
+			, "warehouse_rule_toolkit_tool_tooltip", 1, 0, true, LEVEL_NONE_TEXT, max_units)
+			# Tooltip che dice a che attrezzo va la casella (2026-12-14, richiesta utente), su tutto il campo: il campo, il
+			# numero e i pulsanti avevano ognuno il testo generico.
+			var cell_tooltip := TooltipText.wrap(tr("warehouse_rule_toolkit_cell_tooltip").format({
+				"tool": IconRegistry.get_resource_display_name(tool_name), "building": building_name, "max": max_units}))
+			field.tooltip_text = cell_tooltip
+			for child in field.find_children("*", "Control", true, false):
+				(child as Control).tooltip_text = cell_tooltip
+			field.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+			field.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+			for child in field.find_children("*", "Control", true, false):
+				(child as Control).mouse_entered.connect(func() -> void: on_hover.call(tool_name))
+			field.mouse_entered.connect(func() -> void: on_hover.call(tool_name))
+			cell.add_child(field)
+			row.add_child(cell)
+		box.add_child(row_panel)
+		row_index += 1
+	# Riga del totale, separata da una linea e con sopra di nuovo le icone.
+	box.add_child(HSeparator.new())
+	add_header_row.call()
+	var total_row := _toolkit_table_row()
+	var total_name := _toolkit_table_name_cell(null, tr("warehouse_rule_toolkit_total"))
+	total_row.add_child(total_name)
+	for tool_name in tool_names:
+		var cell := _toolkit_table_cell(column_styles[tool_name])
+		var label := Label.new()
+		label.add_theme_font_size_override("font_size", LIST_FONT_SIZE)
+		label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		label.text = str(totals[tool_name]) if int(totals[tool_name]) > 0 else LEVEL_NONE_TEXT
+		total_labels[tool_name] = label
+		cell.add_child(label)
+		total_row.add_child(cell)
+	box.add_child(total_row)
+
+
+# Colonne della tabella: tutti gli attrezzi delle righe, prima quelli usati da più tipi, a pari merito nell'ordine in cui
+# compaiono.
+func _toolkit_table_columns() -> Array[String]:
+	var counts := {}
+	var order: Array[String] = []
+	for entry in _toolkit_rows:
+		for tool_entry in entry.get("tools", []):
+			var tool_name := String(tool_entry.get("tool", ""))
+			if not counts.has(tool_name):
+				counts[tool_name] = 0
+				order.append(tool_name)
+			counts[tool_name] = int(counts[tool_name]) + 1
+	var first_seen := {}
+	for i in order.size():
+		first_seen[order[i]] = i
+	order.sort_custom(func(a: String, b: String) -> bool:
+		if int(counts[a]) != int(counts[b]):
+			return int(counts[a]) > int(counts[b])
+		return int(first_seen[a]) < int(first_seen[b])
+	)
+	return order
+
+
+func _toolkit_table_row() -> HBoxContainer:
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 0)
+	row.custom_minimum_size.y = TOOLKIT_TABLE_ROW_HEIGHT
+	row.mouse_filter = Control.MOUSE_FILTER_PASS
+	return row
+
+
+# Casella della colonna: linea verticale a sinistra (la griglia) e fondo trasparente che si illumina con la colonna; il
+# suo stile va in `column_styles`, le caselle della stessa colonna.
+func _toolkit_table_cell(column_styles: Array) -> PanelContainer:
+	var cell := PanelContainer.new()
+	cell.custom_minimum_size = Vector2(TOOLKIT_TABLE_CELL_WIDTH, TOOLKIT_TABLE_ROW_HEIGHT)
+	cell.mouse_filter = Control.MOUSE_FILTER_PASS
+	var style := StyleBoxFlat.new()
+	style.bg_color = Color(0, 0, 0, 0)
+	style.border_width_left = 1
+	style.border_color = TOOLKIT_TABLE_GRID_COLOR
+	cell.add_theme_stylebox_override("panel", style)
+	column_styles.append(style)
+	return cell
+
+
+# Cella del nome: icona (facoltativa) e nome accorciato con "…" (il nome intero nel tooltip).
+func _toolkit_table_name_cell(icon: Control, text: String) -> HBoxContainer:
+	var cell := HBoxContainer.new()
+	cell.add_theme_constant_override("separation", 6)
+	cell.custom_minimum_size = Vector2(TOOLKIT_TABLE_NAME_WIDTH, TOOLKIT_TABLE_ROW_HEIGHT)
+	cell.mouse_filter = Control.MOUSE_FILTER_PASS
+	cell.tooltip_text = text
+	if icon != null:
+		cell.add_child(icon)
+	var label := _toolkit_popup_label(text)
+	label.mouse_filter = Control.MOUSE_FILTER_PASS
+	cell.add_child(label)
+	return cell
 
 
 # Righe del popup del combustibile: per ogni tipo icona, nome e campo della scorta.
@@ -994,9 +1193,9 @@ static func build_level_field(
 	initial: int, on_change: Callable, tooltip_key: String = "warehouse_min_level_tooltip", step: int = 1, min_value: int = 0,
 	compact: bool = false, none_text: String = LEVEL_NONE_TEXT, max_value: int = LEVEL_MAX
 ) -> Control:
+	# Niente più la riga "Rotella del mouse…" sotto il testo (2026-12-13, richiesta utente: come si cambia un numero è
+	# intuitivo, il tooltip dice solo cosa vuol dire). La rotella funziona come prima.
 	var tooltip := TranslationServer.translate(tooltip_key)
-	if compact:
-		tooltip += "\n" + TranslationServer.translate("warehouse_level_wheel_hint")
 	var field := HBoxContainer.new()
 	field.add_theme_constant_override("separation", 0)
 	field.tooltip_text = TooltipText.wrap(tooltip)

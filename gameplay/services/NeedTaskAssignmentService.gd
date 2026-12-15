@@ -363,7 +363,7 @@ static func build_restock_task(individual: HumanIndividual, world: World, defini
 			"restock_target_building": null,
 			"restock_source_kind": RestockPouchAction.SourceKind.BACKPACK,
 		})
-	var source := find_restock_source(individual, world)
+	var source := find_restock_source(individual, world, definition_path == EMERGENCY_RESTOCK_TASK_DEFINITION_PATH)
 	# Zuppa di casa (2026-11-07, HomeSoupService passo 3): con la sua parte in una pentola buona di casa, e tutta la parte
 	# che ci sta, va a casa se non è più lontana del magazzino scelto (in linea d'aria, come la scelta del magazzino).
 	var source_kind: int = RestockPouchAction.SourceKind.BUILDING
@@ -409,6 +409,10 @@ static func build_restock_task(individual: HumanIndividual, world: World, defini
 # della ricerca del più vicino, SpatialSelectionService.find_nearest).
 const FOOD_SOURCE_MAX_DISTANCE_RATIO: float = 3.0
 const FOOD_SOURCE_MIN_EXTRA_CELLS: float = 15.0
+# Rifornimento urgente al più vicino (2026-12-14, richiesta utente — viaggi lunghissimi per fame): con true l'emergenza va
+# sempre al magazzino con cibo più vicino, senza cercare il cibo migliore entro il raggio qui sopra (che resta per il
+# rifornimento normale). false = comportamento di prima per tutti.
+const EMERGENCY_RESTOCK_NEAREST_ONLY: bool = true
 
 
 # Magazzino da cui rifornirsi (2026-10-09): tra quelli con cibo prelevabile entro il limite di distanza qui sopra, quello
@@ -416,7 +420,8 @@ const FOOD_SOURCE_MIN_EXTRA_CELLS: float = 15.0
 # più vicino. Stessi filtri di sempre su cosa si può prelevare (WarehouseSelectionService: edificio completo, non da
 # demolire, cibo in stored_resources o nel buffer di uscita) e raggiungibilità. Dentro il magazzino la scelta del cibo
 # resta quella di FoodSelectionService. null se nessun magazzino ha cibo.
-static func find_restock_source(individual: HumanIndividual, world: World) -> Building:
+# `is_emergency` (2026-12-14): con EMERGENCY_RESTOCK_NEAREST_ONLY ritorna subito il più vicino.
+static func find_restock_source(individual: HumanIndividual, world: World, is_emergency: bool = false) -> Building:
 	var reachable := PathfindingService.reachability_for(individual)
 	# Nessuna esclusione per i banchetti (2026-10-17): lo spiazzo ha il deposito riservato agli eventi, mai una fonte.
 	var excluded: Array[int] = []
@@ -426,6 +431,8 @@ static func find_restock_source(individual: HumanIndividual, world: World) -> Bu
 	)
 	if nearest == null:
 		return null
+	if is_emergency and EMERGENCY_RESTOCK_NEAREST_ONLY:
+		return nearest
 	var origin := individual.position
 	var nearest_distance := origin.distance_to(SpatialSelectionService._position_relative_to(nearest, individual.home_macro_coords))
 	var max_distance := maxf(nearest_distance * FOOD_SOURCE_MAX_DISTANCE_RATIO, nearest_distance + FOOD_SOURCE_MIN_EXTRA_CELLS)

@@ -237,6 +237,42 @@ static func _on_pit_fall(renderer: AnimalGroupRenderer, body: AnimalVisualGroup,
 	return true
 
 
+# Log temporaneo (2026-12-14, DebugLogging.SHOW_SNARE_PASSAGE_LOGS — poche pernici nei cesti): a fine giornata, prima dei
+# tiri, una riga per area delle trappole a mandria con le ore di passaggio per specie (disturbata = area evitata oggi) e
+# le trappole piene/totali per tipo. Da togliere finita la misura.
+static func log_day_passages(game_data: GameData) -> void:
+	if game_data == null or not (DebugLogging.ENABLED and DebugLogging.SHOW_SNARE_PASSAGE_LOGS):
+		return
+	var day := game_data.get_absolute_day()
+	var areas := {}
+	for trap in game_data.placed_traps:
+		var rules := TrapService.get_rules(trap.trap_name)
+		if rules == null or not TrapService.is_herd_quarry(rules):
+			continue
+		var area_key := String(passage_area(game_data, trap, rules)["key"])
+		if not areas.has(area_key):
+			areas[area_key] = {"cell": trap.macro_coords, "traps": {}, "species": []}
+		var counts: Array = areas[area_key]["traps"].get(trap.trap_name, [0, 0])
+		if trap.get_caught() >= rules.trap_capacity:
+			counts[0] += 1
+		counts[1] += 1
+		areas[area_key]["traps"][trap.trap_name] = counts
+		for species in TrapService.prey_species(rules):
+			if not areas[area_key]["species"].has(species):
+				areas[area_key]["species"].append(species)
+	for area_key in areas:
+		var species_parts: Array[String] = []
+		for species in areas[area_key]["species"]:
+			species_parts.append("%s %d h%s" % [species, int(game_data.snare_passages.get(_key(area_key, species), 0)),
+				" (disturbata)" if is_disturbed(game_data, area_key, species, day) else ""])
+		var trap_parts: Array[String] = []
+		for trap_name in areas[area_key]["traps"]:
+			var counts: Array = areas[area_key]["traps"][trap_name]
+			trap_parts.append("%s %d/%d" % [trap_name, counts[0], counts[1]])
+		print("[PASSAGGI] giorno %d — %s %s: %s | piene/totali: %s" % [day, areas[area_key]["cell"], area_key,
+			", ".join(species_parts), ", ".join(trap_parts)])
+
+
 # Fine giornata (dopo i tiri): i passaggi ricominciano da zero.
 static func end_day(game_data: GameData) -> void:
 	if game_data != null:

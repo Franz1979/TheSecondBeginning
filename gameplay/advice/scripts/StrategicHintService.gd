@@ -419,7 +419,8 @@ static func _has_keeper_for(ctx: GameContext, keeper_type: String, species: Stri
 # addomesticata e almeno un edificio finito, nessuna coppia della specie in quegli edifici né in una tettoia delle gabbie, e
 # la stagione delle nascite fra 1 e BREEDING_NO_PAIR_WARNING_DAYS giorni. Frase secondo il caso: edifici vuoti, manca il
 # maschio, manca la femmina, maschi e femmine in edifici diversi, maschi o femmine ancora giovani il giorno delle nascite
-# (2026-12-13: contano solo gli adulti a quel giorno; giorno dalle cucciolate multiple, days_until_next_birth). Testi per specie (suffisso species_name), "other" generico.
+# (2026-12-13: contano solo gli adulti a quel giorno; giorno dalle cucciolate multiple, days_until_next_birth), maschi o
+# femmine che quel giorno saranno vecchi (2026-12-14). Testi per specie (suffisso species_name), "other" generico.
 static func _build_breeding_no_pair(rules: StrategicHintRules, ctx: GameContext, force: bool) -> Dictionary:
 	var game_data := ctx.game_data
 	var entries: Array[Dictionary] = []
@@ -445,6 +446,8 @@ static func _build_breeding_no_pair(rules: StrategicHintRules, ctx: GameContext,
 		var any_female := false
 		var young_male := false
 		var young_female := false
+		var old_male := false
+		var old_female := false
 		var has_pair := false
 		for building in ctx.world.buildings:
 			if building == null or building.rules == null or building.is_demolished:
@@ -459,17 +462,24 @@ static func _build_breeding_no_pair(rules: StrategicHintRules, ctx: GameContext,
 			var females := 0
 			var young_males := 0
 			var young_females := 0
+			var old_males := 0
+			var old_females := 0
 			for animal in DomesticAnimalService.get_kept_animals(game_data, building.id):
 				if animal.species != species or animal.slaughter_requested:
 					continue
-				var adult_then := animal.get_age_band(birth_day, wild_rules) == GameTypes.AgeBand.ADULT
+				# Vecchi a parte dai giovani (2026-12-14): chi invecchia prima delle nascite dà i casi old_male / old_female.
+				var band_then := animal.get_age_band(birth_day, wild_rules)
 				if animal.is_male:
-					if adult_then:
+					if band_then == GameTypes.AgeBand.ADULT:
 						males += 1
+					elif band_then == GameTypes.AgeBand.OLD:
+						old_males += 1
 					else:
 						young_males += 1
-				elif adult_then:
+				elif band_then == GameTypes.AgeBand.ADULT:
 					females += 1
+				elif band_then == GameTypes.AgeBand.OLD:
+					old_females += 1
 				else:
 					young_females += 1
 			if males > 0 and females > 0:
@@ -480,15 +490,20 @@ static func _build_breeding_no_pair(rules: StrategicHintRules, ctx: GameContext,
 				any_female = any_female or females > 0
 				young_male = young_male or young_males > 0
 				young_female = young_female or young_females > 0
+				old_male = old_male or old_males > 0
+				old_female = old_female or old_females > 0
 		if not has_building or has_pair:
 			continue
-		var has_male := any_male or young_male
-		var has_female := any_female or young_female
+		var has_male := any_male or young_male or old_male
+		var has_female := any_female or young_female or old_female
 		var case := "empty"
 		if any_male and any_female:
 			case = "split"
 		elif has_male and has_female:
-			case = "young_male" if not any_male else "young_female"
+			if not any_male:
+				case = "young_male" if young_male else "old_male"
+			else:
+				case = "young_female" if young_female else "old_female"
 		elif has_male:
 			case = "no_female"
 		elif has_female:

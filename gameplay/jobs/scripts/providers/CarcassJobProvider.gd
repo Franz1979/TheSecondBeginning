@@ -17,6 +17,18 @@ static func job_key(carcass_id: int) -> String:
 	return "butcher:%d" % carcass_id
 
 
+# Carcassa di un animale ucciso in un edificio d'allevamento (2026-12-13, richiesta utente): tipo "husbandry" come la sua
+# uccisione (priorità, permessi e "Più adatto" di Allevamento; la skill lo era già, ButcherAction), chiave propria
+# "husbandry:carcass:<id>". La voce "butcher" resta solo per le prede ("Macellazione delle prede").
+static func kept_job_key(carcass_id: int) -> String:
+	return "%s:carcass:%d" % [SlaughterJobProvider.KIND, carcass_id]
+
+
+static func is_kept_carcass(carcass: Dictionary) -> bool:
+	return int(carcass.get(DomesticAnimalSlaughterService.CARCASS_SHELTER_KEY, -1)) >= 0 \
+		or bool(carcass.get(DomesticAnimalSlaughterService.CARCASS_KEPT_KEY, false))
+
+
 static func collect(ctx: GameContext, provider: Dictionary, _assigned: Dictionary) -> Array[Dictionary]:
 	var jobs: Array[Dictionary] = []
 	if ctx.game_data == null:
@@ -25,6 +37,12 @@ static func collect(ctx: GameContext, provider: Dictionary, _assigned: Dictionar
 	var claimers_by_carcass: Dictionary = {}
 	var kept_by_hunter: Dictionary = {}
 	_scan_tasks(ctx, claimers_by_carcass, kept_by_hunter)
+	# Edifici con animali ancora segnati (2026-12-13): la loro riga di SlaughterJobProvider conta già chi macella le loro
+	# carcasse, quindi una carcassa loro con qualcuno al lavoro non ha una riga propria (la persona comparirebbe due volte).
+	var shelters_with_row: Dictionary = {}
+	for animal in ctx.game_data.domestic_animals:
+		if animal.slaughter_requested and animal.building_id >= 0:
+			shelters_with_row[animal.building_id] = true
 	for pile in ctx.game_data.ground_piles:
 		if pile.carcasses.is_empty() or not ctx.live_cells.has(pile.macro_coords):
 			continue
@@ -34,11 +52,12 @@ static func collect(ctx: GameContext, provider: Dictionary, _assigned: Dictionar
 				continue
 			var claimers: Array[HumanIndividual] = []
 			claimers.assign(claimers_by_carcass.get(carcass_id, []))
-			var name := GameContext.tr_text("job_butcher").format({
-				"species": GameContext.tr_text("animal_species_%s" % String(carcass.get("species", ""))),
-			})
+			if not claimers.is_empty() and shelters_with_row.has(int(carcass.get(DomesticAnimalSlaughterService.CARCASS_SHELTER_KEY, -1))):
+				continue
+			var name := GameContext.tr_text("job_butcher").format({"species": carcass_species_name(String(carcass.get("species", "")))})
+			var kept := is_kept_carcass(carcass)
 			jobs.append({
-				"key": job_key(carcass_id), "kind": "butcher", "name": name, "text": name,
+				"key": kept_job_key(carcass_id) if kept else job_key(carcass_id), "kind": SlaughterJobProvider.KIND if kept else "butcher", "name": name, "text": name,
 				"log_name": "macellazione della carcassa #%d" % carcass_id,
 				"icon": {"command": "butcher"}, "macro": pile.macro_coords, "microcell": pile.microcell,
 				"reach_target": {
@@ -50,6 +69,14 @@ static func collect(ctx: GameContext, provider: Dictionary, _assigned: Dictionar
 				"target": pile, "carcass_id": carcass_id, "provider": provider, "claimers": claimers,
 			})
 	return jobs
+
+
+# Nome della specie di una carcassa (2026-12-13): una specie domestica ("domestic_rabbit", "cattle"…) col nome del pannello
+# dell'animale (prima usciva la chiave animal_species_<specie>, che esiste solo per le selvatiche).
+static func carcass_species_name(species: String) -> String:
+	if DomesticAnimalCalculator.get_rules(species) != null:
+		return KeptAnimalService.species_display_name(species, false)
+	return GameContext.tr_text("animal_species_%s" % species)
 
 
 # Un giro sulle task aperte: chi ha già una macellazione, per carcassa; e le carcasse che il cacciatore macellerà appena

@@ -101,12 +101,14 @@ unlock_tool_task_assignment,Task assignment
 task_assignment_tooltip,Assignment
 task_assignment_dialog_title,Task assignment
 task_assignment_list_section,Queued
-task_assignment_list_section_count,Queued · {count} jobs
-task_assignment_list_section_count_ready,Queued · {count} jobs ({ready} assignable)
 task_assignment_list_empty,No queued tasks
 task_assignment_list_empty_assignable,No assignable jobs: everything in the queue is stalled or locked.
-task_assignment_assignable_only_tooltip,Hides the jobs nobody can take right now: stalled ones and the ones you locked.
-task_assignment_assignable_only,Show only\nassignable
+task_assignment_list_section_label,Queued jobs:
+task_assignment_filter_all,All
+task_assignment_filter_ready,Assignable
+task_assignment_filter_stalled,Not assignable
+task_assignment_filter_tooltip,"Which queued jobs to show; each click switches: All, Assignable (someone can take them now), Not assignable (stalled, with the reason on the second line, or locked by you)."
+task_assignment_list_empty_stalled,No unassignable jobs: everything in the queue can be assigned.
 task_assignment_lock,Lock
 task_assignment_lock_group_tooltip,Lock all {count} jobs in the group.
 task_assignment_unlock,Unlock
@@ -1707,9 +1709,10 @@ job_clear_rock,"Quarry · Clear the rock ({count} extractions)"
 job_clear_clay,"Quarry · Clear the clay ({count} digs)"
 clear_order_cancel_tooltip,"Cancel the clearing: the microcell is no longer marked. Whoever is already working there finishes their job of 5."
 job_butcher,"Butchering · {species}"
+job_butcher_shelter,"Butchering · {building} ({count})"
 job_gate_close,Close the gate
 job_gate_open,Open the gate
-task_assignment_kind_butcher,Butchering
+task_assignment_kind_butcher,Game butchering
 job_postponed_site_cut,"Postponed by {name}: waiting for the trees to be cut"
 site_cut_command_needs_axe,"Site waiting for the trees to be cut: needs someone with an axe"
 building_awaiting_site_cut,"Waiting for the trees to be cut: {cells} cells with plants"
@@ -1724,6 +1727,9 @@ pending_stock_toolkit_missing,"No warehouse has: {tools}"
 warehouse_rule_toolkit_edit,Edit…
 warehouse_rule_toolkit_edit_tooltip,"Wanted pieces of each tool in the toolkits, per building type"
 warehouse_rule_toolkit_empty,"No building with a toolkit unlocked yet"
+warehouse_rule_toolkit_total,Total
+warehouse_rule_toolkit_hint,"Hover a cell to read building and tool"
+warehouse_rule_toolkit_cell_tooltip,"{tool}\n{building}, max {max}"
 building_council_circle,Sacred council circle
 build_bar_council_circle_tooltip,Sacred council circle
 build_bar_council_circle_description,"The Star circle with the elders' seats: it stays a sacred place and becomes the place of councils, with a political radius. It can become the new village center, to be given a name. Meetings are held only on order: with the Village chief they can be scheduled."
@@ -2276,7 +2282,7 @@ building_field_seeds_stored,"Seeds in the shed: {stored}/{level} (jars: {capacit
 building_field_seeds_general,Seeds to keep
 building_field_seeds_none,Seeds to keep: none
 building_field_seeds_own,Seeds to keep
-building_field_seeds_tooltip,"Ounces of the field's seed to keep in the shed for sowing. General rule: the WM "Seeds in the fields" rule. Never beyond the jars in place. The rest of the harvest goes to the granary."
+building_field_seeds_tooltip,"Seed to keep in the shed for sowing: {per_lot} ounces per plot. The rest of the harvest goes to the granary."
 building_field_seeds_reset,Back to default
 building_field_seeds_default_tooltip,Follows the default (the general rule).
 building_field_fertility,Fertility: {percent}%
@@ -3405,3 +3411,8 @@ notification_era_reached_line,Your people enter the {era}.
 notification_era_reached_ideas,The ideas of the new era are open: choose the next one to develop.
 notification_era_reached_longevity,"With better living conditions, mature adults and elders live longer."
 chronicle_era_reached,The {era} begins.
+carried_resource_tooltip_bone_necklace,Bone necklace
+carried_resource_tooltip_bone_bracelet,Bone bracelet
+idea_writing,Writing
+idea_writing_summary,Signs carved into clay tablets hold knowledge so it is not lost.
+idea_writing_description,"The signs painted on the rock become small and precise: with a point they are carved into fresh clay, then the tablet is fired. What once lived only in the elders' tales now remains, even when those who knew it are gone."

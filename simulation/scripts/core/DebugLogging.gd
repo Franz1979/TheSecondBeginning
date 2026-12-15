@@ -586,6 +586,10 @@ const SHOW_CAPTURABLE_HINT_LOGS := false
 # ce n'è), alla presa della trappola all'edificio e al montaggio (dove, usi, indice). Acceso per le prime prove.
 const SHOW_TRAP_LOGS := false
 
+# Passaggi delle prede (2026-12-14, temporaneo — poche pernici nei cesti in test3d): una riga [PASSAGGI] a fine giornata
+# per zona delle trappole a mandria, con ore di passaggio per specie, disturbi attivi e trappole piene/vuote per tipo.
+const SHOW_SNARE_PASSAGE_LOGS := true
+
 # Guardia dei cani (DomesticAnimalGuardService): righe [DOMESTIC GUARD] (abbaia, va incontro, morde, torna dal branco).
 const SHOW_DOMESTIC_GUARD_LOGS := false
 

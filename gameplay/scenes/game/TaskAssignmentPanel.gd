@@ -464,7 +464,7 @@ func _build_list_section() -> void:
 	area.add_child(_modal_shade)
 	_list_box = _build_section(sections, tr("task_assignment_list_section"), QUEUED_STRETCH)
 	_list_title = _list_box.get_parent().get_parent().get_child(0) as Label
-	_build_assignable_only_check()
+	_build_queue_filter_button()
 	_setup_virtual_section(false, _list_box)
 	sections.add_child(HSeparator.new())
 	_in_progress_box = _build_section(
@@ -492,48 +492,115 @@ func _build_list_section() -> void:
 	_apply_in_progress_entries(_pending_in_progress_entries)
 
 
-# Spunta "solo assegnabili" (2026-12-12, richiesta utente) a destra del titolo "In coda": nasconde i lavori fermi (con un
-# motivo nella seconda riga) e quelli bloccati da te. Il titolo conta sempre tutti i lavori. Solo vista, per la sessione.
-var _assignable_only: bool = false
+# Filtro della coda con un pulsante unico (2026-12-14, richiesta utente; prima una spunta "solo assegnabili"): riga
+# "Lavori in coda: [Tutti] (62)". A ogni clic il pulsante passa da Tutti ad Assegnabili a Non assegnabili (fermi con un
+# motivo nella seconda riga, o bloccati da te); il numero a destra conta i lavori del filtro scelto. Pulsante bordato,
+# di un colore suo, per non sembrare un "Blocca". Solo vista, per la sessione.
+enum QueueFilter { ALL, READY, STALLED }
+const QUEUE_FILTER_KEYS := ["task_assignment_filter_all", "task_assignment_filter_ready", "task_assignment_filter_stalled"]
+const QUEUE_FILTER_COLOR := Color(0.95, 0.78, 0.4)
+var _queue_filter: int = QueueFilter.ALL
+var _filter_button: Button = null
+var _filter_count_label: Label = null
+var _filter_counts: Array[int] = [0, 0, 0]
 
 
-func _build_assignable_only_check() -> void:
+func _build_queue_filter_button() -> void:
 	var section := _list_title.get_parent()
 	var title_row := HBoxContainer.new()
-	title_row.add_theme_constant_override("separation", 4)
+	title_row.add_theme_constant_override("separation", 5)
 	section.add_child(title_row)
 	section.move_child(title_row, _list_title.get_index())
 	section.remove_child(_list_title)
-	_list_title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_list_title.text = tr("task_assignment_list_section_label")
+	_list_title.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	title_row.add_child(_list_title)
-	var check := CheckBox.new()
-	check.focus_mode = Control.FOCUS_NONE
-	check.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	check.button_pressed = _assignable_only
-	check.tooltip_text = TooltipText.wrap(tr("task_assignment_assignable_only_tooltip"))
-	check.toggled.connect(func(pressed: bool) -> void:
-		_assignable_only = pressed
-		_list_title_count = -1
+	_filter_button = Button.new()
+	_filter_button.focus_mode = Control.FOCUS_NONE
+	_filter_button.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	_filter_button.add_theme_font_size_override("font_size", LIST_FONT_SIZE)
+	_filter_button.tooltip_text = TooltipText.wrap(tr("task_assignment_filter_tooltip"))
+	_filter_button.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	_filter_button.add_theme_stylebox_override("normal", _make_filter_button_style(0.0))
+	_filter_button.add_theme_stylebox_override("hover", _make_filter_button_style(0.18))
+	_filter_button.add_theme_stylebox_override("pressed", _make_filter_button_style(0.3))
+	for color_name in ["font_color", "font_hover_color", "font_pressed_color", "font_focus_color",
+			"icon_normal_color", "icon_hover_color", "icon_pressed_color", "icon_focus_color"]:
+		_filter_button.add_theme_color_override(color_name, QUEUE_FILTER_COLOR)
+	# Imbuto del filtro (come quello dei fogli di calcolo) a sinistra della scritta.
+	_filter_button.icon = _make_filter_funnel_icon()
+	_filter_button.icon_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	_filter_button.alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_filter_button.pressed.connect(func() -> void:
+		_queue_filter = (_queue_filter + 1) % QUEUE_FILTER_KEYS.size()
+		_update_queue_filter_button()
+		_list_signature = "-"
 		_apply_list_entries(_pending_list_entries)
 	)
-	# Scritta piccola su due righe a sinistra della spunta (2026-12-12, richiesta utente): cliccabile come la spunta.
-	var check_label := Label.new()
-	check_label.text = tr("task_assignment_assignable_only")
-	check_label.add_theme_font_size_override("font_size", LIST_FONT_SIZE - 4)
-	check_label.add_theme_constant_override("line_spacing", -2)
-	check_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	check_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	check_label.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	check_label.modulate = WAITING_MODULATE
-	check_label.tooltip_text = check.tooltip_text
-	check_label.mouse_filter = Control.MOUSE_FILTER_STOP
-	check_label.gui_input.connect(func(event: InputEvent) -> void:
-		if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
-			check_label.accept_event()
-			check.button_pressed = not check.button_pressed
-	)
-	title_row.add_child(check_label)
-	title_row.add_child(check)
+	title_row.add_child(_filter_button)
+	_filter_count_label = Label.new()
+	_filter_count_label.add_theme_font_size_override("font_size", SECTION_FONT_SIZE)
+	_filter_count_label.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	title_row.add_child(_filter_count_label)
+	_fix_filter_button_width()
+	_update_queue_filter_button()
+
+
+# Imbuto stilizzato bianco (il colore lo dà il tema del pulsante), con bordi sfumati: ogni pixel coperto in parte dal
+# disegno prende un'opacità pari alla parte coperta (4x4 campioni per pixel).
+const FILTER_ICON_SIZE := 12
+const FILTER_FUNNEL_SHAPE := [
+	Vector2(0.5, 1.0), Vector2(11.5, 1.0), Vector2(7.3, 6.0), Vector2(7.3, 10.0),
+	Vector2(4.7, 11.5), Vector2(4.7, 6.0),
+]
+
+
+static func _make_filter_funnel_icon() -> ImageTexture:
+	var polygon := PackedVector2Array(FILTER_FUNNEL_SHAPE)
+	var image := Image.create(FILTER_ICON_SIZE, FILTER_ICON_SIZE, false, Image.FORMAT_RGBA8)
+	for y in FILTER_ICON_SIZE:
+		for x in FILTER_ICON_SIZE:
+			var inside := 0
+			for sy in 4:
+				for sx in 4:
+					if Geometry2D.is_point_in_polygon(Vector2(x + (sx + 0.5) / 4.0, y + (sy + 0.5) / 4.0), polygon):
+						inside += 1
+			image.set_pixel(x, y, Color(1, 1, 1, inside / 16.0))
+	return ImageTexture.create_from_image(image)
+
+
+# Larghezza fissa del pulsante (2026-12-14, richiesta utente): quella della scritta più lunga, così il numero a destra
+# non si sposta cambiando filtro.
+func _fix_filter_button_width() -> void:
+	var font := _filter_button.get_theme_font("font")
+	var font_size := _filter_button.get_theme_font_size("font_size")
+	var widest := 0.0
+	for key in QUEUE_FILTER_KEYS:
+		widest = maxf(widest, font.get_string_size(tr(key), HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x)
+	var style := _filter_button.get_theme_stylebox("normal")
+	_filter_button.custom_minimum_size.x = ceilf(widest + FILTER_ICON_SIZE
+		+ _filter_button.get_theme_constant("h_separation") + style.get_margin(SIDE_LEFT)
+		+ style.get_margin(SIDE_RIGHT) + 2.0)
+
+
+func _make_filter_button_style(fill_alpha: float) -> StyleBoxFlat:
+	var style := StyleBoxFlat.new()
+	style.bg_color = Color(QUEUE_FILTER_COLOR.r, QUEUE_FILTER_COLOR.g, QUEUE_FILTER_COLOR.b, fill_alpha)
+	style.set_border_width_all(1)
+	style.border_color = QUEUE_FILTER_COLOR
+	style.set_corner_radius_all(8)
+	style.content_margin_left = 8
+	style.content_margin_right = 8
+	style.content_margin_top = 1
+	style.content_margin_bottom = 1
+	return style
+
+
+func _update_queue_filter_button() -> void:
+	if _filter_button == null:
+		return
+	_filter_button.text = tr(QUEUE_FILTER_KEYS[_queue_filter])
+	_filter_count_label.text = "(%d)" % _filter_counts[_queue_filter]
 
 
 # Una sezione dentro `parent`: titolo fuori dallo scorrimento, poi lo scorrimento che riempie l'altezza della sezione.
@@ -619,12 +686,9 @@ func set_in_progress_entries(entries: Array[Dictionary]) -> void:
 		_apply_in_progress_entries(entries)
 
 
-# Titolo "In coda · N lavori" (2026-12-07, richiesta utente: come "In corso · 20 al lavoro su 24"), rifatto solo quando
-# il numero cambia. Con lavori fermi (2026-12-10, richiesta utente) anche i pronti: "In coda · 46 lavori (12 pronti)";
-# pronto = non bloccato da te e senza un motivo nella seconda riga (l'attesa per l'assegnazione conta come pronto).
+# Titolo "Lavori in coda:" (2026-12-14: il numero sta a destra del pulsante del filtro). Assegnabile = non bloccato da te
+# e senza un motivo nella seconda riga (l'attesa per l'assegnazione conta).
 var _list_title: Label = null
-var _list_title_count: int = -1
-var _list_title_ready: int = -1
 
 
 func _apply_list_entries(entries: Array[Dictionary]) -> void:
@@ -639,23 +703,28 @@ func _apply_list_entries(entries: Array[Dictionary]) -> void:
 			stalled_entries.append(entry)
 	var ready_count := ready_entries.size()
 	var total_count := entries.size()
-	# Spunta "solo assegnabili": i fermi e i bloccati non si mostrano (il titolo li conta lo stesso).
-	if not _assignable_only:
-		ready_entries.append_array(stalled_entries)
-	entries = ready_entries
-	if _list_title != null and (total_count != _list_title_count or ready_count != _list_title_ready):
-		_list_title_count = total_count
-		_list_title_ready = ready_count
-		if ready_count == _list_title_count:
-			_list_title.text = tr("task_assignment_list_section_count").format({"count": _list_title_count})
-		else:
-			_list_title.text = tr("task_assignment_list_section_count_ready").format({"count": _list_title_count, "ready": ready_count})
+	match _queue_filter:
+		QueueFilter.READY:
+			entries = ready_entries
+		QueueFilter.STALLED:
+			entries = stalled_entries
+		_:
+			ready_entries.append_array(stalled_entries)
+			entries = ready_entries
+	var counts: Array[int] = [total_count, ready_count, total_count - ready_count]
+	if counts != _filter_counts:
+		_filter_counts = counts
+		_update_queue_filter_button()
 	entries = _group_stalled_entries(entries)
 	var signature := _entries_signature(entries)
 	if signature == _list_signature:
 		return
 	_list_signature = signature
-	var empty_text := tr("task_assignment_list_empty_assignable") if _assignable_only and total_count > 0 else tr("task_assignment_list_empty")
+	var empty_text := tr("task_assignment_list_empty")
+	if total_count > 0 and _queue_filter == QueueFilter.READY:
+		empty_text = tr("task_assignment_list_empty_assignable")
+	elif total_count > 0 and _queue_filter == QueueFilter.STALLED:
+		empty_text = tr("task_assignment_list_empty_stalled")
 	_fill_virtual(false, entries, empty_text)
 
 

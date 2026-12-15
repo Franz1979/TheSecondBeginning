@@ -13,7 +13,8 @@ extends RefCounted
 # - Chi: i vecchi (dal più vecchio), poi i maschi adulti oltre il più giovane, poi i giovani maschi (dal più grande), poi le
 #   giovani femmine oltre le YOUNG_FEMALES_KEPT più grandi (2026-12-13), poi le femmine adulte (dalla più vecchia). Le
 #   YOUNG_FEMALES_KEPT giovani femmine più grandi e MALES_KEPT maschi per tettoia restano sempre: gli adulti più giovani,
-#   completati con i giovani maschi più grandi (2026-12-13). Vecchi per primi
+#   completati con i giovani maschi più grandi (2026-12-13); un adulto che alle prossime nascite sarà vecchio non conta
+#   (2026-12-14). Vecchi per primi
 #   dal 2026-11-17 (richiesta utente): non figliano più e morirebbero presto di vecchiaia, la carne si prende prima.
 # Senza stato.
 
@@ -167,7 +168,9 @@ static func _pick(animals: Array, today: int) -> DomesticAnimal:
 	# giovani più grandi per completare (crescendo diventano riproduttori).
 	if adult_males.size() > MALES_KEPT:
 		return adult_males[0]
-	var young_males_kept := maxi(MALES_KEPT - adult_males.size(), 0)
+	# Contano come riserva solo gli adulti ancora adulti alle prossime nascite (2026-12-14, richiesta utente): se invecchiano
+	# prima, restano MALES_KEPT giovani al loro posto.
+	var young_males_kept := maxi(MALES_KEPT - _count_adult_at_next_birth(adult_males, today, wild_rules), 0)
 	if young_males.size() > young_males_kept:
 		return young_males[young_males_kept]
 	# Giovani femmine (2026-12-13, richiesta utente): restano le YOUNG_FEMALES_KEPT più grandi, per il ricambio; delle altre
@@ -177,3 +180,18 @@ static func _pick(animals: Array, today: int) -> DomesticAnimal:
 	if not adult_females.is_empty():
 		return adult_females[0]
 	return null
+
+
+# Quanti di `animals` saranno ancora adulti il prossimo giorno di nascite della specie (DomesticAnimalLifeService
+# .days_until_next_birth); senza regole, tutti.
+static func _count_adult_at_next_birth(animals: Array[DomesticAnimal], today: int, wild_rules: AnimalRules) -> int:
+	if animals.is_empty() or wild_rules == null:
+		return animals.size()
+	var rules := DomesticAnimalCalculator.get_rules(animals[0].species)
+	var days_left := DomesticAnimalLifeService.days_until_next_birth(rules, wild_rules, posmod(today, GameData.DAYS_PER_YEAR))
+	var birth_day := today + maxi(days_left, 0)
+	var count := 0
+	for animal in animals:
+		if animal.get_age_band(birth_day, wild_rules) == GameTypes.AgeBand.ADULT:
+			count += 1
+	return count

@@ -1,0 +1,17 @@
+[gd_resource type="Resource" script_class="Idea" format=3]
+
+[ext_resource type="Script" uid="uid://cqx38hirrk3s1" path="res://human/scripts/core/Idea.gd" id="1_writing"]
+
+; Scrittura (2026-12-14, richiesta utente — segnaposto): per ora non sblocca nulla. Scrittura molto primitiva incisa su
+; tavolette d'argilla, fatte dalla Capanna del vasaio. Viene dal filone insegnamento orale → stelle → pitture rupestri
+; (i primi segni) e chiede il Vasellame (l'argilla). Effetti, pro e contro da definire (spunti: idee scritte che non
+; decadono, tradizioni incise, lezione da tavoletta senza l'anziano, conti di scorte e tributi).
+[resource]
+script = ExtResource("1_writing")
+id = "writing"
+display_name = "idea_writing"
+summary = "idea_writing_summary"
+description = "idea_writing_description"
+thoughts_cost = 90
+prerequisites = Array[String](["cave_painting", "pottery"])
+era = "neolithic"
